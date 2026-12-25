@@ -1,5 +1,7 @@
 package com.elvano.tvclient
 
+import com.elvano.tvclient.ui.ElvanoTheme
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -161,7 +163,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             setBackgroundColor(Color.parseColor("#CC0F172A"))
         }
         tvHeader = TextView(this).apply {
-            setTextColor(Color.parseColor("#38BDF8"))
+            setTextColor(ElvanoTheme.ElectricBlueGlow)
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
         }
@@ -356,7 +358,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun styledBackgroundColor(): Int {
         val style = loadOverlayStyle()
-        val base = safeColor(style.optString("backgroundColor", "#0F172A"), Color.rgb(15, 23, 42))
+        val base = safeColor(style.optString("backgroundColor", "#0F172A"), ElvanoTheme.BgPrimary)
         val alpha = style.optInt("backgroundAlpha", 80).coerceIn(20, 100) * 255 / 100
         return Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base))
     }
@@ -365,7 +367,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (persist) getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
-        val headerColor = safeColor(json.optString("headerTextColor", "#38BDF8"), Color.rgb(56, 189, 248))
+        val headerColor = safeColor(json.optString("headerTextColor", "#38BDF8"), ElvanoTheme.ElectricBlueGlow)
         val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
         tvHeader.setTextColor(headerColor)
         tvHeader.textSize = json.optDouble("headerTextSize", 13.0).toFloat().coerceIn(10f, 40f)

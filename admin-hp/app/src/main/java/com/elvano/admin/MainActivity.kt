@@ -1,5 +1,7 @@
 package com.elvano.admin
 
+import com.elvano.admin.ui.ElvanoTheme
+
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -95,13 +97,13 @@ class MainActivity : AppCompatActivity() {
     private fun initDashboard() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(8, 13, 24))
+            setBackgroundColor(ElvanoTheme.BgPrimary)
             setPadding(dp(16), dp(16), dp(16), dp(12))
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Color.rgb(17, 28, 45), 18, Color.rgb(41, 65, 95))
+            background = rounded(ElvanoTheme.BgSecondary, 18, ElvanoTheme.BgAlternative)
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         val brandRow = LinearLayout(this).apply {
@@ -121,14 +123,14 @@ class MainActivity : AppCompatActivity() {
             text = "PLAY  •  CONNECT  •  REPEAT"
             textSize = 10f
             letterSpacing = 0.12f
-            setTextColor(Color.rgb(255, 118, 40))
+            setTextColor(ElvanoTheme.FoxOrange)
             setPadding(0, dp(4), 0, dp(7))
         })
         header.addView(TextView(this).apply {
             text = "SERVER TV  ·  ${getLocalIpAddress()}:8080"
             textSize = 12f
             typeface = Typeface.MONOSPACE
-            setTextColor(Color.rgb(22, 139, 255))
+            setTextColor(ElvanoTheme.ElectricBlueGlow)
         })
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
 
@@ -168,7 +170,7 @@ class MainActivity : AppCompatActivity() {
             text = "6 STASIUN"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(148, 163, 184))
+            setTextColor(ElvanoTheme.TextSecondary)
         })
         root.addView(unitHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
 
@@ -194,7 +196,7 @@ class MainActivity : AppCompatActivity() {
     private fun buildUnitCard(unit: UnitState): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Color.rgb(17, 28, 45), 16, Color.rgb(39, 65, 96))
+            background = rounded(ElvanoTheme.BgSecondary, 16, ElvanoTheme.BgAlternative)
             setPadding(dp(14), dp(13), dp(14), dp(13))
         }
         val titleRow = LinearLayout(this).apply {
@@ -245,7 +247,7 @@ class MainActivity : AppCompatActivity() {
         val price = TextView(this).apply {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(184, 245, 43))
+            setTextColor(ElvanoTheme.LimeGreen)
             setPadding(0, dp(3), 0, dp(11))
         }
 
