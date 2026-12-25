@@ -1,6 +1,7 @@
 package com.elvano.admin
 
 import com.elvano.admin.ui.ElvanoTheme
+import com.elvano.admin.model.TvDisplayConfig
 
 import android.app.AlertDialog
 import android.content.Context
@@ -590,13 +591,14 @@ class MainActivity : AppCompatActivity() {
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
             }
         val title = field("Judul overlay", saved.optString("headerText", "ELVANO STATION"))
-        val headerColor = field("Warna judul (#38BDF8)", saved.optString("headerTextColor", "#38BDF8"))
+        val headerColor = field("Warna aksen (#38BDF8)", saved.optString("headerTextColor", "#38BDF8"))
         val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 13).toString(), true)
         val timerColor = field("Warna angka timer (#FFFFFF)", saved.optString("timerTextColor", "#FFFFFF"))
         val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), true)
         val bgColor = field("Warna latar overlay (#0F172A)", saved.optString("backgroundColor", "#0F172A"))
-        val alpha = field("Transparansi latar (20–100)", saved.optInt("backgroundAlpha", 80).toString(), true)
+        val alpha = field("Opasitas latar (40–100)", saved.optInt("backgroundAlpha", 80).toString(), true)
         listOf(title, headerColor, headerSize, timerColor, timerSize, bgColor, alpha).forEach { layout.addView(it) }
+
         AlertDialog.Builder(this).setTitle("Kustomisasi Overlay TV")
             .setView(ScrollView(this).apply { addView(layout) })
             .setPositiveButton("SIMPAN & TERAPKAN") { _, _ ->
@@ -608,26 +610,52 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Format warna harus seperti #RRGGBB", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                val json = JSONObject().apply {
-                    put("action", "OVERLAY_STYLE")
+
+                val config = TvDisplayConfig(
+                    overlayPosition = saved.optString("overlayPosition", "TOP_RIGHT"),
+                    offsetXDp = saved.optInt("offsetXDp", 48).coerceIn(0, 100),
+                    offsetYDp = saved.optInt("offsetYDp", 27).coerceIn(0, 100),
+                    timerScalePercent = (timerSize.text.toString().toIntOrNull() ?: 100).coerceIn(80, 150),
+                    bgOpacityPercent = (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(40, 100),
+                    accentColorHex = hc
+                )
+                val payload = JSONObject(config.toJson()).apply {
+                    // Keep the legacy fine-grained typography fields during the transition.
                     put("headerText", title.text.toString().trim().ifBlank { "ELVANO STATION" })
                     put("headerTextColor", hc)
                     put("headerTextSize", (headerSize.text.toString().toIntOrNull() ?: 13).coerceIn(10, 40))
                     put("timerTextColor", tc)
                     put("timerTextSize", (timerSize.text.toString().toIntOrNull() ?: 24).coerceIn(18, 72))
                     put("backgroundColor", bc)
-                    put("backgroundAlpha", (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(20, 100))
+                    put("backgroundAlpha", config.bgOpacityPercent)
                 }
-                prefs.edit().putString("style", json.toString()).apply()
-                val count = server.sendDisplayMessage(null, json)
-                Toast.makeText(this, "Pengaturan tersimpan dan dikirim ke $count TV online", Toast.LENGTH_LONG).show()
+                prefs.edit().putString("style", payload.toString()).apply()
+                val count = server.sendDisplayMessage(null, payload)
+                Toast.makeText(this, "Konfigurasi tersimpan dan dikirim ke $count TV online", Toast.LENGTH_LONG).show()
             }.setNegativeButton("BATAL", null).show()
     }
 
     private fun sendOverlayStyleToUnit(unitId: Int) {
-        val raw = getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", null) ?: return
-        try { server.sendDisplayMessage(unitId, JSONObject(raw).apply { put("action", "OVERLAY_STYLE") }) }
-        catch (_: Exception) { }
+        try {
+            val saved = getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", null)
+            val legacy = if (saved.isNullOrBlank()) JSONObject() else JSONObject(saved)
+            val config = TvDisplayConfig(
+                overlayPosition = legacy.optString("overlayPosition", "TOP_RIGHT"),
+                offsetXDp = legacy.optInt("offsetXDp", 48),
+                offsetYDp = legacy.optInt("offsetYDp", 27),
+                bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
+                accentColorHex = legacy.optString("headerTextColor", "#38BDF8")
+            )
+            val payload = JSONObject(config.toJson())
+            if (legacy.length() > 0) {
+                val keys = legacy.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    if (key != "action" && key != "type") payload.put(key, legacy.get(key))
+                }
+            }
+            server.sendDisplayMessage(unitId, payload)
+        } catch (_: Exception) { }
     }
 
     private fun showMessageEditor(type: String) {
