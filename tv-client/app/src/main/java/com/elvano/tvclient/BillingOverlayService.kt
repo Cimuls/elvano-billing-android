@@ -528,12 +528,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 cornerRadius = 24f
             }
         }
-        card.addView(TextView(this).apply {
-            text = "🦊"
-            textSize = 54f
-            gravity = Gravity.CENTER
+        card.addView(ImageView(this).apply {
+            setImageResource(R.drawable.elvano_logo_header)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "Maskot rubah Elvano Station"
             setPadding(0, 0, 0, 10)
-        })
+        }, LinearLayout.LayoutParams(dp(210), dp(140)))
         card.addView(TextView(this).apply {
             text = "WAKTU HABIS"
             textSize = 30f
