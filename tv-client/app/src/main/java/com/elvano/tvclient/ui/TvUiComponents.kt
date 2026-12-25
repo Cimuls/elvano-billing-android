@@ -53,24 +53,27 @@ object TvUiComponents {
                 setTextColor(accentColor)
                 gravity = Gravity.END
             })
-            if (config.showUnitName) addView(TextView(context).apply {
+            addView(TextView(context).apply {
                 tag = "tv_header"
                 text = if (config.showConsoleType) "$unitLabel • $consoleType" else unitLabel
+                visibility = if (config.showUnitName) View.VISIBLE else View.GONE
                 setTextColor(accentColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * scale)
                 setTypeface(Typeface.DEFAULT_BOLD)
             })
-            if (config.showRemainingTime) addView(TextView(context).apply {
+            addView(TextView(context).apply {
                 tag = "tv_timer"
                 text = timeText
+                visibility = if (config.showRemainingTime) View.VISIBLE else View.GONE
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f * scale)
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 setPadding(0, dpToPx(context, 2), 0, dpToPx(context, 2))
             })
-            if (config.showRunningCost) addView(TextView(context).apply {
+            addView(TextView(context).apply {
                 tag = "tv_cost"
                 text = costText
+                visibility = if (config.showRunningCost) View.VISIBLE else View.GONE
                 setTextColor(Color.parseColor("#CBD5E1"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * scale)
                 setTypeface(Typeface.DEFAULT_BOLD)
