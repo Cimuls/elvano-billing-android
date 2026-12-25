@@ -936,19 +936,26 @@ class MainActivity : AppCompatActivity() {
             }
             wrap.addView(TextView(this).apply {
                 text = label
-                textSize = 10f
+                textSize = 11f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(148, 163, 184))
+                setTextColor(ElvanoTheme.LimeGreen)
+                setPadding(dp(2), 0, 0, dp(4))
             })
             val edit = EditText(this).apply {
                 this.hint = hint
                 setText(value)
                 textSize = 14f
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.rgb(100, 116, 139))
-                backgroundTintList = android.content.res.ColorStateList.valueOf(ElvanoTheme.ElectricBlue)
+                setTextColor(ElvanoTheme.TextPrimary)
+                setHintTextColor(ElvanoTheme.TextMuted)
+                // Remove the Material underline: it crossed the text baseline
+                // on compact screens. The field now has its own HUD frame.
+                background = HudPanelDrawable(Color.rgb(8, 14, 24), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
+                backgroundTintList = null
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
-                setPadding(0, dp(3), 0, dp(3))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                minHeight = dp(44)
+                gravity = Gravity.CENTER_VERTICAL
+                includeFontPadding = true
                 setSingleLine(true)
             }
             wrap.addView(edit)
@@ -1047,28 +1054,32 @@ class MainActivity : AppCompatActivity() {
     ): EditText {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(9), dp(12), dp(8))
-            background = rounded(ElvanoTheme.BgSecondary, 11, Color.rgb(43, 67, 94))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = HudPanelDrawable(ElvanoTheme.BgSecondary, Color.rgb(48, 73, 100), ElvanoTheme.LimeGreen, resources.displayMetrics.density)
         }
         box.addView(TextView(this).apply {
             text = label
-            textSize = 9f
-            letterSpacing = 0.06f
+            textSize = 10f
+            letterSpacing = 0.04f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.LimeGreen)
+            setPadding(dp(2), 0, 0, dp(4))
         })
         val edit = EditText(this).apply {
             this.hint = hint
             setText(value)
-            textSize = 13f
+            textSize = 14f
             setTextColor(ElvanoTheme.TextPrimary)
             setHintTextColor(ElvanoTheme.TextMuted)
-            background = rounded(Color.rgb(8, 14, 24), 8, Color.rgb(39, 61, 86))
+            // Consistent inset HUD input, with no default underline collision.
+            background = HudPanelDrawable(Color.rgb(8, 14, 24), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
             backgroundTintList = null
             setPadding(dp(10), dp(8), dp(10), dp(8))
+            minHeight = dp(if (multiline) 72 else 44)
             inputType = if (numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
             if (multiline) { minLines = 2; maxLines = 4; gravity = Gravity.TOP }
-            else setSingleLine(true)
+            else { setSingleLine(true); gravity = Gravity.CENTER_VERTICAL }
+            includeFontPadding = true
             isFocusable = true
             isFocusableInTouchMode = true
         }
@@ -1080,7 +1091,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleDialog(dialog: AlertDialog) {
-        dialog.window?.setBackgroundDrawable(rounded(ElvanoTheme.BgPrimary, 16, Color.rgb(39, 61, 86)))
+        dialog.window?.setBackgroundDrawable(
+            HudPanelDrawable(ElvanoTheme.BgPrimary, Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
+        )
         dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
             setTextColor(ElvanoTheme.TextPrimary)
             textSize = 16f
@@ -1160,7 +1173,7 @@ class MainActivity : AppCompatActivity() {
         val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
         val target=Spinner(this).apply{
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))
-            background=rounded(ElvanoTheme.BgSecondary,9,Color.rgb(43,67,94))
+            background=HudPanelDrawable(ElvanoTheme.BgSecondary,Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density)
             setPadding(dp(10),dp(7),dp(10),dp(7))
         }
         panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
