@@ -197,7 +197,6 @@ private fun UnitControlCard(
     onStop: () -> Unit
 ) {
     val statusColor = when {
-        !unit.isOnline -> ElvanoRed
         unit.isPaused -> ElvanoOrange
         unit.isRunning -> ElvanoLime
         else -> ElvanoMuted
