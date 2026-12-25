@@ -307,7 +307,7 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply { addView(panel) }
         val dialog = AlertDialog.Builder(this)
             .setTitle("KONEKSI LANGSUNG KE TV")
-            .setMessage("Masukkan IP lokal setiap Android TV. Semua perangkat harus berada di jaringan Wi-Fi/LAN yang sama.")
+            .setMessage("Admin mencari TV otomatis melalui jaringan lokal. IP manual tetap bisa diisi sebagai cadangan. Pastikan HP dan TV berada di Wi-Fi/LAN yang sama.")
             .setView(scroll)
             .setNegativeButton("BATAL", null)
             .setPositiveButton("SIMPAN & HUBUNGKAN", null)
@@ -512,28 +512,34 @@ class MainActivity : AppCompatActivity() {
 
     /** Connect directly to each TV host; this phone no longer listens as a server. */
     private fun startTvConnections() {
+        val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
         tvConnections = TvDirectConnectionManager(
+            this,
             getHostAuthToken(),
             { unitId, online ->
                 runOnUiThread {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     unit.isOnline = online
                     updateUnitUI(unit)
-                    if (online) {
-                        sendOverlayStyleToUnit(unitId)
-                        tvConnections.requestSync(unitId)
-                    }
+                    if (online) sendOverlayStyleToUnit(unitId)
                 }
             },
             { unitId, payload ->
                 runOnUiThread { applyTvSessionSync(unitId, payload) }
+            },
+            { unitId, ip ->
+                prefs.edit().putString("unit_${unitId}_ip", ip).apply()
+                runOnUiThread {
+                    Toast.makeText(this, "TV Unit $unitId ditemukan • $ip", Toast.LENGTH_SHORT).show()
+                }
             }
         )
-        val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
+        // Saved IPs are a fallback while NSD is discovering the TV hosts.
         units.forEach { unit ->
             val ip = prefs.getString("unit_${unit.id}_ip", "").orEmpty()
             if (ip.isNotBlank()) tvConnections.connect(unit.id, ip)
         }
+        tvConnections.startDiscovery()
     }
 
     /**
