@@ -699,15 +699,15 @@ class MainActivity : AppCompatActivity() {
         val title = field("Nama brand yang tampil di TV", saved.optString("headerText", "ELVANO STATION"), "ELVANO STATION")
         section("WARNA & TIPOGRAFI")
         val headerColor = field("Warna aksen / judul", normalizeThemeColor(saved.optString("headerTextColor", "#00A3FF"), "#00A3FF"), "#00A3FF")
-        val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 13).toString(), "13", true)
+        val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 11).toString(), "11", true)
         val timerColor = field("Warna angka timer", normalizeThemeColor(saved.optString("timerTextColor", "#F8FAFC"), "#F8FAFC"), "#FFFFFF")
-        val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), "24", true)
+        val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 22).toString(), "22", true)
         section("UKURAN & JARAK OVERLAY")
         val scale = field("Skala overlay (75–125%)", saved.optInt("timerScalePercent", 90).toString(), "90", true)
         val offsetX = field("Jarak horizontal (0–100 dp)", saved.optInt("offsetXDp", 28).toString(), "28", true)
         val offsetY = field("Jarak vertikal (0–100 dp)", saved.optInt("offsetYDp", 18).toString(), "18", true)
         section("PANEL OVERLAY")
-        val bgColor = field("Warna latar", normalizeThemeColor(saved.optString("backgroundColor", "#151B27"), "#151B27"), "#151B27")
+        val bgColor = field("Warna latar", normalizeThemeColor(saved.optString("backgroundColor", "#080B12"), "#080B12"), "#080B12")
         val alpha = field("Transparansi latar (40–100%)", saved.optInt("backgroundAlpha", 92).toString(), "92", true)
         section("POSISI OVERLAY")
         val positions = listOf("KANAN ATAS" to "TOP_RIGHT", "KIRI ATAS" to "TOP_LEFT", "KANAN BAWAH" to "BOTTOM_RIGHT", "KIRI BAWAH" to "BOTTOM_LEFT")
@@ -888,7 +888,7 @@ class MainActivity : AppCompatActivity() {
         val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
         val target=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))}
         panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
-        val bg=settingsField(panel,"WARNA LATAR","#151B27","#C94D13");val fg=settingsField(panel,"WARNA TULISAN","#F8FAFC","#FFFFFF")
+        val bg=settingsField(panel,"WARNA LATAR","#151B27","#151B27");val fg=settingsField(panel,"WARNA TULISAN","#F8FAFC","#FFFFFF")
         val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
             if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
