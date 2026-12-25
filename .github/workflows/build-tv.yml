@@ -2,6 +2,7 @@ name: Build Elvano TV Client APK
 
 on:
   push:
+    branches: [ main ]
     paths:
       - 'tv-client/**'
       - '.github/workflows/build-tv.yml'
@@ -24,12 +25,10 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      # Repository belum memiliki Gradle Wrapper (gradlew), jadi gunakan
-      # Gradle 8.9 yang dipasang oleh setup-gradle.
-      - name: Set up Gradle 8.9
+      - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.7'
 
       - name: Build Debug APK
         run: gradle assembleDebug
@@ -39,3 +38,4 @@ jobs:
         with:
           name: Elvano-TV-Client
           path: tv-client/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
