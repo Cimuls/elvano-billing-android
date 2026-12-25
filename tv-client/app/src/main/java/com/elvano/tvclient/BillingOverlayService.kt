@@ -238,16 +238,63 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        handleCommand(rawMessage)
-        // REQUEST_SYNC is the authoritative confirmation path after command delivery.
-        val ack = JSONObject().apply {
-            put("action", "COMMAND_ACK")
-            put("command", action)
-            put("status", "ACCEPTED")
-            put("unitId", currentUnitId)
-            put("receivedAtEpoch", System.currentTimeMillis())
+        val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "STOP")
+        if (sessionCommand) {
+            serviceScope.launch {
+                try {
+                    val state = when (action) {
+                        "START" -> sessionRepository.start(
+                            currentUnitId,
+                            json.optString("customerName", "Player"),
+                            json.optLong("seconds", 3600L).coerceAtLeast(1L)
+                        )
+                        "PAUSE" -> sessionRepository.pause(currentUnitId)
+                        "RESUME" -> sessionRepository.resume(currentUnitId)
+                        "ADD_TIME" -> sessionRepository.adjust(
+                            currentUnitId, json.optLong("seconds", 900L).coerceAtLeast(0L)
+                        )
+                        "SUB_TIME" -> sessionRepository.adjust(
+                            currentUnitId, -json.optLong("seconds", 900L).coerceAtLeast(0L)
+                        )
+                        "STOP" -> sessionRepository.stop(currentUnitId)
+                        else -> null
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (state != null) applySessionState(state, showOpening = action == "START")
+                        val ack = JSONObject().apply {
+                            put("action", "COMMAND_ACK")
+                            put("command", action)
+                            put("status", "SAVED")
+                            put("unitId", currentUnitId)
+                            put("revision", state?.revision ?: 0L)
+                            put("receivedAtEpoch", System.currentTimeMillis())
+                        }
+                        try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
+                        sendSessionSnapshot(connection, json.optString("requestId"))
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e("ElvanoTvHost", "Unable to persist $action", error)
+                    val ack = JSONObject().apply {
+                        put("action", "COMMAND_ACK")
+                        put("command", action)
+                        put("status", "FAILED")
+                        put("unitId", currentUnitId)
+                        put("message", error.message ?: "Session write failed")
+                    }
+                    try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
+                }
+            }
+        } else {
+            mainHandler.post { handleCommand(rawMessage) }
+            val ack = JSONObject().apply {
+                put("action", "COMMAND_ACK")
+                put("command", action)
+                put("status", "ACCEPTED")
+                put("unitId", currentUnitId)
+                put("receivedAtEpoch", System.currentTimeMillis())
+            }
+            try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
         }
-        try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
     }
 
     private fun startForegroundNotification() {
@@ -340,6 +387,31 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (::tvTimer.isInitialized && remainingSec > 0L) {
             tvTimer.text = String.format(Locale.US, "%02d:%02d:%02d",
                 remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
+        }
+    }
+
+    private fun sendSessionSnapshot(connection: WebSocket, requestId: String = "") {
+        serviceScope.launch {
+            val state = sessionRepository.current(currentUnitId)
+            val response = JSONObject().apply {
+                put("action", "SESSION_SYNC")
+                put("requestId", requestId)
+                put("unitId", currentUnitId)
+                put("serverTimeEpoch", System.currentTimeMillis())
+                put("session", if (state == null) JSONObject.NULL else JSONObject().apply {
+                    put("sessionId", state.sessionId)
+                    put("customerName", state.customerName)
+                    put("status", state.status)
+                    put("startedAtEpoch", state.startedAtEpoch)
+                    put("endAtEpoch", state.endAtEpoch)
+                    put("pausedRemainingMs", state.pausedRemainingMs)
+                    put("totalDurationMs", state.totalDurationMs)
+                    put("remainingMs", state.remainingMs())
+                    put("updatedAtEpoch", state.updatedAtEpoch)
+                    put("revision", state.revision)
+                })
+            }
+            try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
         }
     }
 
