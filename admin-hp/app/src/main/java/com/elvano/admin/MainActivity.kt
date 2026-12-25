@@ -53,6 +53,7 @@ class MainActivity : AppCompatActivity() {
     private var serverStarted = false
     private var totalIncome = 0L
     private var pendingMessageType = "opening"
+    private var pendingImageBase64 = ""
 
     private data class UnitCardViews(
         val status: TextView, val timer: TextView, val info: TextView, val price: TextView
@@ -339,6 +340,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
         val raw = prefs.getString(type, null)
         val saved = try { if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw) } catch (_: Exception) { JSONObject() }
+        pendingImageBase64 = saved.optString("imageBase64", "")
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 12, 28, 8)
@@ -362,7 +364,7 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_NUMBER
         }
         val imageStatus = TextView(this).apply {
-            text = if (saved.optString("imageBase64").isNotBlank()) "Gambar sudah dipilih" else "Belum ada gambar"
+            text = if (pendingImageBase64.isNotBlank()) "Gambar sudah dipilih" else "Belum ada gambar"
             setTextColor(Color.LTGRAY)
         }
         val pickImage = Button(this).apply {
@@ -375,7 +377,7 @@ class MainActivity : AppCompatActivity() {
         val clearImage = Button(this).apply {
             text = "HAPUS GAMBAR"
             setOnClickListener {
-                saved.remove("imageBase64")
+                pendingImageBase64 = ""
                 imageStatus.text = "Gambar dihapus"
                 imageStatus.tag = "cleared"
             }
@@ -398,8 +400,7 @@ class MainActivity : AppCompatActivity() {
                     put("backgroundColor", bg); put("textColor", fg)
                     put("textSize", (size.text.toString().toIntOrNull() ?: 34).coerceIn(18, 64))
                     if (imageStatus.tag != "cleared") {
-                        val image = saved.optString("imageBase64", "")
-                        if (image.isNotBlank()) put("imageBase64", image)
+                        if (pendingImageBase64.isNotBlank()) put("imageBase64", pendingImageBase64)
                     }
                     put("durationMs", 8000L)
                 }
@@ -427,6 +428,7 @@ class MainActivity : AppCompatActivity() {
             val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
             val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
             val old = try { JSONObject(prefs.getString(pendingMessageType, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+            pendingImageBase64 = encoded
             old.put("imageBase64", encoded)
             prefs.edit().putString(pendingMessageType, old.toString()).apply()
             Toast.makeText(this, "Gambar dipilih. Buka kembali pengaturan pesan lalu simpan.", Toast.LENGTH_LONG).show()
