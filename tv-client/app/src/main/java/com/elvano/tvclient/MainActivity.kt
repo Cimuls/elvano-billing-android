@@ -2,121 +2,253 @@ package com.elvano.tvclient
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.*
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.elvano.tvclient.ui.ElvanoTheme
 
 class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences("elvano_tv", Context.MODE_PRIVATE) }
+    private lateinit var unitInput: EditText
+    private lateinit var tvIpValue: TextView
+    private lateinit var statusText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
+        setContentView(createScreen())
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(48, 36, 48, 36)
-        }
-
-        val title = TextView(this).apply {
-            text = "ELVANO STATION • TV CLIENT"
-            textSize = 24f
-            setTextColor(Color.parseColor("#38BDF8"))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 24)
-        }
-
-        val etUnit = EditText(this).apply {
-            hint = "Nomor Unit (1 - 6)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(prefs.getInt("unit_id", 1).toString())
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setBackgroundColor(Color.parseColor("#1E293B"))
-            setPadding(24, 16, 24, 16)
-        }
-
-        val connectionInfo = TextView(this).apply {
-            text = "IP TV: ${getLocalIpv4()}\nHost WebSocket: port 8080\nMasukkan IP ini pada menu Koneksi TV di aplikasi Admin."
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 12)
-        }
-
-        val status = TextView(this).apply {
-            text = "Mode kiosk aktif • menunggu koneksi langsung dari Admin"
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 12)
-        }
-        val btnStart = Button(this).apply { text = "SIMPAN & AKTIFKAN TV HOST" }
-        val btnTest = Button(this).apply { text = "TEST TIMER 15 DETIK" }
-
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(0, 10, 0, 10) }
-
-        root.addView(title)
-        root.addView(etUnit, lp)
-        root.addView(btnStart, lp)
-        root.addView(btnTest, lp)
-        root.addView(status)
-        root.addView(connectionInfo, lp)
-        setContentView(root)
-
-        btnStart.setOnClickListener {
-            val unitId = etUnit.text.toString().toIntOrNull()
-            if (unitId == null || unitId !in 1..6) {
-                etUnit.error = "Masukkan Unit 1 sampai 6"
-                return@setOnClickListener
-            }
-            prefs.edit()
-                .putInt("unit_id", unitId)
-                .putBoolean("configured", true)
-                .apply()
-            if (!checkOverlayPermission()) return@setOnClickListener
-            startHostService(unitId)
-            enterKioskMode()
-            Toast.makeText(this, "Pengaturan tersimpan • Unit $unitId", Toast.LENGTH_SHORT).show()
-        }
-
-        btnTest.setOnClickListener {
-            val unitId = etUnit.text.toString().toIntOrNull()
-            if (unitId == null || unitId !in 1..6) {
-                etUnit.error = "Masukkan Unit 1 sampai 6"
-                return@setOnClickListener
-            }
-            if (!checkOverlayPermission()) return@setOnClickListener
-            val testIntent = Intent(this, BillingOverlayService::class.java).apply {
-                action = "TEST"
-                putExtra("unit_id", unitId)
-                putExtra("seconds", 15L)
-            }
-            startOverlayService(testIntent)
-        }
-
-        // Restore the TV host after boot; Admin connects directly to this TV.
         if (prefs.getBoolean("configured", false) && checkOverlayPermission()) {
             startHostService(prefs.getInt("unit_id", 1))
+            statusText.text = "KONFIGURASI TERSIMPAN • MENUNGGU KONEKSI ADMIN"
         }
-
         enterKioskMode()
     }
+
+    private fun createScreen(): View {
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+            addView(CircuitBackdrop(this@MainActivity), FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(34), dp(22), dp(34), dp(22))
+        }
+
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        left.addView(FoxMascotView(this), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        left.addView(label("GAMING • CONNECT • PLAY", 12f, ElvanoTheme.TextSecondary).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.16f
+        })
+
+        val right = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(4), dp(8), dp(4))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.elvano_logo_header)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "Elvano Station"
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(245), dp(76)))
+        header.addView(label("•  TV CLIENT", 27f, Color.WHITE).apply {
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            setPadding(dp(12), 0, 0, 0)
+        })
+        right.addView(header, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(88)
+        ).apply { bottomMargin = dp(12) })
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(26), dp(24), dp(26), dp(24))
+            background = hudPanel()
+        }
+
+        panel.addView(label("KONFIGURASI PERANGKAT", 13f, ElvanoTheme.ElectricBlueGlow).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.12f
+            gravity = Gravity.START
+        })
+        panel.addView(label("NOMOR UNIT", 11f, ElvanoTheme.TextSecondary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(4), dp(14), 0, dp(5))
+        })
+        unitInput = EditText(this).apply {
+            setText(prefs.getInt("unit_id", 1).toString())
+            inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setHintTextColor(ElvanoTheme.TextMuted)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            singleLine = true
+            selectAllOnFocus = true
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = fieldBackground()
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        panel.addView(unitInput, fieldParams())
+
+        panel.addView(label("IP TV CLIENT  •  WEBSOCKET HOST", 11f, ElvanoTheme.TextSecondary).apply {
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(4), dp(12), 0, dp(5))
+        })
+        tvIpValue = label(getLocalIpv4(), 19f, Color.WHITE).apply {
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            background = fieldBackground()
+            isSingleLine = true
+        }
+        panel.addView(tvIpValue, fieldParams())
+
+        val saveButton = actionButton("SIMPAN & HUBUNGKAN", ElvanoTheme.LimeGreen, Color.rgb(20, 30, 4))
+        panel.addView(saveButton, buttonParams(dp(17)))
+        saveButton.setOnClickListener { saveAndConnect() }
+
+        val testButton = actionButton("TEST TIMER 15 DETIK", Color.TRANSPARENT, ElvanoTheme.FoxOrangeLight)
+        testButton.background = GradientDrawable().apply {
+            setColor(Color.rgb(28, 23, 24))
+            setStroke(dp(2), ElvanoTheme.FoxOrange)
+            cornerRadius = dp(7).toFloat()
+        }
+        panel.addView(testButton, buttonParams(dp(10)))
+        testButton.setOnClickListener { runTimerTest() }
+
+        right.addView(panel, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        statusText = label("MODE KIOSK AKTIF • KONEKSI AKAN DICOBA OTOMATIS", 13f, ElvanoTheme.TextSecondary).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+        }
+        right.addView(statusText)
+
+        content.addView(left, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.37f))
+        content.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.63f))
+        root.addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        return root
+    }
+
+    private fun saveAndConnect() {
+        val unitId = unitInput.text.toString().toIntOrNull()
+        if (unitId == null || unitId !in 1..6) {
+            unitInput.error = "Masukkan Unit 1 sampai 6"
+            return
+        }
+        prefs.edit().putInt("unit_id", unitId).putBoolean("configured", true).apply()
+        if (!checkOverlayPermission()) return
+        startHostService(unitId)
+        statusText.text = "UNIT $unitId AKTIF • MENUNGGU KONEKSI DARI ADMIN"
+        Toast.makeText(this, "Pengaturan tersimpan • Unit $unitId", Toast.LENGTH_SHORT).show()
+        enterKioskMode()
+    }
+
+    private fun runTimerTest() {
+        val unitId = unitInput.text.toString().toIntOrNull()
+        if (unitId == null || unitId !in 1..6) {
+            unitInput.error = "Masukkan Unit 1 sampai 6"
+            return
+        }
+        if (!checkOverlayPermission()) return
+        val testIntent = Intent(this, BillingOverlayService::class.java).apply {
+            action = "TEST"
+            putExtra("unit_id", unitId)
+            putExtra("seconds", 15L)
+        }
+        startOverlayService(testIntent)
+    }
+
+    private fun label(textValue: String, size: Float, color: Int) = TextView(this).apply {
+        text = textValue
+        textSize = size
+        setTextColor(color)
+        includeFontPadding = false
+    }
+
+    private fun fieldParams() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+    )
+
+    private fun buttonParams(top: Int) = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
+    ).apply { topMargin = top }
+
+    private fun actionButton(textValue: String, fill: Int, textColor: Int) = Button(this).apply {
+        text = textValue
+        textSize = 16f
+        setTextColor(textColor)
+        typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        isAllCaps = false
+        background = GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(7).toFloat()
+            if (fill == ElvanoTheme.LimeGreen) setStroke(dp(2), ElvanoTheme.LimeGreenLight)
+        }
+        isFocusable = true
+        isFocusableInTouchMode = true
+        setPadding(dp(16), 0, dp(16), 0)
+    }
+
+    private fun fieldBackground() = GradientDrawable().apply {
+        setColor(Color.rgb(25, 37, 53))
+        setStroke(dp(2), ElvanoTheme.ElectricBlue)
+        cornerRadius = dp(7).toFloat()
+    }
+
+    private fun hudPanel() = GradientDrawable().apply {
+        setColor(Color.argb(238, 13, 21, 33))
+        setStroke(dp(3), ElvanoTheme.ElectricBlueDark)
+        cornerRadius = dp(15).toFloat()
+    }
+
+    private fun dp(value: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics
+    ).toInt()
 
     private fun getLocalIpv4(): String {
         return try {
@@ -143,28 +275,25 @@ class MainActivity : AppCompatActivity() {
     private fun applyImmersiveMode() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                or View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             )
     }
 
     private fun enterKioskMode() {
         try {
-            // Fully locked task mode requires this app to be allowlisted by a Device Owner.
-            // On ordinary TVs Android falls back to user screen-pinning behavior.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) startLockTask()
-        } catch (_: Exception) {
-            // Keep immersive fullscreen even when the TV firmware disallows task pinning.
-        }
+        } catch (_: Exception) { }
     }
 
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        if (::tvIpValue.isInitialized) tvIpValue.text = getLocalIpv4()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -176,8 +305,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Izinkan Elvano TV tampil di atas aplikasi lain", Toast.LENGTH_LONG).show()
             val permissionIntent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")
             )
             startActivity(permissionIntent)
             return false
@@ -186,10 +314,116 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startOverlayService(serviceIntent: Intent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
+    }
+}
+
+/** Decorative circuit-board backdrop, drawn locally so the TV screen needs no network asset. */
+private class CircuitBackdrop(context: Context) : View(context) {
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0, 105, 220)
+        style = Paint.Style.STROKE
+        strokeWidth = 3f
+        alpha = 150
+    }
+    private val faint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(42, 65, 91)
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+        alpha = 105
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val p = Path().apply {
+            moveTo(0f, h * .17f); lineTo(w * .11f, h * .17f); lineTo(w * .17f, 0f)
+            moveTo(w * .68f, 0f); lineTo(w * .73f, h * .07f); lineTo(w, h * .07f)
+            moveTo(0f, h * .83f); lineTo(w * .08f, h * .83f); lineTo(w * .13f, h)
+            moveTo(w * .77f, h); lineTo(w * .84f, h * .88f); lineTo(w, h * .88f)
+            moveTo(w * .86f, h * .34f); lineTo(w * .94f, h * .24f); lineTo(w, h * .24f)
         }
+        canvas.drawPath(p, line)
+        val p2 = Path().apply {
+            moveTo(0f, h * .28f); lineTo(w * .08f, h * .28f); lineTo(w * .12f, h * .20f)
+            moveTo(w * .54f, h * .06f); lineTo(w * .63f, h * .06f); lineTo(w * .67f, 0f)
+            moveTo(w * .36f, h); lineTo(w * .42f, h * .91f); lineTo(w * .53f, h * .91f)
+        }
+        canvas.drawPath(p2, faint)
+        for (row in 0..4) for (col in 0..5) {
+            canvas.drawCircle(w * .78f + col * 17f, h * .10f + row * 16f, 3f, line)
+        }
+        drawHex(canvas, w * .10f, h * .40f, 35f)
+        drawHex(canvas, w * .92f, h * .55f, 42f)
+    }
+    private fun drawHex(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val path = Path()
+        for (i in 0..6) {
+            val a = Math.PI / 3.0 * i
+            val x = cx + (r * kotlin.math.cos(a)).toFloat()
+            val y = cy + (r * kotlin.math.sin(a)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        canvas.drawPath(path, faint)
+    }
+}
+
+/** Stylized fox mark used as a lightweight fallback while keeping the UI fully offline. */
+private class FoxMascotView(context: Context) : View(context) {
+    private val orange = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 119, 24) }
+    private val cream = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 229, 205) }
+    private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(14, 22, 34) }
+    private val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0, 126, 255); style = Paint.Style.STROKE; strokeWidth = 10f
+    }
+    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val s = kotlin.math.min(width * .82f, height * .82f)
+        val cx = width / 2f
+        val cy = height * .49f
+        canvas.save()
+        canvas.translate(cx - s / 2f, cy - s / 2f)
+        canvas.scale(s / 300f, s / 300f)
+        // Headphones
+        canvas.drawArc(35f, 25f, 265f, 270f, 180f, 180f, false, blue)
+        canvas.drawRoundRect(23f, 125f, 58f, 205f, 15f, 15f, dark)
+        canvas.drawRoundRect(242f, 125f, 277f, 205f, 15f, 15f, dark)
+        // Ears and head
+        val ears = Path().apply {
+            moveTo(48f, 130f); lineTo(34f, 8f); lineTo(126f, 70f)
+            lineTo(174f, 70f); lineTo(266f, 8f); lineTo(252f, 130f)
+            lineTo(230f, 235f); lineTo(70f, 235f); close()
+        }
+        canvas.drawPath(ears, orange)
+        val inner = Path().apply {
+            moveTo(57f, 93f); lineTo(48f, 30f); lineTo(105f, 78f); close()
+            moveTo(243f, 93f); lineTo(252f, 30f); lineTo(195f, 78f); close()
+        }
+        canvas.drawPath(inner, cream)
+        canvas.drawOval(48f, 65f, 252f, 260f, orange)
+        // Cheeks and muzzle
+        canvas.drawOval(65f, 164f, 151f, 242f, cream)
+        canvas.drawOval(149f, 164f, 235f, 242f, cream)
+        canvas.drawOval(108f, 185f, 192f, 249f, cream)
+        // Eyes
+        canvas.drawOval(84f, 132f, 126f, 184f, white)
+        canvas.drawOval(174f, 132f, 216f, 184f, white)
+        canvas.drawOval(99f, 145f, 118f, 178f, dark)
+        canvas.drawOval(183f, 145f, 202f, 178f, dark)
+        canvas.drawCircle(106f, 154f, 5f, white)
+        canvas.drawCircle(190f, 154f, 5f, white)
+        // Nose and smile
+        canvas.drawOval(136f, 190f, 164f, 211f, dark)
+        val smile = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = dark.color; style = Paint.Style.STROKE; strokeWidth = 4f
+        }
+        val mouth = Path().apply {
+            moveTo(150f, 209f); cubicTo(143f, 231f, 125f, 232f, 116f, 220f)
+            moveTo(150f, 209f); cubicTo(157f, 231f, 175f, 232f, 184f, 220f)
+        }
+        canvas.drawPath(mouth, smile)
+        canvas.restore()
     }
 }
