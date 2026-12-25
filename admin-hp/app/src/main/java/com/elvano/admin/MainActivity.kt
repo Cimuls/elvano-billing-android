@@ -202,7 +202,8 @@ class MainActivity : AppCompatActivity() {
             Triple("02", "OVERLAY TV", "Atur identitas dan tampilan di layar TV"),
             Triple("03", "PESAN PEMBUKA", "Pesan saat sesi permainan dimulai"),
             Triple("04", "PESAN PENUTUP", "Pesan setelah sesi selesai"),
-            Triple("05", "KIRIM PERINGATAN", "Tampilkan pengumuman di TV")
+            Triple("05", "KIRIM PERINGATAN", "Tampilkan pengumuman di TV"),
+            Triple("06", "KONEKSI TV", "Atur IP lokal masing-masing TV")
         )
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -251,6 +252,7 @@ class MainActivity : AppCompatActivity() {
                     2 -> showMessageEditor("opening")
                     3 -> showMessageEditor("closing")
                     4 -> showAlertComposer()
+                    5 -> showTvConnectionsDialog()
                 }
             }
             panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
@@ -265,6 +267,74 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(ElvanoTheme.LimeGreen)
+        }
+        dialog.show()
+    }
+
+    private fun showTvConnectionsDialog() {
+        val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
+        val fields = linkedMapOf<Int, EditText>()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        units.forEach { unit ->
+            val block = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = rounded(Color.rgb(15, 25, 40), 9, Color.rgb(42, 64, 88))
+            }
+            block.addView(TextView(this).apply {
+                text = "UNIT ${unit.id} • ${unit.label}"
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ElvanoTheme.LimeGreen)
+            })
+            val ip = EditText(this).apply {
+                hint = "Contoh: 192.168.1.${100 + unit.id}"
+                setSingleLine(true)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                setText(prefs.getString("unit_${unit.id}_ip", ""))
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.GRAY)
+            }
+            fields[unit.id] = ip
+            block.addView(ip)
+            panel.addView(block, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(7)
+            })
+        }
+        val scroll = ScrollView(this).apply { addView(panel) }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("KONEKSI LANGSUNG KE TV")
+            .setMessage("Masukkan IP lokal setiap Android TV. Semua perangkat harus berada di jaringan Wi-Fi/LAN yang sama.")
+            .setView(scroll)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN & HUBUNGKAN", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val values = fields.mapValues { it.value.text.toString().trim() }
+                val invalid = values.entries.firstOrNull { (_, ip) ->
+                    ip.isNotBlank() && !android.util.Patterns.IP_ADDRESS.matcher(ip).matches()
+                }
+                if (invalid != null) {
+                    fields[invalid.key]?.error = "Format IP tidak valid"
+                    return@setOnClickListener
+                }
+                prefs.edit().apply {
+                    values.forEach { (id, ip) -> putString("unit_${id}_ip", ip) }
+                }.apply()
+                values.forEach { (id, ip) ->
+                    if (ip.isBlank()) {
+                        tvConnections.disconnect(id)
+                    } else {
+                        tvConnections.connect(id, ip)
+                    }
+                }
+                Toast.makeText(this, "Alamat TV disimpan. Menghubungkan perangkat…", Toast.LENGTH_LONG).show()
+                dialog.dismiss()
+            }
         }
         dialog.show()
     }
