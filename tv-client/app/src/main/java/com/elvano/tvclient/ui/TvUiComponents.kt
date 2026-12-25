@@ -54,6 +54,25 @@ object TvUiComponents {
                 gravity = Gravity.END
             })
             addView(TextView(context).apply {
+                tag = "tv_brand"
+                text = config.brandName.ifBlank { "ELVANO STATION" }
+                visibility = View.VISIBLE
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD))
+                letterSpacing = 0.04f
+            })
+            if (config.brandTagline.isNotBlank()) {
+                addView(TextView(context).apply {
+                    tag = "tv_tagline"
+                    text = config.brandTagline
+                    setTextColor(Color.parseColor("#A3E635"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                    setTypeface(Typeface.DEFAULT_BOLD)
+                    setPadding(0, 0, 0, dpToPx(context, 5))
+                })
+            }
+            addView(TextView(context).apply {
                 tag = "tv_header"
                 text = if (config.showConsoleType) "$unitLabel • $consoleType" else unitLabel
                 visibility = if (config.showUnitName) View.VISIBLE else View.GONE
