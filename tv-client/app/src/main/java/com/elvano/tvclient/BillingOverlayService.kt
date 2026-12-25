@@ -191,6 +191,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
 
         val json = try { JSONObject(rawMessage) } catch (_: Exception) { return }
+        val expectedToken = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+            .getString("host_auth_token", "").orEmpty()
+        val suppliedToken = json.optString("token")
+        if (expectedToken.isBlank() || !java.security.MessageDigest.isEqual(
+                expectedToken.toByteArray(Charsets.UTF_8),
+                suppliedToken.toByteArray(Charsets.UTF_8)
+            )) {
+            connection.close(1008, "Authentication required")
+            return
+        }
+
         val requestedUnit = json.optInt("unitId", currentUnitId)
         if (requestedUnit != currentUnitId) {
             connection.close(1008, "Unit ID mismatch")
@@ -390,6 +401,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try {
             val json = JSONObject(rawJson)
             when (json.optString("action").ifBlank { json.optString("type") }) {
+                "HOST_AUTH" -> {
+                    val token = json.optString("token")
+                    if (token.length >= 32) {
+                        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                            .putString("host_auth_token", token).apply()
+                    }
+                }
                 "REQUEST_SYNC" -> sendSessionSync(wsClient, json.optString("requestId"))
                 "CONFIG_UPDATE" -> {
                     TvDisplayConfig.save(this, rawJson)
