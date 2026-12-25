@@ -348,9 +348,12 @@ class MainActivity : AppCompatActivity() {
                         updateUnitUI(unit)
                     }
                 }
-                (findViewById<View>(android.R.id.content) as? LinearLayout)
+                findViewById<View>(android.R.id.content)
                     ?.findViewWithTag<TextView>("income_summary")
-                    ?.text = "PENDAPATAN HARI INI: ${rupiah(db.todayIncome())}"
+                    ?.text = rupiah(db.todayIncome())
+                findViewById<View>(android.R.id.content)
+                    ?.findViewWithTag<TextView>("active_summary")
+                    ?.text = activeUnitCountText()
                 handler.postDelayed(this, 1000L)
             }
         })
@@ -449,14 +452,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUnitUI(unit: UnitState) {
         val v = unitViews[unit.id] ?: return
-        v.status.text = if (unit.isOnline) "● ONLINE" else "● OFFLINE"
-        v.status.setTextColor(if (unit.isOnline) Color.rgb(74, 222, 128) else Color.rgb(248, 113, 113))
+        v.status.text = if (unit.isOnline) "ONLINE" else "OFFLINE"
+        v.status.setTextColor(if (unit.isOnline) Color.rgb(163, 230, 53) else Color.rgb(248, 113, 113))
         val sec = unit.remainingSec.coerceAtLeast(0L)
         v.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
         v.info.text = when {
-            !unit.isRunning -> "Standby"
-            unit.isPaused -> "${unit.customerName} • PAUSE"
-            else -> unit.customerName
+            !unit.isRunning -> "STANDBY"
+            unit.isPaused -> "DIJEDA • ${unit.customerName}"
+            else -> "BERJALAN • ${unit.customerName}"
         }
         v.price.text = "Biaya: ${rupiah(calculatePrice(unit))}"
     }
