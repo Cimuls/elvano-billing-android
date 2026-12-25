@@ -516,7 +516,7 @@ class MainActivity : AppCompatActivity() {
             finishSession(unit, "Waktu habis")
             return
         }
-        server.sendAction(unit.id, "START", unit.customerName, remaining)
+        BillingRuntime.sendAction(unit.id, "START", unit.customerName, remaining)
         if (unit.isPaused) server.sendAction(unit.id, "PAUSE")
     }
 
