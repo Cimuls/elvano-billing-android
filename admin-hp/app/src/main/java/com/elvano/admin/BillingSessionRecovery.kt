@@ -7,7 +7,6 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
-import java.util.UUID
 
 /**
  * Keeps absolute session deadlines alive independently from MainActivity.
@@ -43,7 +42,7 @@ class BillingSessionRecovery(context: Context) : Runnable {
                 val item = sessions.getJSONObject(index)
                 if (!item.optBoolean("running")) continue
                 if (item.optString("sessionId").isBlank()) {
-                    item.put("sessionId", UUID.randomUUID().toString())
+                    item.put("sessionId", ("legacy-" + item.optInt("id") + "-" + item.optLong("end") + "-" + item.optLong("billed")))
                     changed = true
                 }
                 if (item.optBoolean("paused")) continue
