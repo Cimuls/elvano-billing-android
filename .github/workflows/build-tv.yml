@@ -1,28 +1,41 @@
-name: Build Android TV
+name: Build Elvano TV Client APK
 
 on:
   push:
     paths:
-      - "tv-client/**"
-      - ".github/workflows/build-tv.yml"
+      - 'tv-client/**'
+      - '.github/workflows/build-tv.yml'
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./tv-client
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+          java-version: '17'
+          distribution: 'temurin'
+
+      # Repository belum memiliki Gradle Wrapper (gradlew), jadi gunakan
+      # Gradle 8.9 yang dipasang oleh setup-gradle.
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
-      - name: Build TV APK
-        working-directory: tv-client
+          gradle-version: '8.9'
+
+      - name: Build Debug APK
         run: gradle assembleDebug
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: elvano-tv-debug
-          path: tv-client/app/build/outputs/apk/debug/*.apk
+          name: Elvano-TV-Client
+          path: tv-client/app/build/outputs/apk/debug/app-debug.apk
