@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -40,12 +41,12 @@ data class UnitState(
 
 class MainActivity : AppCompatActivity() {
     private val units = listOf(
-        UnitState(1, "Unit 1", 5000),
-        UnitState(2, "Unit 2", 5000),
-        UnitState(3, "Unit 3", 5000),
-        UnitState(4, "Unit 4", 7000),
-        UnitState(5, "Unit 5", 7000),
-        UnitState(6, "Unit 6", 7000)
+        UnitState(1, "PS1", 5000),
+        UnitState(2, "PS2", 5000),
+        UnitState(3, "PS3", 5000),
+        UnitState(4, "PS4", 5000),
+        UnitState(5, "PS5", 7000),
+        UnitState(6, "PS6", 7000)
     )
     private lateinit var server: BillingServer
     private lateinit var db: BillingDb
@@ -94,62 +95,92 @@ class MainActivity : AppCompatActivity() {
     private fun initDashboard() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(10, 15, 28))
-            setPadding(16, 16, 16, 12)
+            setBackgroundColor(Color.rgb(8, 13, 23))
+            setPadding(dp(16), dp(16), dp(16), dp(12))
         }
-        val header = TextView(this).apply {
-            text = "ELVANO STATION • KASIR\nWebSocket: ${getLocalIpAddress()}:8080"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.rgb(17, 28, 45), 18)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brandRow.addView(TextView(this).apply {
+            text = "ELVANO STATION"
+            textSize = 20f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            letterSpacing = 0.04f
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        brandRow.addView(statusPill("KASIR AKTIF", Color.rgb(163, 230, 53), Color.rgb(35, 55, 34)))
+        header.addView(brandRow)
+        header.addView(TextView(this).apply {
+            text = "PLAY  •  CONNECT  •  REPEAT"
+            textSize = 10f
+            letterSpacing = 0.12f
+            setTextColor(Color.rgb(148, 163, 184))
+            setPadding(0, dp(4), 0, dp(7))
+        })
+        header.addView(TextView(this).apply {
+            text = "SERVER TV  ·  ${getLocalIpAddress()}:8080"
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
             setTextColor(Color.rgb(56, 189, 248))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 8)
-        }
-        root.addView(header)
-        val summary = TextView(this).apply {
-            text = "PENDAPATAN HARI INI: ${rupiah(db.todayIncome())}"
-            tag = "income_summary"
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(74, 222, 128))
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 12)
-        }
-        root.addView(summary)
+        })
+        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        metrics.addView(metricCard("PENDAPATAN HARI INI", rupiah(db.todayIncome()), "income_summary", Color.rgb(163, 230, 53)),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
+        metrics.addView(metricCard("UNIT BERJALAN", activeUnitCountText(), "active_summary", Color.rgb(56, 189, 248)),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
+        root.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        root.addView(sectionTitle("AKSES CEPAT"))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply {
-            text = "RIWAYAT"; setOnClickListener { showHistoryDialog() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "UBAH PIN"; setOnClickListener { changePinDialog() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(actions)
+        actions.addView(actionButton("RIWAYAT", Color.rgb(30, 64, 91)) { showHistoryDialog() },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) })
+        actions.addView(actionButton("UBAH PIN", Color.rgb(30, 64, 91)) { changePinDialog() },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(5) })
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
 
         val messageActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        messageActions.addView(Button(this).apply {
-            text = "PESAN BUKA"; setOnClickListener { showMessageEditor("opening") }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        messageActions.addView(Button(this).apply {
-            text = "PESAN TUTUP"; setOnClickListener { showMessageEditor("closing") }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        messageActions.addView(Button(this).apply {
-            text = "PERINGATAN"; setOnClickListener { showAlertComposer() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(messageActions)
+        messageActions.addView(actionButton("PESAN BUKA", Color.rgb(30, 41, 59)) { showMessageEditor("opening") },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
+        messageActions.addView(actionButton("PESAN TUTUP", Color.rgb(30, 41, 59)) { showMessageEditor("closing") },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
+        messageActions.addView(actionButton("PERINGATAN", Color.rgb(91, 47, 24)) { showAlertComposer() },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
+        root.addView(messageActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
 
-        root.addView(Button(this).apply {
-            text = "ATUR OVERLAY TV"
-            setOnClickListener { showOverlayStyleDialog() }
-        }, LinearLayout.LayoutParams(-1, -2))
+        root.addView(actionButton("PENGATURAN OVERLAY TV", Color.rgb(30, 41, 59)) { showOverlayStyleDialog() },
+            LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(14) })
 
-        val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply { columnCount = 2 }
+        val unitHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        unitHeader.addView(sectionTitle("STATUS SELURUH UNIT"), LinearLayout.LayoutParams(0, -2, 1f))
+        unitHeader.addView(TextView(this).apply {
+            text = "6 STASIUN"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(148, 163, 184))
+        })
+        root.addView(unitHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+
+        val scroll = ScrollView(this).apply { isFillViewport = false }
+        val columns = if (resources.configuration.screenWidthDp >= 600) 3 else 2
+        val grid = GridLayout(this).apply { columnCount = columns; useDefaultMargins = false }
         units.forEach { unit ->
             val card = buildUnitCard(unit)
             val params = GridLayout.LayoutParams().apply {
                 width = 0
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(5, 5, 5, 5)
+                setMargins(dp(4), dp(4), dp(4), dp(4))
             }
             grid.addView(card, params)
         }
@@ -161,43 +192,131 @@ class MainActivity : AppCompatActivity() {
     private fun buildUnitCard(unit: UnitState): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(30, 41, 59))
-            setPadding(10, 10, 10, 10)
+            background = rounded(Color.rgb(17, 28, 45), 16, Color.rgb(43, 59, 79))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        val title = TextView(this).apply {
-            text = unit.label; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(TextView(this).apply {
+            text = unit.label
+            textSize = 17f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
-        }
-        val status = TextView(this).apply { textSize = 11f }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        val status = TextView(this).apply { textSize = 10f; typeface = Typeface.DEFAULT_BOLD }
+        titleRow.addView(status)
         val timer = TextView(this).apply {
-            text = "00:00:00"; textSize = 21f; typeface = Typeface.MONOSPACE
+            text = "00:00:00"
+            textSize = 25f
+            typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
             setTextColor(Color.rgb(56, 189, 248))
+            setPadding(0, dp(9), 0, dp(5))
+            includeFontPadding = false
         }
-        val info = TextView(this).apply { textSize = 12f; setTextColor(Color.LTGRAY) }
+        val info = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.rgb(203, 213, 225))
+            minHeight = dp(32)
+        }
         val price = TextView(this).apply {
-            textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(74, 222, 128))
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(163, 230, 53))
+            setPadding(0, dp(4), 0, dp(9))
         }
+
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(Button(this).apply {
-            text = "START"; setOnClickListener { showStartDialog(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(Button(this).apply {
-            text = "PAUSE / LANJUT"; setOnClickListener { togglePause(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(actionButton("MULAI", Color.rgb(37, 99, 235)) { showStartDialog(unit) },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        row1.addView(actionButton("PAUSE / LANJUT", Color.rgb(51, 65, 85)) { togglePause(unit) },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(4) })
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(Button(this).apply {
-            text = "+15 MENIT"; setOnClickListener { addTime(unit, 900L) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(Button(this).apply {
-            text = "STOP"; setOnClickListener { stopUnit(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(title); card.addView(status); card.addView(timer)
-        card.addView(info); card.addView(price); card.addView(row1); card.addView(row2)
+        row2.addView(actionButton("+15 MENIT", Color.rgb(22, 101, 91)) { addTime(unit, 900L) },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4); topMargin = dp(6) })
+        row2.addView(actionButton("STOP", Color.rgb(127, 29, 29)) { stopUnit(unit) },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4); topMargin = dp(6) })
+
+        card.addView(titleRow)
+        card.addView(timer)
+        card.addView(info)
+        card.addView(price)
+        card.addView(row1)
+        card.addView(row2)
         unitViews[unit.id] = UnitCardViews(status, timer, info, price)
         updateUnitUI(unit)
         return card
     }
+
+    private fun metricCard(label: String, value: String, tagName: String, accent: Int): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.rgb(17, 28, 45), 15)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+        }
+        card.addView(TextView(this).apply {
+            text = label
+            textSize = 9f
+            letterSpacing = 0.04f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(148, 163, 184))
+        })
+        card.addView(TextView(this).apply {
+            text = value
+            tag = tagName
+            textSize = 17f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(accent)
+            setPadding(0, dp(5), 0, 0)
+        })
+        return card
+    }
+
+    private fun sectionTitle(value: String): TextView = TextView(this).apply {
+        text = value
+        textSize = 11f
+        letterSpacing = 0.08f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(Color.rgb(148, 163, 184))
+        setPadding(0, dp(2), 0, dp(6))
+    }
+
+    private fun statusPill(label: String, textColor: Int, backgroundColor: Int): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(textColor)
+            background = rounded(backgroundColor, 30)
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+        }
+
+    private fun actionButton(label: String, color: Int, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 10f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = rounded(color, 10)
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            setPadding(dp(4), 0, dp(4), 0)
+            stateListAnimator = null
+            setOnClickListener { action() }
+        }
+
+    private fun rounded(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radiusDp).toFloat()
+            if (strokeColor != null) setStroke(dp(1), strokeColor)
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun activeUnitCountText(): String = "${units.count { it.isRunning }} / ${units.size}"
 
     private fun startBillingServer() {
         if (serverStarted) return
@@ -229,9 +348,12 @@ class MainActivity : AppCompatActivity() {
                         updateUnitUI(unit)
                     }
                 }
-                (findViewById<View>(android.R.id.content) as? LinearLayout)
+                findViewById<View>(android.R.id.content)
                     ?.findViewWithTag<TextView>("income_summary")
-                    ?.text = "PENDAPATAN HARI INI: ${rupiah(db.todayIncome())}"
+                    ?.text = rupiah(db.todayIncome())
+                findViewById<View>(android.R.id.content)
+                    ?.findViewWithTag<TextView>("active_summary")
+                    ?.text = activeUnitCountText()
                 handler.postDelayed(this, 1000L)
             }
         })
@@ -330,14 +452,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUnitUI(unit: UnitState) {
         val v = unitViews[unit.id] ?: return
-        v.status.text = if (unit.isOnline) "● ONLINE" else "● OFFLINE"
-        v.status.setTextColor(if (unit.isOnline) Color.rgb(74, 222, 128) else Color.rgb(248, 113, 113))
+        v.status.text = if (unit.isOnline) "ONLINE" else "OFFLINE"
+        v.status.setTextColor(if (unit.isOnline) Color.rgb(163, 230, 53) else Color.rgb(248, 113, 113))
         val sec = unit.remainingSec.coerceAtLeast(0L)
         v.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
         v.info.text = when {
-            !unit.isRunning -> "Standby"
-            unit.isPaused -> "${unit.customerName} • PAUSE"
-            else -> unit.customerName
+            !unit.isRunning -> "STANDBY"
+            unit.isPaused -> "DIJEDA • ${unit.customerName}"
+            else -> "BERJALAN • ${unit.customerName}"
         }
         v.price.text = "Biaya: ${rupiah(calculatePrice(unit))}"
     }
