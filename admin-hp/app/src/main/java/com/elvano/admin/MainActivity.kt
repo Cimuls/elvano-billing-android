@@ -432,14 +432,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun startBillingServer() {
         if (serverStarted) return
-        server = BillingServer(8080) { unitId, online ->
-            runOnUiThread {
-                val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
-                unit.isOnline = online
-                updateUnitUI(unit)
-                if (online) sendOverlayStyleToUnit(unitId)
+        server = BillingServer(
+            8080,
+            { unitId, online ->
+                runOnUiThread {
+                    val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    unit.isOnline = online
+                    updateUnitUI(unit)
+                    if (online) sendOverlayStyleToUnit(unitId)
+                }
+            },
+            { unitId, payload ->
+                runOnUiThread { applyTvSessionSync(unitId, payload) }
             }
-        }
+        )
         try {
             server.start()
             serverStarted = true
@@ -447,6 +453,60 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "Server gagal aktif: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    /**
+     * The TV's Room database is the source of truth for its live session.
+     * On reconnect, replace the cashier's cached timer with the persisted TV state.
+     */
+    private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
+        val unit = units.firstOrNull { it.id == unitId } ?: return
+        val session = payload.optJSONObject("session")
+        if (session == null) {
+            unit.isRunning = false
+            unit.isPaused = false
+            unit.hasExpired = false
+            unit.customerName = ""
+            unit.remainingSec = 0L
+            unit.billedSec = 0L
+            unit.endAtMillis = 0L
+        } else {
+            val status = session.optString("status", "IDLE")
+            val remainingMs = session.optLong("remainingMs", 0L).coerceAtLeast(0L)
+            unit.customerName = session.optString("customerName", "")
+            unit.billedSec = (session.optLong("totalDurationMs", 0L) / 1000L).coerceAtLeast(0L)
+            unit.remainingSec = ceil(remainingMs / 1000.0).toLong()
+            when (status) {
+                "RUNNING" -> {
+                    unit.isRunning = true
+                    unit.isPaused = false
+                    unit.hasExpired = false
+                    unit.endAtMillis = session.optLong("endAtEpoch", System.currentTimeMillis())
+                }
+                "PAUSED" -> {
+                    unit.isRunning = true
+                    unit.isPaused = true
+                    unit.hasExpired = false
+                    unit.endAtMillis = System.currentTimeMillis() + remainingMs
+                }
+                "EXPIRED" -> {
+                    unit.isRunning = false
+                    unit.isPaused = false
+                    unit.hasExpired = true
+                    unit.remainingSec = 0L
+                    unit.endAtMillis = 0L
+                }
+                else -> {
+                    unit.isRunning = false
+                    unit.isPaused = false
+                    unit.hasExpired = false
+                    unit.remainingSec = 0L
+                    unit.endAtMillis = 0L
+                }
+            }
+        }
+        persistSessions()
+        updateUnitUI(unit)
     }
 
     private fun startTicker() {
