@@ -144,8 +144,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     /**
-     * Each TV exposes its own command endpoint. The legacy outbound connection to
-     * the cashier remains enabled during migration so existing installations keep working.
+     * Each TV exposes its own command endpoint. Admin connects directly to this host.
      */
     private fun startTvHostServer() {
         try {
