@@ -53,11 +53,10 @@ class MainActivity : AppCompatActivity() {
         UnitState(5, "PS5", 7000),
         UnitState(6, "PS6", 7000)
     )
-    private lateinit var server: BillingServer
+    private lateinit var tvConnections: TvDirectConnectionManager
     private lateinit var db: BillingDb
     private val handler = Handler(Looper.getMainLooper())
     private val unitViews = mutableMapOf<Int, UnitCardViews>()
-    private var serverStarted = false
     private var totalIncome = 0L
     private var pendingMessageType = "opening"
     private var pendingImageBase64 = ""
@@ -85,7 +84,7 @@ class MainActivity : AppCompatActivity() {
         val d=AlertDialog.Builder(this).setTitle("ELVANO • LOGIN KASIR").setView(panel).setCancelable(false).setPositiveButton("MASUK",null).setNegativeButton("KELUAR",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
             val saved=getSharedPreferences("admin",MODE_PRIVATE).getString("pin","1234")
-            if(pin.text.toString()==saved){d.dismiss();initDashboard();startBillingServer();startTicker()}
+            if(pin.text.toString()==saved){d.dismiss();initDashboard();startTvConnections();startTicker()}
             else{pin.error="PIN salah";pin.text?.clear()}
         };d.getButton(-2).setOnClickListener{finish()}}
         d.show()
@@ -441,29 +440,29 @@ class MainActivity : AppCompatActivity() {
     }
 
 
-    private fun startBillingServer() {
-        if (serverStarted) return
-        server = BillingServer(
-            8080,
+    /** Connect directly to each TV host; this phone no longer listens as a server. */
+    private fun startTvConnections() {
+        tvConnections = TvDirectConnectionManager(
+            getHostAuthToken(),
             { unitId, online ->
                 runOnUiThread {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     unit.isOnline = online
                     updateUnitUI(unit)
-                    if (online) sendOverlayStyleToUnit(unitId)
+                    if (online) {
+                        sendOverlayStyleToUnit(unitId)
+                        tvConnections.requestSync(unitId)
+                    }
                 }
             },
             { unitId, payload ->
                 runOnUiThread { applyTvSessionSync(unitId, payload) }
-            },
-            getHostAuthToken()
+            }
         )
-        try {
-            server.start()
-            serverStarted = true
-            Toast.makeText(this, "Server TV aktif di port 8080", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Server gagal aktif: ${e.message}", Toast.LENGTH_LONG).show()
+        val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
+        units.forEach { unit ->
+            val ip = prefs.getString("unit_${unit.id}_ip", "").orEmpty()
+            if (ip.isNotBlank()) tvConnections.connect(unit.id, ip)
         }
     }
 
@@ -582,7 +581,7 @@ class MainActivity : AppCompatActivity() {
                 unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
                 unit.isRunning = true; unit.isPaused = false
                 persistSessions()
-                if (!server.sendAction(unit.id, "START", customer, seconds)) {
+                if (!tvConnections.sendAction(unit.id, "START", customer, seconds)) {
                     Toast.makeText(this, "TV Unit ${unit.id} offline. Timer kasir tetap berjalan.", Toast.LENGTH_LONG).show()
                 } else {
                     sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
@@ -800,8 +799,8 @@ class MainActivity : AppCompatActivity() {
                     put("backgroundAlpha", config.bgOpacityPercent)
                 }
                 prefs.edit().putString("style", legacyStyle.toString()).apply()
-                val count = server.sendConfigUpdate(config)
-                server.sendDisplayMessage(null, legacyStyle)
+                val count = tvConnections.sendConfigUpdate(null, JSONObject(config.toJson()))
+                tvConnections.sendDisplayMessage(null, legacyStyle)
                 dialog.dismiss()
                 Toast.makeText(this, "Overlay Elvano diterapkan ke $count TV online", Toast.LENGTH_LONG).show()
             }
@@ -820,8 +819,8 @@ class MainActivity : AppCompatActivity() {
                 bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
                 accentColorHex = legacy.optString("headerTextColor", "#38BDF8")
             )
-            server.sendConfigUpdate(config, unitId)
-            if (legacy.length() > 0) server.sendDisplayMessage(unitId, legacy)
+            tvConnections.sendConfigUpdate(unitId, JSONObject(config.toJson()))
+            if (legacy.length() > 0) tvConnections.sendDisplayMessage(unitId, legacy)
         } catch (_: Exception) { }
     }
 
@@ -884,7 +883,7 @@ class MainActivity : AppCompatActivity() {
         val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(type, null) ?: return
         try {
             val json = JSONObject(raw).apply { put("action", action) }
-            server.sendDisplayMessage(unitId, json)
+            tvConnections.sendDisplayMessage(unitId, json)
         } catch (_: Exception) { }
     }
 
@@ -898,7 +897,7 @@ class MainActivity : AppCompatActivity() {
             if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
             val b=bg.text.toString();val f=fg.text.toString();try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna tidak valid",Toast.LENGTH_LONG).show();return@setOnClickListener}
             val data=JSONObject().apply{put("action","ALERT");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",30);put("durationMs",10000L)}
-            val n=target.selectedItemPosition;val count=server.sendDisplayMessage(if(n==0)null else n,data);d.dismiss();Toast.makeText(this,"Peringatan dikirim ke $count TV",Toast.LENGTH_SHORT).show()
+            val n=target.selectedItemPosition;val count=tvConnections.sendDisplayMessage(if(n==0)null else n,data);d.dismiss();Toast.makeText(this,"Peringatan dikirim ke $count TV",Toast.LENGTH_SHORT).show()
         }};d.show()
     }
 
@@ -985,10 +984,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if (serverStarted) {
-            try { server.closeServer() } catch (_: Exception) {}
-            serverStarted = false
-        }
+        if (::tvConnections.isInitialized) tvConnections.close()
         super.onDestroy()
     }
 
