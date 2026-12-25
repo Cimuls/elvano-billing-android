@@ -287,7 +287,8 @@ class MainActivity : AppCompatActivity() {
             panel.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         }
         row("TARIF PER JAM","Edit tarif masing-masing unit",::showHourlyRateEditor)
-        row("PESAN SUARA","Edit pesan pembuka dan penutup",{ showMessageEditor("opening") })
+        row("PESAN PEMBUKA","Edit teks pesan saat sesi dimulai",{ showMessageEditor("opening") })
+        row("PESAN PENUTUP","Edit teks pesan saat sesi berakhir",{ showMessageEditor("closing") })
         row("TEMA TV","Pengaturan tampilan overlay",::showOverlayStyleDialog)
         row("PAIRING IP","Koneksi IP masing-masing TV",::showTvConnectionsDialog)
         row("PENGATURAN LANJUTAN","PIN, peringatan, dan branding",::showSettingsMenu)
