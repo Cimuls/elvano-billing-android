@@ -1,6 +1,8 @@
 package com.elvano.tvclient
 
 import com.elvano.tvclient.ui.ElvanoTheme
+import com.elvano.tvclient.model.TvDisplayConfig
+import com.elvano.tvclient.ui.TvUiComponents
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -63,6 +65,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var currentUnitId = 1
     private var remainingSec = 0L
+    private var sessionTotalSec = 0L
     private var currentLabel = "Player"
     private var isPaused = false
     private var alarmActive = false
@@ -89,6 +92,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
+        refreshConfiguredOverlay()
         when (intent?.action) {
             "CONNECT" -> {
                 val ip = intent.getStringExtra("server_ip")
@@ -101,6 +105,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             "TEST" -> {
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
+                sessionTotalSec = seconds
                 startCountdown("Test User", seconds)
             }
             null -> {
@@ -142,52 +147,69 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun createOverlayView() {
         if (overlayView != null) return
+        renderConfiguredOverlay()
+        updateHeader("STANDBY")
+    }
+
+    private fun renderConfiguredOverlay() {
+        val config = TvDisplayConfig.load(this)
+        val status = when {
+            remainingSec <= 0L && alarmActive -> "EXPIRED"
+            remainingSec in 1L..(config.warningStage2Minutes.coerceAtLeast(1) * 60L) -> "WARNING"
+            else -> "ACTIVE"
+        }
+        val timeText = when {
+            alarmActive -> "HABIS"
+            remainingSec > 0L -> String.format(Locale.US, "%02d:%02d:%02d",
+                remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
+            else -> "--:--:--"
+        }
+        val consoleType = when (currentUnitId) {
+            in 1..4 -> "PS3"
+            5 -> "PS4"
+            6 -> "STEAM DECK"
+            else -> "GAMING"
+        }
+        val costText = currentCostText()
+        val card = TvUiComponents.createOverlayCard(
+            this, config, "UNIT $currentUnitId", consoleType, timeText, costText, status
+        )
+        val gravity = when (config.overlayPosition.uppercase(Locale.ROOT)) {
+            "TOP_LEFT" -> Gravity.TOP or Gravity.START
+            "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
+            "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
+            else -> Gravity.TOP or Gravity.END
+        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 6
-            y = 18
+            this.gravity = gravity
+            x = TvUiComponents.dpToPx(this@BillingOverlayService, config.offsetXDp.coerceIn(0, 100))
+            y = TvUiComponents.dpToPx(this@BillingOverlayService, config.offsetYDp.coerceIn(0, 100))
         }
-
-        overlayView = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(16, 9, 16, 9)
-            setBackgroundColor(Color.parseColor("#CC0F172A"))
-        }
-        tvHeader = TextView(this).apply {
-            setTextColor(ElvanoTheme.ElectricBlueGlow)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        tvStatus = TextView(this).apply {
-            text = "●"
-            textSize = 10f
-            setPadding(0, 0, 7, 0)
-        }
-        tvTimer = TextView(this).apply {
-            text = "--:--:--"
-            setTextColor(Color.WHITE)
-            textSize = 23f
-            typeface = Typeface.MONOSPACE
-        }
-        overlayView?.addView(tvStatus)
-        overlayView?.addView(tvHeader)
-        overlayView?.addView(tvTimer, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { leftMargin = 12 })
-        windowManager.addView(overlayView, params)
+        overlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        overlayView = card
+        tvHeader = card.findViewWithTag("tv_header")
+        tvStatus = card.findViewWithTag("tv_status")
+        tvTimer = card.findViewWithTag("tv_timer")
+        windowManager.addView(card, params)
         applyOverlayStyle(loadOverlayStyle(), false)
-        updateHeader("STANDBY")
+    }
+
+    private fun refreshConfiguredOverlay() {
+        if (overlayView == null) return
+        renderConfiguredOverlay()
+        updateHeader(lastHeaderStatus)
+        if (::tvTimer.isInitialized && remainingSec > 0L) {
+            tvTimer.text = String.format(Locale.US, "%02d:%02d:%02d",
+                remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
+        }
     }
 
     private fun connectWebSocket(url: String) {
@@ -250,10 +272,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun handleCommand(rawJson: String) {
         try {
             val json = JSONObject(rawJson)
-            when (json.optString("action")) {
+            when (json.optString("action").ifBlank { json.optString("type") }) {
+                "CONFIG_UPDATE" -> {
+                    TvDisplayConfig.save(this, rawJson)
+                    refreshConfiguredOverlay()
+                    applyOverlayStyle(json, true)
+                }
                 "START" -> {
                     currentLabel = json.optString("customerName", "Player")
-                    startCountdown(currentLabel, json.optLong("seconds", 3600L))
+                    sessionTotalSec = json.optLong("seconds", 3600L).coerceAtLeast(0L)
+                    startCountdown(currentLabel, sessionTotalSec)
                 }
                 "PAUSE" -> {
                     isPaused = true
@@ -266,7 +294,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         startCountdown(currentLabel, remainingSec)
                     }
                 }
-                "ADD_TIME" -> startCountdown(currentLabel, remainingSec + json.optLong("seconds", 900L))
+                "ADD_TIME" -> {
+                    val extra = json.optLong("seconds", 900L).coerceAtLeast(0L)
+                    sessionTotalSec += extra
+                    startCountdown(currentLabel, remainingSec + extra)
+                }
                 "SUB_TIME" -> startCountdown(currentLabel, (remainingSec - json.optLong("seconds", 900L)).coerceAtLeast(0L))
                 "STOP" -> {
                     val closing = json.optJSONObject("closingMessage")
@@ -297,6 +329,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isPaused = false
         remainingSec = seconds.coerceAtLeast(0L)
         updateHeader(currentLabel)
+        refreshConfiguredOverlay()
         applyOverlayStyle(loadOverlayStyle(), false)
 
         timer = object : CountDownTimer(remainingSec * 1000L, 1000L) {
@@ -305,14 +338,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 val h = remainingSec / 3600L
                 val m = (remainingSec % 3600L) / 60L
                 val s = remainingSec % 60L
-                tvTimer.text = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+                if (::tvTimer.isInitialized) tvTimer.text = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+                overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
 
                 if (remainingSec in 1L..300L) {
                     val blink = remainingSec % 2L == 0L
-                    overlayView?.setBackgroundColor(
-                        if (blink) Color.parseColor("#DDDC2626")
-                        else styledBackgroundColor()
-                    )
+                    if (::tvStatus.isInitialized) {
+                        tvStatus.setTextColor(
+                            if (blink) Color.parseColor("#EF4444")
+                            else Color.parseColor("#FFC400")
+                        )
+                    }
                     if (remainingSec == 300L) {
                         speak("Perhatian, waktu Unit $currentUnitId tersisa lima menit")
                     }
@@ -321,7 +357,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
             override fun onFinish() {
                 remainingSec = 0L
-                tvTimer.text = "HABIS"
+                if (::tvTimer.isInitialized) tvTimer.text = "HABIS"
+                refreshConfiguredOverlay()
                 updateHeader("WAKTU HABIS")
                 showLockScreen()
                 startAlarm()
@@ -357,6 +394,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun currentCostText(): String {
+        val config = TvDisplayConfig.load(this)
+        val rate = when (currentUnitId) {
+            in 1..4 -> config.ratePs3PerHour
+            5 -> config.ratePs4PerHour
+            else -> config.rateSteamDeckPerHour
+        }
+        val elapsed = (sessionTotalSec - remainingSec).coerceAtLeast(0L)
+        val halfHours = kotlin.math.ceil(elapsed / 1800.0).toLong()
+        return "Rp${halfHours * (rate / 2)}"
+    }
+
     private fun styledBackgroundColor(): Int {
         val style = loadOverlayStyle()
         val base = safeColor(style.optString("backgroundColor", "#0F172A"), ElvanoTheme.BgPrimary)
@@ -368,13 +417,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (persist) getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
-        val headerColor = safeColor(json.optString("headerTextColor", "#38BDF8"), ElvanoTheme.ElectricBlueGlow)
+        val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
         val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
         tvHeader.setTextColor(headerColor)
         tvHeader.textSize = json.optDouble("headerTextSize", 13.0).toFloat().coerceIn(10f, 40f)
         tvTimer.setTextColor(timerColor)
         tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
-        overlayView?.setBackgroundColor(styledBackgroundColor())
         updateHeader(lastHeaderStatus)
     }
 
