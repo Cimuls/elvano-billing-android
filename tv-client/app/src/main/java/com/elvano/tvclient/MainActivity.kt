@@ -13,122 +13,131 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
+    private val unitLabels = listOf(
+        "PS1 • PS3", "PS2 • PS3", "PS3 • PS3",
+        "PS4 • PS3", "PS5 • PS4", "PS6 • Steam Deck"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0F172A"))
+            setBackgroundColor(Color.parseColor("#080D18"))
             setPadding(48, 36, 48, 36)
         }
-
         val title = TextView(this).apply {
-            text = "ELVANO STATION • TV CLIENT"
-            textSize = 24f
+            text = "ELVANO STATION"
+            textSize = 27f
             setTextColor(Color.parseColor("#38BDF8"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 24)
+            setPadding(0, 0, 0, 8)
         }
-
-        val etUnit = EditText(this).apply {
-            hint = "Unit ID (1 - 6)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(prefs.getInt("unit_id", 1).toString())
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setBackgroundColor(Color.parseColor("#1E293B"))
-            setPadding(24, 16, 24, 16)
+        val subtitle = TextView(this).apply {
+            text = "TV CLIENT • PAIRING"
+            textSize = 13f
+            setTextColor(Color.parseColor("#A3E635"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 28)
         }
-
+        val unitLabel = TextView(this).apply {
+            text = "PILIH UNIT TV"
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+        }
+        val unitSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, unitLabels)
+            setSelection((prefs.getInt("unit_id", 1).coerceIn(1, 6)) - 1)
+            isFocusable = true
+        }
+        val serverLabel = TextView(this).apply {
+            text = "IP HP ADMIN (SATU JARINGAN WI-FI)"
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 18, 0, 4)
+        }
         val etServerIp = EditText(this).apply {
-            hint = "IP HP Admin (contoh: 192.168.1.50)"
+            hint = "Contoh: 192.168.18.10"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(prefs.getString("server_ip", "192.168.1.50"))
+            setText(prefs.getString("server_ip", ""))
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            setBackgroundColor(Color.parseColor("#1E293B"))
+            setBackgroundColor(Color.parseColor("#1D2A3D"))
             setPadding(24, 16, 24, 16)
+            isSingleLine = true
         }
-
-        val btnStart = Button(this).apply {
-            text = "SIMPAN & JALANKAN OVERLAY"
+        val status = TextView(this).apply {
+            text = "Pilih unit dan masukkan IP server dari Dashboard Admin."
+            textSize = 12f
+            setTextColor(Color.parseColor("#94A3B8"))
+            gravity = Gravity.CENTER
+            setPadding(0, 18, 0, 10)
         }
-        val btnTest = Button(this).apply {
-            text = "TEST TIMER 15 DETIK"
-        }
-
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { setMargins(0, 10, 0, 10) }
+        val btnConnect = Button(this).apply { text = "PAIR & HUBUNGKAN"; isFocusable = true }
+        val btnTest = Button(this).apply { text = "TES OVERLAY 15 DETIK"; isFocusable = true }
+        val lp = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 8, 0, 8) }
 
         root.addView(title)
-        root.addView(etUnit, lp)
+        root.addView(subtitle)
+        root.addView(unitLabel, lp)
+        root.addView(unitSpinner, lp)
+        root.addView(serverLabel, lp)
         root.addView(etServerIp, lp)
-        root.addView(btnStart, lp)
+        root.addView(status, lp)
+        root.addView(btnConnect, lp)
         root.addView(btnTest, lp)
         setContentView(root)
 
-        btnStart.setOnClickListener {
-            val unitId = etUnit.text.toString().toIntOrNull()
+        btnConnect.setOnClickListener {
+            val unitId = unitSpinner.selectedItemPosition + 1
             val serverIp = etServerIp.text.toString().trim()
-            if (unitId == null || unitId !in 1..6) {
-                etUnit.error = "Masukkan Unit ID 1 sampai 6"
+            if (serverIp.isBlank() || !serverIp.matches(Regex("^[0-9.]{7,15}$"))) {
+                etServerIp.error = "Masukkan IPv4 HP Admin, contoh 192.168.18.10"
                 return@setOnClickListener
             }
-            if (serverIp.isBlank()) {
-                etServerIp.error = "IP HP Admin wajib diisi"
-                return@setOnClickListener
-            }
-            prefs.edit().putInt("unit_id", unitId).putString("server_ip", serverIp).apply()
+            val label = unitLabels[unitId - 1].substringBefore(" •")
+            prefs.edit().putInt("unit_id", unitId).putString("unit_label", label)
+                .putString("server_ip", serverIp).apply()
             if (!checkOverlayPermission()) return@setOnClickListener
-
             val serviceIntent = Intent(this, BillingOverlayService::class.java).apply {
                 action = "CONNECT"
                 putExtra("unit_id", unitId)
+                putExtra("unit_label", label)
                 putExtra("server_ip", serverIp)
             }
             startOverlayService(serviceIntent)
-            Toast.makeText(this, "Overlay dimulai untuk Unit $unitId", Toast.LENGTH_SHORT).show()
+            status.text = "PAIRING $label • Menghubungkan ke $serverIp:8080"
+            status.setTextColor(Color.parseColor("#A3E635"))
         }
 
         btnTest.setOnClickListener {
-            val unitId = etUnit.text.toString().toIntOrNull()
-            if (unitId == null || unitId !in 1..6) {
-                etUnit.error = "Masukkan Unit ID 1 sampai 6"
-                return@setOnClickListener
-            }
+            val unitId = unitSpinner.selectedItemPosition + 1
+            val label = unitLabels[unitId - 1].substringBefore(" •")
             if (!checkOverlayPermission()) return@setOnClickListener
+            prefs.edit().putInt("unit_id", unitId).putString("unit_label", label).apply()
             val testIntent = Intent(this, BillingOverlayService::class.java).apply {
                 action = "TEST"
                 putExtra("unit_id", unitId)
+                putExtra("unit_label", label)
                 putExtra("seconds", 15L)
             }
             startOverlayService(testIntent)
+            status.text = "Mode tes aktif untuk $label."
         }
     }
 
     private fun checkOverlayPermission(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Izinkan Elvano TV tampil di atas aplikasi lain", Toast.LENGTH_LONG).show()
-            val permissionIntent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(permissionIntent)
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             return false
         }
         return true
     }
 
     private fun startOverlayService(serviceIntent: Intent) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+        else startService(serviceIntent)
     }
 }

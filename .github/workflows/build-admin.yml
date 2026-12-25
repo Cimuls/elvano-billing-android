@@ -19,6 +19,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Run Admin unit tests
+        working-directory: admin-hp
+        run: gradle testDebugUnitTest
       - name: Build Admin APK
         working-directory: admin-hp
         run: gradle assembleDebug
