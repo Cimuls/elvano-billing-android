@@ -755,80 +755,33 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { }
     }
 
-    private fun showMessageEditor(type: String) {
-        pendingMessageType = type
-        val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
-        val raw = prefs.getString(type, null)
-        val saved = try { if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw) } catch (_: Exception) { JSONObject() }
-        pendingImageBase64 = saved.optString("imageBase64", "")
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(28, 12, 28, 8)
-        }
-        val message = EditText(this).apply {
-            hint = if (type == "opening") "Contoh: Selamat bermain di Elvano Station!" else "Contoh: Terima kasih sudah bermain!"
-            setText(saved.optString("text", ""))
-            minLines = 2
-        }
-        val background = EditText(this).apply {
-            hint = "Warna latar (#0F172A)"
-            setText(saved.optString("backgroundColor", "#0F172A"))
-        }
-        val foreground = EditText(this).apply {
-            hint = "Warna tulisan (#FFFFFF)"
-            setText(saved.optString("textColor", "#FFFFFF"))
-        }
-        val size = EditText(this).apply {
-            hint = "Ukuran tulisan (18–64)"
-            setText(saved.optInt("textSize", 34).toString())
-            inputType = InputType.TYPE_CLASS_NUMBER
-        }
-        val imageStatus = TextView(this).apply {
-            text = if (pendingImageBase64.isNotBlank()) "Gambar sudah dipilih" else "Belum ada gambar"
-            setTextColor(Color.LTGRAY)
-        }
-        val pickImage = Button(this).apply {
-            text = "PILIH / GANTI GAMBAR"
-            setOnClickListener {
-                val intent = Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
-                startActivityForResult(Intent.createChooser(intent, "Pilih gambar pesan"), 7101)
-            }
-        }
-        val clearImage = Button(this).apply {
-            text = "HAPUS GAMBAR"
-            setOnClickListener {
-                pendingImageBase64 = ""
-                imageStatus.text = "Gambar dihapus"
-                imageStatus.tag = "cleared"
-            }
-        }
-        layout.addView(message); layout.addView(background); layout.addView(foreground)
-        layout.addView(size); layout.addView(imageStatus); layout.addView(pickImage); layout.addView(clearImage)
-        AlertDialog.Builder(this)
-            .setTitle(if (type == "opening") "Atur Pesan Pembuka" else "Atur Pesan Penutup")
-            .setView(layout)
-            .setPositiveButton("SIMPAN") { _, _ ->
-                val bg = background.text.toString().trim().ifBlank { "#0F172A" }
-                val fg = foreground.text.toString().trim().ifBlank { "#FFFFFF" }
-                try { Color.parseColor(bg); Color.parseColor(fg) } catch (_: Exception) {
-                    Toast.makeText(this, "Format warna harus seperti #RRGGBB", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                val json = JSONObject().apply {
-                    put("action", if (type == "opening") "OPENING_MESSAGE" else "CLOSING_MESSAGE")
-                    put("text", message.text.toString())
-                    put("backgroundColor", bg); put("textColor", fg)
-                    put("textSize", (size.text.toString().toIntOrNull() ?: 34).coerceIn(18, 64))
-                    if (imageStatus.tag != "cleared") {
-                        if (pendingImageBase64.isNotBlank()) put("imageBase64", pendingImageBase64)
-                    }
-                    put("durationMs", 8000L)
-                }
-                prefs.edit().putString(type, json.toString()).apply()
-                Toast.makeText(this, "Pesan berhasil disimpan", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("BATAL", null)
-            .show()
+    private fun settingsPanel()=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(8),dp(18),dp(8));setBackgroundColor(Color.rgb(8,14,24))}
+    private fun settingsField(panel:LinearLayout,label:String,hint:String,value:String,numeric:Boolean=false,multiline:Boolean=false):EditText{
+        val box=LinearLayout(this).apply{orientation=1;setPadding(dp(11),dp(7),dp(11),dp(5));background=rounded(Color.rgb(15,25,40),10,Color.rgb(42,64,88))}
+        box.addView(TextView(this).apply{text=label;textSize=9f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ElvanoTheme.TextSecondary)})
+        val e=EditText(this).apply{this.hint=hint;setText(value);textSize=13f;setTextColor(Color.WHITE);setHintTextColor(Color.GRAY);backgroundTintList=android.content.res.ColorStateList.valueOf(ElvanoTheme.ElectricBlue);inputType=if(numeric)InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT;if(multiline){minLines=2;maxLines=4;gravity=Gravity.TOP}else setSingleLine(true)}
+        box.addView(e);panel.addView(box,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(4)});return e
+    }
+    private fun styleDialog(d:AlertDialog){d.window?.setBackgroundDrawable(rounded(Color.rgb(8,14,24),16,Color.rgb(35,58,82)));d.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(Color.WHITE);d.getButton(-1)?.setTextColor(ElvanoTheme.LimeGreen);d.getButton(-2)?.setTextColor(ElvanoTheme.ElectricBlueGlow)}
+
+    private fun showMessageEditor(type:String){
+        pendingMessageType=type;val prefs=getSharedPreferences("display_messages",MODE_PRIVATE)
+        val saved=try{JSONObject(prefs.getString(type,"{}")?:"{}")}catch(_:Exception){JSONObject()};pendingImageBase64=saved.optString("imageBase64","")
+        val panel=settingsPanel();val message=settingsField(panel,"ISI PESAN","Tulis pesan untuk pelanggan",saved.optString("text",""),multiline=true)
+        val bg=settingsField(panel,"WARNA LATAR","#0F172A",saved.optString("backgroundColor","#0F172A"));val fg=settingsField(panel,"WARNA TULISAN","#FFFFFF",saved.optString("textColor","#FFFFFF"))
+        val size=settingsField(panel,"UKURAN TULISAN","34",saved.optInt("textSize",34).toString(),true)
+        val status=TextView(this).apply{text=if(pendingImageBase64.isNotBlank())"Gambar terpasang" else "Belum ada gambar";setTextColor(ElvanoTheme.TextSecondary);textSize=11f};panel.addView(status)
+        val pick=actionButton("PILIH / GANTI GAMBAR",ElvanoTheme.ElectricBlue){startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),"Pilih gambar"),7101)}
+        panel.addView(pick,LinearLayout.LayoutParams(-1,dp(42)))
+        val clear=actionButton("HAPUS GAMBAR",Color.rgb(75,35,43)){pendingImageBase64="";status.text="Gambar akan dihapus";status.tag="cleared"}
+        panel.addView(clear,LinearLayout.LayoutParams(-1,dp(42)))
+        val d=AlertDialog.Builder(this).setTitle(if(type=="opening")"PESAN PEMBUKA" else "PESAN PENUTUP").setView(ScrollView(this).apply{addView(panel)}).setPositiveButton("SIMPAN",null).setNegativeButton("BATAL",null).create()
+        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
+            val b=bg.text.toString().ifBlank{"#0F172A"};val f=fg.text.toString().ifBlank{"#FFFFFF"}
+            try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna harus #RRGGBB",Toast.LENGTH_LONG).show();return@setOnClickListener}
+            val data=JSONObject().apply{put("action",if(type=="opening")"OPENING_MESSAGE" else "CLOSING_MESSAGE");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",(size.text.toString().toIntOrNull()?:34).coerceIn(18,64));if(status.tag!="cleared"&&pendingImageBase64.isNotBlank())put("imageBase64",pendingImageBase64);put("durationMs",8000L)}
+            prefs.edit().putString(type,data.toString()).apply();d.dismiss();Toast.makeText(this,"Pesan disimpan",Toast.LENGTH_SHORT).show()
+        }};d.show()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -865,64 +818,46 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { }
     }
 
-    private fun showAlertComposer() {
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 12, 28, 8) }
-        val message = EditText(this).apply { hint = "Tulis peringatan untuk pelanggan"; minLines = 2 }
-        val target = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Semua unit", "Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"))
-        }
-        val background = EditText(this).apply { hint = "Warna latar (#B91C1C)"; setText("#B91C1C") }
-        val foreground = EditText(this).apply { hint = "Warna tulisan (#FFFFFF)"; setText("#FFFFFF") }
-        layout.addView(message); layout.addView(target); layout.addView(background); layout.addView(foreground)
-        AlertDialog.Builder(this).setTitle("Kirim Peringatan")
-            .setView(layout)
-            .setPositiveButton("KIRIM") { _, _ ->
-                if (message.text.isBlank()) {
-                    Toast.makeText(this, "Isi pesan peringatan terlebih dahulu", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                val bg = background.text.toString().trim()
-                val fg = foreground.text.toString().trim()
-                try { Color.parseColor(bg); Color.parseColor(fg) } catch (_: Exception) {
-                    Toast.makeText(this, "Format warna harus seperti #RRGGBB", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
-                }
-                val json = JSONObject().apply {
-                    put("action", "ALERT"); put("text", message.text.toString())
-                    put("backgroundColor", bg); put("textColor", fg)
-                    put("textSize", 34); put("durationMs", 10000L)
-                }
-                val selected = target.selectedItemPosition
-                val count = server.sendDisplayMessage(if (selected == 0) null else selected, json)
-                Toast.makeText(this, "Peringatan dikirim ke $count TV", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("BATAL", null).show()
+    private fun showAlertComposer(){
+        val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
+        val target=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))}
+        panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
+        val bg=settingsField(panel,"WARNA LATAR","#B91C1C","#B91C1C");val fg=settingsField(panel,"WARNA TULISAN","#FFFFFF","#FFFFFF")
+        val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
+        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
+            if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
+            val b=bg.text.toString();val f=fg.text.toString();try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna tidak valid",Toast.LENGTH_LONG).show();return@setOnClickListener}
+            val data=JSONObject().apply{put("action","ALERT");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",30);put("durationMs",10000L)}
+            val n=target.selectedItemPosition;val count=server.sendDisplayMessage(if(n==0)null else n,data);d.dismiss();Toast.makeText(this,"Peringatan dikirim ke $count TV",Toast.LENGTH_SHORT).show()
+        }};d.show()
     }
 
-    private fun showHistoryDialog() {
-        val rows = db.latestTransactions(100)
-        val content = if (rows.isEmpty()) "Belum ada transaksi." else rows.joinToString("\n\n") {
-            "${it.first}\n${it.second} • ${it.third}\n${rupiah(it.fourth)}"
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Riwayat • Total pendapatan: ${rupiah(db.totalIncome())}")
-            .setMessage(content).setPositiveButton("TUTUP", null).show()
+    private fun showHistoryDialog(){
+        val rows=db.latestTransactions(100);val panel=settingsPanel()
+        val total=TextView(this).apply{text="TOTAL PENDAPATAN\n"+rupiah(db.totalIncome());textSize=19f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ElvanoTheme.LimeGreen);setPadding(dp(10),dp(12),dp(10),dp(12));background=rounded(Color.rgb(13,35,44),12)}
+        panel.addView(total)
+        if(rows.isEmpty())panel.addView(TextView(this).apply{text="Belum ada transaksi.";setTextColor(ElvanoTheme.TextSecondary);setPadding(dp(8),dp(18),dp(8),dp(18))})
+        else rows.forEach{row->val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(9),dp(12),dp(9));background=rounded(Color.rgb(15,25,40),10,Color.rgb(35,54,76))}
+            card.addView(TextView(this).apply{text=row.first+"     "+rupiah(row.fourth);textSize=12f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ElvanoTheme.LimeGreen)})
+            card.addView(TextView(this).apply{text=row.second+" • "+row.third;textSize=10f;setTextColor(Color.WHITE)})
+            panel.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})}
+        val d=AlertDialog.Builder(this).setTitle("RIWAYAT TRANSAKSI").setView(ScrollView(this).apply{addView(panel)}).setPositiveButton("TUTUP",null).create()
+        d.setOnShowListener{styleDialog(d)};d.show()
     }
 
-    private fun changePinDialog() {
-        val input = EditText(this).apply {
-            hint = "PIN baru (minimal 4 angka)"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        }
-        AlertDialog.Builder(this).setTitle("Ubah PIN kasir").setView(input)
-            .setPositiveButton("SIMPAN") { _, _ ->
-                val pin = input.text.toString()
-                if (pin.length < 4) Toast.makeText(this, "PIN minimal 4 angka", Toast.LENGTH_SHORT).show()
-                else {
-                    getSharedPreferences("admin", MODE_PRIVATE).edit().putString("pin", pin).apply()
-                    Toast.makeText(this, "PIN berhasil diperbarui", Toast.LENGTH_SHORT).show()
-                }
-            }.setNegativeButton("BATAL", null).show()
+    private fun changePinDialog(){
+        val panel=settingsPanel()
+        val old=settingsField(panel,"PIN LAMA","Masukkan PIN saat ini","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val fresh=settingsField(panel,"PIN BARU","Minimal 4 angka","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val confirm=settingsField(panel,"KONFIRMASI PIN BARU","Ulangi PIN baru","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val d=AlertDialog.Builder(this).setTitle("KEAMANAN • PIN KASIR").setView(panel).setPositiveButton("SIMPAN PIN",null).setNegativeButton("BATAL",null).create()
+        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
+            val current=getSharedPreferences("admin",MODE_PRIVATE).getString("pin","1234");val value=fresh.text.toString()
+            if(old.text.toString()!=current){old.error="PIN lama salah";return@setOnClickListener}
+            if(value.length<4||!value.all{it.isDigit()}){fresh.error="Minimal 4 angka";return@setOnClickListener}
+            if(value!=confirm.text.toString()){confirm.error="PIN tidak sama";return@setOnClickListener}
+            getSharedPreferences("admin",MODE_PRIVATE).edit().putString("pin",value).apply();d.dismiss();Toast.makeText(this,"PIN berhasil diperbarui",Toast.LENGTH_SHORT).show()
+        }};d.show()
     }
 
     private fun persistSessions() {
