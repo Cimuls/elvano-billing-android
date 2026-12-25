@@ -124,6 +124,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 .getInt("unit_id", currentUnitId)
         }
         if (hostServer == null) startTvHostServer()
+        if (sessionStatus == "IDLE") {
+            removeStandbyScreen()
+            showStandbyScreen()
+        }
         if (!sessionRestoreStarted) {
             sessionRestoreStarted = true
             restorePersistedSession()
@@ -421,6 +425,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         ).apply { gravity = if (warning) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; x = if (warning) 0 else dp(48); y = dp(48) }
         removeOverlayCard()
         overlayView = card
+        tvHeader = card.findViewWithTag("tv_header")
+        tvStatus = card.findViewWithTag("tv_status")
+        tvTimer = card.findViewWithTag("tv_timer")
         try { windowManager.addView(card, params) } catch (_: Exception) { overlayView = null }
     }
     private fun refreshConfiguredOverlay() {
@@ -596,30 +603,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun updateHeader(status: String) {
         lastHeaderStatus = status
         if (!::tvHeader.isInitialized) return
-        tvHeader.text = "UNIT ${currentUnitId.toString().padStart(2, '0')}"
-        if (::tvStatus.isInitialized) {
-            val warningThreshold = TvDisplayConfig.load(this).warningStage2Minutes.coerceAtLeast(1) * 60L
-            val badgeText = when {
-                alarmActive || sessionStatus == "EXPIRED" -> "WAKTU HABIS"
-                sessionStatus == "PAUSED" -> "DIJEDA"
-                sessionStatus == "RUNNING" && remainingSec in 1L..warningThreshold -> "SEGERA HABIS"
-                sessionStatus == "RUNNING" -> "BERJALAN"
-                else -> "SIAP"
-            }
-            val badgeColor = when (badgeText) {
-                "WAKTU HABIS", "SEGERA HABIS" -> ElvanoTheme.FoxOrange
-                "BERJALAN" -> ElvanoTheme.ElectricBlueGlow
-                "DIJEDA" -> ElvanoTheme.LimeGreen
-                else -> ElvanoTheme.TextMuted
-            }
-            tvStatus.text = badgeText
-            tvStatus.setTextColor(badgeColor)
-            tvStatus.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(45, Color.red(badgeColor), Color.green(badgeColor), Color.blue(badgeColor)))
-                setStroke(dp(1), badgeColor)
-                cornerRadius = dp(99).toFloat()
-            }
-        }
+        tvHeader.text = "UNIT " + currentUnitId + " • BERMAIN"
     }
 
     private fun currentCostText(): String {
