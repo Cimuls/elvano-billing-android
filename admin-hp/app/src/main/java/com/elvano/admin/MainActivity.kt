@@ -173,7 +173,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(unitHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
 
         val scroll = ScrollView(this).apply { isFillViewport = false }
-        val columns = if (resources.configuration.screenWidthDp >= 600) 3 else 2
+        // One column on phones prevents action labels from wrapping and keeps touch targets usable.
+        // Wider screens retain a two-column console grid.
+        val columns = if (resources.configuration.screenWidthDp >= 600) 2 else 1
         val grid = GridLayout(this).apply { columnCount = columns; useDefaultMargins = false }
         units.forEach { unit ->
             val card = buildUnitCard(unit)
@@ -192,51 +194,71 @@ class MainActivity : AppCompatActivity() {
     private fun buildUnitCard(unit: UnitState): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Color.rgb(17, 28, 45), 16, Color.rgb(41, 65, 95))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(Color.rgb(17, 28, 45), 16, Color.rgb(39, 65, 96))
+            setPadding(dp(14), dp(13), dp(14), dp(13))
         }
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        titleRow.addView(TextView(this).apply {
+        val titleStack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleStack.addView(TextView(this).apply {
             text = unit.label
             textSize = 17f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        val status = TextView(this).apply { textSize = 10f; typeface = Typeface.DEFAULT_BOLD }
+        })
+        titleStack.addView(TextView(this).apply {
+            text = when (unit.id) {
+                in 1..4 -> "PLAYSTATION 3"
+                5 -> "PLAYSTATION 4"
+                else -> "STEAM DECK"
+            }
+            textSize = 9f
+            letterSpacing = 0.10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(125, 153, 184))
+        })
+        titleRow.addView(titleStack, LinearLayout.LayoutParams(0, -2, 1f))
+        val status = TextView(this).apply {
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+            background = rounded(Color.rgb(48, 31, 35), 30)
+        }
         titleRow.addView(status)
+
         val timer = TextView(this).apply {
             text = "00:00:00"
-            textSize = 25f
+            textSize = 29f
             typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
             setTextColor(Color.rgb(22, 139, 255))
-            setPadding(0, dp(9), 0, dp(5))
+            setPadding(0, dp(10), 0, dp(3))
             includeFontPadding = false
         }
         val info = TextView(this).apply {
             textSize = 12f
-            setTextColor(Color.rgb(203, 213, 225))
-            minHeight = dp(32)
+            setTextColor(Color.rgb(177, 190, 207))
+            minHeight = dp(22)
         }
         val price = TextView(this).apply {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(184, 245, 43))
-            setPadding(0, dp(4), 0, dp(9))
+            setPadding(0, dp(3), 0, dp(11))
         }
 
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         row1.addView(actionButton("MULAI", Color.rgb(22, 139, 255)) { showStartDialog(unit) },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
-        row1.addView(actionButton("PAUSE / LANJUT", Color.rgb(36, 53, 75)) { togglePause(unit) },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(4) })
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        row1.addView(actionButton("JEDA / LANJUT", Color.rgb(30, 48, 70)) { togglePause(unit) },
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(actionButton("+15 MENIT", Color.rgb(23, 77, 66)) { addTime(unit, 900L) },
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4); topMargin = dp(6) })
-        row2.addView(actionButton("STOP", Color.rgb(127, 29, 29)) { stopUnit(unit) },
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4); topMargin = dp(6) })
+        row2.addView(actionButton("+15 MENIT", Color.rgb(22, 82, 69)) { addTime(unit, 900L) },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(5); topMargin = dp(7) })
+        row2.addView(actionButton("STOP", Color.rgb(104, 38, 43)) { stopUnit(unit) },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(5); topMargin = dp(7) })
 
         card.addView(titleRow)
         card.addView(timer)
@@ -300,6 +322,9 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             background = rounded(color, 10)
+            backgroundTintList = null
+            gravity = Gravity.CENTER
+            maxLines = 1
             minHeight = dp(40)
             minimumHeight = dp(40)
             setPadding(dp(4), 0, dp(4), 0)
