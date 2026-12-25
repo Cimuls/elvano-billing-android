@@ -283,7 +283,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isPaused = false
         remainingSec = seconds.coerceAtLeast(0L)
         updateHeader(currentLabel)
-        overlayView?.setBackgroundColor(Color.parseColor("#CC0F172A"))
+        applyOverlayStyle(loadOverlayStyle(), false)
 
         timer = object : CountDownTimer(remainingSec * 1000L, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
@@ -297,7 +297,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     val blink = remainingSec % 2L == 0L
                     overlayView?.setBackgroundColor(
                         if (blink) Color.parseColor("#DDDC2626")
-                        else Color.parseColor("#CC0F172A")
+                        else styledBackgroundColor()
                     )
                     if (remainingSec == 300L) {
                         speak("Perhatian, waktu Unit $currentUnitId tersisa lima menit")
@@ -330,19 +330,24 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tvHeader.text = listOf(prefix, "UNIT $currentUnitId", status).filter { it.isNotBlank() }.joinToString(" • ")
     }
 
+    private fun styledBackgroundColor(): Int {
+        val style = loadOverlayStyle()
+        val base = safeColor(style.optString("backgroundColor", "#0F172A"), Color.rgb(15, 23, 42))
+        val alpha = style.optInt("backgroundAlpha", 80).coerceIn(20, 100) * 255 / 100
+        return Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base))
+    }
+
     private fun applyOverlayStyle(json: JSONObject, persist: Boolean) {
         if (persist) getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
         val headerColor = safeColor(json.optString("headerTextColor", "#38BDF8"), Color.rgb(56, 189, 248))
         val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
-        val background = safeColor(json.optString("backgroundColor", "#0F172A"), Color.rgb(15, 23, 42))
-        val alpha = json.optInt("backgroundAlpha", 80).coerceIn(20, 100) * 255 / 100
         tvHeader.setTextColor(headerColor)
         tvHeader.textSize = json.optDouble("headerTextSize", 13.0).toFloat().coerceIn(10f, 40f)
         tvTimer.setTextColor(timerColor)
         tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
-        overlayView?.setBackgroundColor(Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background)))
+        overlayView?.setBackgroundColor(styledBackgroundColor())
         updateHeader(lastHeaderStatus)
     }
 
@@ -441,7 +446,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         removeLock()
         updateHeader("STANDBY")
         tvTimer.text = "--:--:--"
-        overlayView?.setBackgroundColor(Color.parseColor("#CC0F172A"))
+        overlayView?.setBackgroundColor(styledBackgroundColor())
     }
 
     private fun showLockScreen() {
