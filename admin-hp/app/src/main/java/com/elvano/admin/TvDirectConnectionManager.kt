@@ -20,7 +20,8 @@ class TvDirectConnectionManager(
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val clients = ConcurrentHashMap<Int, WebSocketClient>()
-    private val addresses = ConcurrentHashMap<Int, String>()\n    private val retryJobs = ConcurrentHashMap<Int, Runnable>()
+    private val addresses = ConcurrentHashMap<Int, String>()
+    private val retryJobs = ConcurrentHashMap<Int, Runnable>()
     @Volatile private var closed = false
 
     fun connect(unitId: Int, ipAddress: String) {
@@ -31,7 +32,9 @@ class TvDirectConnectionManager(
             return
         }
         addresses[unitId] = ip
+        retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         try { clients.remove(unitId)?.close() } catch (_: Exception) { }
+        onConnectionChanged(unitId, false)
         openSocket(unitId, ip)
     }
 
@@ -101,7 +104,9 @@ class TvDirectConnectionManager(
         retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         val retry = Runnable {
             retryJobs.remove(unitId)
-            if (!closed && addresses[unitId] == ip && clients[unitId] == null) openSocket(unitId, ip)
+            if (!closed && addresses[unitId] == ip && clients[unitId] == null) {
+                openSocket(unitId, ip)
+            }
         }
         retryJobs[unitId] = retry
         handler.postDelayed(retry, 3000L)
@@ -109,6 +114,7 @@ class TvDirectConnectionManager(
 
     fun disconnect(unitId: Int) {
         addresses.remove(unitId)
+        retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         try { clients.remove(unitId)?.close() } catch (_: Exception) { }
         onConnectionChanged(unitId, false)
     }
@@ -125,7 +131,9 @@ class TvDirectConnectionManager(
     fun sendDisplayMessage(unitId: Int?, payload: JSONObject): Int {
         val targets = if (unitId == null) clients.keys.toList() else listOf(unitId)
         var sent = 0
-        targets.forEach { id -> if (send(id, JSONObject(payload.toString()))) sent++ }
+        targets.forEach { id ->
+            if (send(id, JSONObject(payload.toString()))) sent++
+        }
         return sent
     }
 
@@ -156,6 +164,7 @@ class TvDirectConnectionManager(
     fun close() {
         closed = true
         handler.removeCallbacksAndMessages(null)
+        retryJobs.clear()
         clients.values.forEach { try { it.close() } catch (_: Exception) { } }
         clients.clear()
         addresses.clear()
