@@ -4,6 +4,7 @@ import com.elvano.admin.ui.ElvanoTheme
 import com.elvano.admin.model.TvDisplayConfig
 
 import android.app.AlertDialog
+import android.app.DatePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -28,11 +29,13 @@ import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.Calendar
 import kotlin.math.ceil
 
 /**
@@ -117,7 +120,7 @@ private class HudPanelDrawable(
 data class UnitState(
     val id: Int,
     val label: String,
-    val hourlyRate: Int,
+    var hourlyRate: Int,
     var isOnline: Boolean = false,
     var isRunning: Boolean = false,
     var isPaused: Boolean = false,
@@ -162,6 +165,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         db = BillingDb(this)
         totalIncome = db.totalIncome()
+        units.forEach { unit -> unit.hourlyRate = getSharedPreferences("billing_rates", MODE_PRIVATE).getInt("unit_"+unit.id, unit.hourlyRate) }
         restoreSessions()
         showPinDialog()
     }
@@ -178,34 +182,133 @@ class MainActivity : AppCompatActivity() {
         d.show()
     }
 
+    private lateinit var navHost: FrameLayout
+    private lateinit var navBar: LinearLayout
+    private val navScreens = mutableMapOf<Int, View>()
+    private val navButtons = mutableMapOf<Int, LinearLayout>()
+    private var activeTab = 0
+
     private fun initDashboard() {
-        // The monitoring screen is intentionally only the six unit cards.
-        // GridLayout itself is the root: no nested page padding or ScrollView.
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            rowCount = 3
-            orientation = GridLayout.HORIZONTAL
-            setBackgroundColor(Color.rgb(8, 13, 23))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            clipToPadding = true
-            clipChildren = true
-            isFocusable = false
-        }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(8,13,23)) }
+        navHost = FrameLayout(this).apply { setBackgroundColor(Color.rgb(8,13,23)) }
+        root.addView(navHost, LinearLayout.LayoutParams(-1,0,1f))
+        navBar = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setBackgroundColor(Color.rgb(12,20,33)) }
+        root.addView(navBar, LinearLayout.LayoutParams(-1,dp(68)))
+        navScreens[0] = buildUnitTab()
+        navScreens[1] = buildHistoryTab()
+        navScreens[2] = buildSettingsTab()
+        navScreens.values.forEach { navHost.addView(it,FrameLayout.LayoutParams(-1,-1)) }
+        addNavButton(0,"Unit","⌂")
+        addNavButton(1,"Riwayat","◷")
+        addNavButton(2,"Pengaturan","⚙")
+        selectNavTab(0)
+        setContentView(root)
+    }
 
-        units.forEachIndexed { index, unit ->
-            val card = buildUnitCard(unit)
-            val params = GridLayout.LayoutParams(
-                GridLayout.spec(index / 2, 1, 1f),
-                GridLayout.spec(index % 2, 1, 1f)
-            ).apply {
-                width = 0
-                height = 0
-                setMargins(dp(4), dp(4), dp(4), dp(4))
+    private fun buildUnitTab(): View {
+        val grid=GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,13,23)); setPadding(dp(8),dp(8),dp(8),dp(8)) }
+        units.forEachIndexed { index,unit ->
+            val lp=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply { width=0; height=0; setMargins(dp(4),dp(4),dp(4),dp(4)) }
+            grid.addView(buildUnitCard(unit),lp)
+        }
+        return grid
+    }
+
+    private fun addNavButton(index:Int,label:String,glyph:String) {
+        val item=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; isClickable=true; isFocusable=true; minimumHeight=dp(48); setOnClickListener { selectNavTab(index) } }
+        item.addView(TextView(this).apply { text=glyph; textSize=21f; gravity=Gravity.CENTER; includeFontPadding=false },LinearLayout.LayoutParams(-1,dp(29)))
+        item.addView(TextView(this).apply { text=label; textSize=10f; typeface=Typeface.DEFAULT_BOLD; gravity=Gravity.CENTER; includeFontPadding=false },LinearLayout.LayoutParams(-1,dp(18)))
+        navBar.addView(item,LinearLayout.LayoutParams(0,-1,1f)); navButtons[index]=item
+    }
+
+    private fun selectNavTab(index:Int) {
+        activeTab=index
+        navScreens.forEach { (key,view) -> view.visibility=if(key==index) View.VISIBLE else View.GONE }
+        navButtons.forEach { (key,item) ->
+            val on=key==index
+            item.setBackground(rounded(if(on) Color.rgb(22,48,69) else Color.TRANSPARENT,10,if(on) ElvanoTheme.ElectricBlueGlow else Color.TRANSPARENT))
+            (item.getChildAt(0) as TextView).setTextColor(if(on) ElvanoTheme.LimeGreen else ElvanoTheme.TextMuted)
+            (item.getChildAt(1) as TextView).setTextColor(if(on) ElvanoTheme.TextPrimary else ElvanoTheme.TextMuted)
+        }
+        if(index==1) refreshHistoryTab()
+    }
+
+    private fun buildHistoryTab():View {
+        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(8)); setBackgroundColor(Color.rgb(8,13,23)) }
+        panel.addView(TextView(this).apply { tag="income_today"; textSize=18f; typeface=Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen); setPadding(dp(12),dp(12),dp(12),dp(12)); background=HudPanelDrawable(Color.rgb(13,35,44),Color.rgb(54,83,112),ElvanoTheme.LimeGreen,resources.displayMetrics.density) })
+        val filters=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(0,dp(8),0,dp(8)) }
+        filters.addView(actionButton("TANGGAL",ElvanoTheme.ElectricBlue) { chooseHistoryDate() },LinearLayout.LayoutParams(0,dp(42),1f).apply { rightMargin=dp(6) })
+        val spinner=Spinner(this).apply {
+            tag="unit_filter"
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit")+units.map { "Unit "+it.id+" · "+it.label })
+            onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent:AdapterView<*>?) {}
+                override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) { historyUnitFilter=position; refreshHistoryTab() }
             }
-            grid.addView(card, params)
         }
+        filters.addView(spinner,LinearLayout.LayoutParams(0,dp(42),1f)); panel.addView(filters)
+        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; tag="transaction_list" }
+        panel.addView(ScrollView(this).apply { isFillViewport=true; addView(list) },LinearLayout.LayoutParams(-1,0,1f))
+        return panel
+    }
 
-        setContentView(grid)
+    private var historyDate = java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(java.util.Date())
+    private var historyUnitFilter = 0
+
+    private fun chooseHistoryDate() {
+        val cal=Calendar.getInstance()
+        DatePickerDialog(this,{ _,year,month,day ->
+            historyDate=String.format(Locale.US,"%04d-%02d-%02d",year,month+1,day)
+            refreshHistoryTab()
+        },cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
+    }
+
+    private fun refreshHistoryTab() {
+        val panel=navScreens[1] as? LinearLayout ?: return
+        panel.findViewWithTag<TextView>("income_today")?.text="PENDAPATAN HARI INI\n"+rupiah(db.todayIncome())
+        val list=panel.findViewWithTag<LinearLayout>("transaction_list") ?: return
+        list.removeAllViews()
+        val rows=db.transactionsForDate(historyDate,historyUnitFilter)
+        if(rows.isEmpty()) list.addView(TextView(this).apply { text="Belum ada transaksi."; setTextColor(ElvanoTheme.TextSecondary); gravity=Gravity.CENTER; setPadding(dp(12),dp(28),dp(12),dp(28)) })
+        rows.forEach { row ->
+            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(10),dp(12),dp(10)); background=HudPanelDrawable(Color.rgb(15,25,40),Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density) }
+            card.addView(TextView(this).apply { text=row.first+" • "+rupiah(row.fourth); textSize=12f; typeface=Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen) })
+            card.addView(TextView(this).apply { text=row.second+" • "+row.third; textSize=10f; setTextColor(Color.WHITE); setPadding(0,dp(4),0,0) })
+            list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(6) })
+        }
+    }
+
+    private fun buildSettingsTab():View {
+        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.rgb(8,13,23)) }
+        fun row(title:String,subtitle:String,action:()->Unit) {
+            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); background=HudPanelDrawable(Color.rgb(16,27,43),Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density); isClickable=true; isFocusable=true; setOnClickListener { action() } }
+            card.addView(TextView(this).apply { text=title; textSize=12f; typeface=Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+            card.addView(TextView(this).apply { text=subtitle; textSize=10f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0,dp(3),0,0) })
+            panel.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        }
+        row("TARIF PER JAM","Edit tarif masing-masing unit",::showHourlyRateEditor)
+        row("PESAN SUARA","Edit pesan pembuka dan penutup",{ showMessageEditor("opening") })
+        row("TEMA TV","Pengaturan tampilan overlay",::showOverlayStyleDialog)
+        row("PAIRING IP","Koneksi IP masing-masing TV",::showTvConnectionsDialog)
+        row("PENGATURAN LANJUTAN","PIN, peringatan, dan branding",::showSettingsMenu)
+        return ScrollView(this).apply { isFillViewport=true; addView(panel) }
+    }
+
+    private fun showHourlyRateEditor() {
+        val panel=settingsPanel()
+        val fields=linkedMapOf<UnitState,EditText>()
+        units.forEach { unit -> fields[unit]=settingsField(panel,"UNIT "+unit.id+" · "+unit.label,"Tarif per jam",unit.hourlyRate.toString(),true) }
+        val dialog=AlertDialog.Builder(this).setTitle("TARIF PER JAM").setView(ScrollView(this).apply { addView(panel) }).setPositiveButton("SIMPAN",null).setNegativeButton("BATAL",null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                if(fields.values.any { (it.text.toString().toIntOrNull() ?: -1)<0 }) { Toast.makeText(this,"Periksa tarif",Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                val edit=getSharedPreferences("billing_rates",MODE_PRIVATE).edit()
+                fields.forEach { (unit,field) -> unit.hourlyRate=field.text.toString().toInt(); edit.putInt("unit_"+unit.id,unit.hourlyRate) }
+                edit.apply(); dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun showSettingsMenu() {
@@ -1402,6 +1505,13 @@ class MainActivity : AppCompatActivity() {
         fun todayIncome(): Long = readableDatabase.rawQuery(
             "SELECT COALESCE(SUM(amount),0) FROM transactions WHERE date(created_at/1000,'unixepoch','localtime')=date('now','localtime')", null
         ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+        fun transactionsForDate(date:String,unitFilter:Int):List<Quad<String,String,String,Long>> {
+            val out=mutableListOf<Quad<String,String,String,Long>>()
+            val extra=if(unitFilter>0) " AND unit_id = ?" else ""
+            val args=if(unitFilter>0) arrayOf(date,unitFilter.toString()) else arrayOf(date)
+            readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount FROM transactions WHERE date(created_at/1000,'unixepoch','localtime')=?"+extra+" ORDER BY id DESC",args).use { c -> while(c.moveToNext()) out.add(Quad(c.getString(0),c.getString(1),c.getString(2),c.getLong(3))) }
+            return out
+        }
         fun latestTransactions(limit: Int): List<Quad<String, String, String, Long>> {
             val result = mutableListOf<Quad<String, String, String, Long>>()
             readableDatabase.rawQuery(
