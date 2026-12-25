@@ -38,7 +38,9 @@ data class UnitState(
     var customerName: String = "",
     var remainingSec: Long = 0L,
     var billedSec: Long = 0L,
-    var endAtMillis: Long = 0L
+    var endAtMillis: Long = 0L,
+    var hasExpired: Boolean = false,
+    var lastPrice: Long = 0L
 )
 
 class MainActivity : AppCompatActivity() {
@@ -447,6 +449,8 @@ class MainActivity : AppCompatActivity() {
                 val customer = name.text.toString().trim().ifBlank { "Player" }
                 val seconds = mins * 60L
                 unit.customerName = customer
+                unit.hasExpired = false
+                unit.lastPrice = 0L
                 unit.billedSec = seconds
                 unit.remainingSec = seconds
                 unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
@@ -501,6 +505,8 @@ class MainActivity : AppCompatActivity() {
         val price = calculatePrice(unit)
         db.insertTransaction(unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
         totalIncome = db.totalIncome()
+        unit.hasExpired = reason == "Waktu habis"
+        unit.lastPrice = price
         server.sendAction(unit.id, "STOP")
         sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
@@ -519,21 +525,21 @@ class MainActivity : AppCompatActivity() {
         val v = unitViews[unit.id] ?: return
         val sec = unit.remainingSec.coerceAtLeast(0L)
         val statusColor = when {
-            unit.isRunning && sec == 0L -> ElvanoTheme.FoxOrangeDark
+            unit.hasExpired -> ElvanoTheme.FoxOrangeDark
             unit.isRunning && sec <= 300L -> ElvanoTheme.FoxOrange
             unit.isRunning && unit.isPaused -> ElvanoTheme.FoxOrange
             unit.isRunning -> ElvanoTheme.LimeGreen
             else -> ElvanoTheme.TextMuted
         }
         val borderColor = when {
-            unit.isRunning && sec == 0L -> ElvanoTheme.FoxOrangeDark
+            unit.hasExpired -> ElvanoTheme.FoxOrangeDark
             unit.isRunning && sec <= 300L -> ElvanoTheme.FoxOrange
             unit.isRunning && unit.isPaused -> ElvanoTheme.FoxOrange
             unit.isRunning -> ElvanoTheme.ElectricBlue
             else -> ElvanoTheme.BgAlternative
         }
         v.status.text = when {
-            unit.isRunning && sec == 0L -> "HABIS"
+            unit.hasExpired -> "HABIS"
             unit.isRunning && sec <= 300L -> "<5 MENIT"
             unit.isRunning && unit.isPaused -> "DIJEDA"
             unit.isRunning -> "BERJALAN"
@@ -542,15 +548,27 @@ class MainActivity : AppCompatActivity() {
         v.status.setTextColor(statusColor)
         v.status.background = rounded(Color.rgb(9, 16, 26), 30, statusColor)
         v.card.background = rounded(ElvanoTheme.BgSecondary, 13, borderColor)
-        v.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
-        v.timer.setTextColor(if (unit.isRunning && sec <= 300L) ElvanoTheme.FoxOrange else if (unit.isRunning) ElvanoTheme.TextPrimary else ElvanoTheme.TextSecondary)
+        v.timer.text = when {
+            unit.hasExpired -> "HABIS"
+            unit.isRunning -> String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
+            else -> "KOSONG"
+        }
+        v.timer.setTextColor(
+            if (unit.hasExpired || (unit.isRunning && sec <= 300L)) ElvanoTheme.FoxOrange
+            else if (unit.isRunning) ElvanoTheme.TextPrimary else ElvanoTheme.TextSecondary
+        )
         v.info.text = when {
-            !unit.isRunning -> "PLAYSTATION  •  SIAP"
+            unit.hasExpired -> "SESI SELESAI"
+            !unit.isRunning -> ""
             unit.isPaused -> "DIJEDA  •  ${unit.customerName}"
             else -> unit.customerName.ifBlank { "PLAYER" }
         }
         v.info.setTextColor(if (unit.isRunning && !unit.isPaused) ElvanoTheme.TextSecondary else ElvanoTheme.TextMuted)
-        v.price.text = rupiah(if (unit.isRunning) calculatePrice(unit) else 0L)
+        v.price.text = when {
+            unit.isRunning -> rupiah(calculatePrice(unit))
+            unit.hasExpired -> rupiah(unit.lastPrice)
+            else -> ""
+        }
         v.control.text = if (unit.isRunning) "KONTROL  ⋯" else "＋ MULAI"
         v.control.background = rounded(if (unit.isRunning) Color.rgb(23, 45, 68) else ElvanoTheme.ElectricBlue, 9)
         v.control.setTextColor(Color.WHITE)
@@ -784,6 +802,7 @@ class MainActivity : AppCompatActivity() {
                 put("id", u.id); put("running", u.isRunning); put("paused", u.isPaused)
                 put("name", u.customerName); put("remaining", u.remainingSec)
                 put("billed", u.billedSec); put("end", u.endAtMillis)
+                put("expired", u.hasExpired); put("lastPrice", u.lastPrice)
             })
         }
         getSharedPreferences("sessions", MODE_PRIVATE).edit().putString("data", array.toString()).apply()
@@ -802,6 +821,8 @@ class MainActivity : AppCompatActivity() {
                 u.remainingSec = item.optLong("remaining")
                 u.billedSec = item.optLong("billed")
                 u.endAtMillis = item.optLong("end")
+                u.hasExpired = item.optBoolean("expired")
+                u.lastPrice = item.optLong("lastPrice")
                 if (u.isRunning && !u.isPaused) {
                     u.remainingSec = ((u.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
                     if (u.remainingSec == 0L) {
