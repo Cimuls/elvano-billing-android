@@ -478,3 +478,16 @@ Elvano Station • Play · Connect · Repeat
 - Detail kelola sesi menampilkan pelanggan, status, sisa waktu, dan estimasi tagihan; aksi akhir sesi tetap memerlukan konfirmasi.
 - Unit test dikoreksi: 31 menit pada tarif PS3 dibulatkan menjadi 60 menit (Rp5.000), bukan Rp2.500.
 - Catatan: kontrol sesi masih berjalan di Activity dan penyimpanan snapshot lokal; foreground service, protokol WebSocket v2/idempotensi lintas restart, dan migrasi database sesi adalah pekerjaan Sprint 4.
+
+
+## Sprint 3 — TV Client
+- Pairing TV berbasis pilihan unit PS1–PS6 dan IP server Admin HP.
+- Label unit fisik PS1–PS6 tampil pada overlay dan alarm.
+- TV mempertahankan protokol `REGISTER:<1..6>` dan menerima START, PAUSE, RESUME, ADD_TIME, SUB_TIME, STOP.
+- WebSocket reconnect otomatis dengan backoff 2–30 detik.
+- Timer TV memakai end timestamp absolut; koneksi putus tidak menghentikan countdown lokal.
+- Snapshot sesi lokal TV disimpan dan dipulihkan saat service dibuat ulang.
+- Admin HP mengirim ulang snapshot sesi authoritative saat TV register kembali; sesi idle menerima STOP.
+- Alarm waktu habis: layar notifikasi, beep ganda, pengumuman Bahasa Indonesia dinamis menyebut PS1–PS6, diulang setiap 15 detik sampai STOP.
+- Status tagihan dan sesi tetap dimiliki Admin HP; TV hanya renderer dan alarm.
+- Catatan: tetap perlu uji jaringan dan uji fisik pada keenam Android TV. Timer foreground Admin HP dan ketahanan terhadap reboot penuh masih perlu dituntaskan pada sprint reliability berikutnya.
