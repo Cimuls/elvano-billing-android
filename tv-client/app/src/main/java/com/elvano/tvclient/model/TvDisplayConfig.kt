@@ -72,7 +72,6 @@ data class TvDisplayConfig(
         }
 
         fun save(context: Context, jsonString: String) {
-            val parsed = fromJson(jsonString)
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit().putString(KEY_JSON, jsonString).apply()
         }
