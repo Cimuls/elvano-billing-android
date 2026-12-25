@@ -20,7 +20,7 @@ class TvDirectConnectionManager(
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val clients = ConcurrentHashMap<Int, WebSocketClient>()
-    private val addresses = ConcurrentHashMap<Int, String>()
+    private val addresses = ConcurrentHashMap<Int, String>()\n    private val retryJobs = ConcurrentHashMap<Int, Runnable>()
     @Volatile private var closed = false
 
     fun connect(unitId: Int, ipAddress: String) {
@@ -98,11 +98,13 @@ class TvDirectConnectionManager(
 
     private fun scheduleReconnect(unitId: Int, ip: String) {
         if (closed || addresses[unitId] != ip) return
-        handler.removeCallbacksAndMessages("tv-$unitId")
+        retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         val retry = Runnable {
+            retryJobs.remove(unitId)
             if (!closed && addresses[unitId] == ip && clients[unitId] == null) openSocket(unitId, ip)
         }
-        handler.postAtTime(retry, "tv-$unitId", android.os.SystemClock.uptimeMillis() + 3000L)
+        retryJobs[unitId] = retry
+        handler.postDelayed(retry, 3000L)
     }
 
     fun disconnect(unitId: Int) {
