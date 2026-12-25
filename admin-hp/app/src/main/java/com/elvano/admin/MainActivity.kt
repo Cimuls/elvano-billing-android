@@ -1096,7 +1096,15 @@ class MainActivity : AppCompatActivity() {
                     bgOpacityPercent = (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(40, 100),
                     accentColorHex = hc,
                     brandName = brand,
-                    brandTagline = "PLAY • CONNECT • REPEAT"
+                    brandTagline = "PLAY • CONNECT • REPEAT",
+                    brandLogoBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", "") ?: "",
+                    standbyMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMascotBase64", "") ?: "",
+                    expiredMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMascotBase64", "") ?: "",
+                    standbyBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyBackgroundBase64", "") ?: "",
+                    expiredBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredBackgroundBase64", "") ?: "",
+                    standbyMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
+                    expiredTitle = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
+                    expiredMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
                 )
                 val legacyStyle = JSONObject().apply {
                     put("action", "OVERLAY_STYLE")
@@ -1127,7 +1135,15 @@ class MainActivity : AppCompatActivity() {
                 offsetXDp = legacy.optInt("offsetXDp", 48),
                 offsetYDp = legacy.optInt("offsetYDp", 27),
                 bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
-                accentColorHex = legacy.optString("headerTextColor", "#38BDF8")
+                accentColorHex = legacy.optString("headerTextColor", "#38BDF8"),
+                brandLogoBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", "") ?: "",
+                standbyMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMascotBase64", "") ?: "",
+                expiredMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMascotBase64", "") ?: "",
+                standbyBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyBackgroundBase64", "") ?: "",
+                expiredBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredBackgroundBase64", "") ?: "",
+                standbyMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
+                expiredTitle = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
+                expiredMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
             )
             tvConnections.sendConfigUpdate(unitId, JSONObject(config.toJson()))
             if (legacy.length() > 0) tvConnections.sendDisplayMessage(unitId, legacy)
