@@ -615,12 +615,12 @@ class MainActivity : AppCompatActivity() {
                     overlayPosition = saved.optString("overlayPosition", "TOP_RIGHT"),
                     offsetXDp = saved.optInt("offsetXDp", 48).coerceIn(0, 100),
                     offsetYDp = saved.optInt("offsetYDp", 27).coerceIn(0, 100),
-                    timerScalePercent = (timerSize.text.toString().toIntOrNull() ?: 100).coerceIn(80, 150),
+                    timerScalePercent = saved.optInt("timerScalePercent", 100).coerceIn(80, 150),
                     bgOpacityPercent = (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(40, 100),
                     accentColorHex = hc
                 )
-                val payload = JSONObject(config.toJson()).apply {
-                    // Keep the legacy fine-grained typography fields during the transition.
+                val legacyStyle = JSONObject().apply {
+                    put("action", "OVERLAY_STYLE")
                     put("headerText", title.text.toString().trim().ifBlank { "ELVANO STATION" })
                     put("headerTextColor", hc)
                     put("headerTextSize", (headerSize.text.toString().toIntOrNull() ?: 13).coerceIn(10, 40))
@@ -629,8 +629,9 @@ class MainActivity : AppCompatActivity() {
                     put("backgroundColor", bc)
                     put("backgroundAlpha", config.bgOpacityPercent)
                 }
-                prefs.edit().putString("style", payload.toString()).apply()
-                val count = server.sendDisplayMessage(null, payload)
+                prefs.edit().putString("style", legacyStyle.toString()).apply()
+                val count = server.sendConfigUpdate(config)
+                server.sendDisplayMessage(null, legacyStyle)
                 Toast.makeText(this, "Konfigurasi tersimpan dan dikirim ke $count TV online", Toast.LENGTH_LONG).show()
             }.setNegativeButton("BATAL", null).show()
     }
