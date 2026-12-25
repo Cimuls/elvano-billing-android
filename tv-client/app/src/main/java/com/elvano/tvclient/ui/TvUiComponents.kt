@@ -30,36 +30,54 @@ object TvUiComponents {
         val warning = status == "WARNING"
         val accent = if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.ElectricBlue
         val card = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (warning) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (warning) Gravity.CENTER else Gravity.CENTER_VERTICAL
             background = CutCornerDrawable(Color.argb(if (warning) 235 else 204, 8, 11, 18), accent, dpToPx(context, 12), dpToPx(context, if (warning) 2 else 1))
-            setPadding(dpToPx(context, 7), dpToPx(context, 6), dpToPx(context, 12), dpToPx(context, 6))
+            setPadding(
+                dpToPx(context, if (warning) 22 else 7),
+                dpToPx(context, if (warning) 12 else 6),
+                dpToPx(context, if (warning) 22 else 12),
+                dpToPx(context, if (warning) 12 else 6)
+            )
             elevation = dpToPx(context, 8).toFloat()
         }
         card.addView(View(context).apply { setBackgroundColor(accent) },
-            LinearLayout.LayoutParams(dpToPx(context, 3), ViewGroup.LayoutParams.MATCH_PARENT))
+            if (warning) LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(context, 3))
+            else LinearLayout.LayoutParams(dpToPx(context, 3), ViewGroup.LayoutParams.MATCH_PARENT))
         val labels = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dpToPx(context, 15), 0, 0, 0)
+            orientation = LinearLayout.VERTICAL
+            gravity = if (warning) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            setPadding(if (warning) 0 else dpToPx(context, 15), if (warning) dpToPx(context, 8) else 0, 0, 0)
         }
-        labels.addView(label(context, unitLabel + " • " + (if (warning) "PERINGATAN" else "BERMAIN"), 13f, Color.rgb(148,163,184), true).apply { tag = "tv_header" })
+        labels.addView(label(context, unitLabel + " • " + (if (warning) "PERINGATAN" else "BERMAIN"), 13f, Color.rgb(148,163,184), true).apply {
+            tag = "tv_header"
+            if (warning) gravity = Gravity.CENTER
+        })
         labels.addView(label(context, timeText, 25f * (config.timerScalePercent.coerceIn(85,110) / 100f), if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
             tag = "tv_timer"
             typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
-            setPadding(0, dpToPx(context, 2), 0, 0); letterSpacing = 0.01f
+            setPadding(0, dpToPx(context, 2), 0, 0)
+            letterSpacing = 0.01f
+            if (warning) gravity = Gravity.CENTER
         })
-        labels.addView(label(context, if (warning) "SISA " + timeText.substring(3) + "  —  HUBUNGI ADMIN UNTUK TAMBAH WAKTU" else "AKTIF", 10f, if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.TextSecondary, true).apply {
+        labels.addView(label(context, if (warning) "HUBUNGI ADMIN UNTUK TAMBAH WAKTU" else "AKTIF", 11f, if (warning) ElvanoTheme.TextSecondary else ElvanoTheme.TextSecondary, true).apply {
             tag = "tv_status"
+            gravity = if (warning) Gravity.CENTER else Gravity.START
+            textAlignment = if (warning) View.TEXT_ALIGNMENT_CENTER else View.TEXT_ALIGNMENT_VIEW_START
             visibility = if (warning) View.VISIBLE else View.GONE
             if (warning) {
                 alpha = 1f
-                android.animation.ObjectAnimator.ofFloat(this, View.ALPHA, 1f, 0.58f, 1f).apply {
+                android.animation.ObjectAnimator.ofFloat(this, View.ALPHA, 1f, 0.72f, 1f).apply {
                     duration = 1000L
                     repeatCount = android.animation.ValueAnimator.INFINITE
                     start()
                 }
             }
         })
-        card.addView(labels)
+        card.addView(labels, LinearLayout.LayoutParams(
+            if (warning) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         return card
     }
 
