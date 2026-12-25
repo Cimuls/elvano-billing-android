@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var db: BillingDb
     private lateinit var contentContainer: FrameLayout
     private lateinit var incomeSummaryView: TextView
+    private lateinit var activeSummaryView: TextView
     private lateinit var serverStatusView: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val unitViews = mutableMapOf<Int, UnitCardViews>()
@@ -221,6 +222,7 @@ class MainActivity : AppCompatActivity() {
         summaryRow.addView(incomeCard.first, LinearLayout.LayoutParams(0, dp(76), 1f))
         val activeCount = units.count { it.isRunning }
         val activeCard = summaryCard("UNIT BERMAIN", "$activeCount / 6", ElvanoDesign.primary)
+        activeSummaryView = activeCard.second
         summaryRow.addView(activeCard.first, LinearLayout.LayoutParams(0, dp(76), 1f).apply {
             marginStart = dp(8)
         })
@@ -506,6 +508,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (::incomeSummaryView.isInitialized) {
                     incomeSummaryView.text = rupiah(db.todayIncome())
+                }
+                if (::activeSummaryView.isInitialized) {
+                    activeSummaryView.text = "${units.count { it.isRunning }} / 6"
                 }
                 handler.postDelayed(this, 1000L)
             }
