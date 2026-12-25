@@ -431,7 +431,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try { windowManager.addView(card, params) } catch (_: Exception) { overlayView = null }
     }
     private fun refreshConfiguredOverlay() {
-        if (overlayView == null) return
+        if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
         renderConfiguredOverlay()
         updateHeader(lastHeaderStatus)
         if (::tvTimer.isInitialized && remainingSec > 0L) {
