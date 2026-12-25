@@ -57,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val status = TextView(this).apply {
-            text = "Mode kiosk aktif • koneksi akan dicoba otomatis"
+            text = "Mode kiosk aktif • menunggu koneksi langsung dari Admin"
             textSize = 13f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -73,10 +73,10 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(title)
         root.addView(etUnit, lp)
-        root.addView(etServerIp, lp)
         root.addView(btnStart, lp)
         root.addView(btnTest, lp)
         root.addView(status)
+        root.addView(connectionInfo, lp)
         setContentView(root)
 
         btnStart.setOnClickListener {
