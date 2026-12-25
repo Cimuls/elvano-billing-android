@@ -195,6 +195,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val expectedToken = hostPrefs.getString("host_auth_token", "").orEmpty()
         val suppliedToken = json.optString("token")
         val action = json.optString("action").ifBlank { json.optString("type") }
+        val requestedUnit = json.optInt("unitId", currentUnitId)
+        if (requestedUnit != currentUnitId) {
+            connection.close(1008, "Unit ID mismatch")
+            return
+        }
 
         // First direct connection pairs the TV to this Admin installation.
         // Once paired, only the same token is accepted.
@@ -222,12 +227,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 suppliedToken.toByteArray(Charsets.UTF_8)
             )) {
             connection.close(1008, "Authentication required")
-            return
-        }
-
-        val requestedUnit = json.optInt("unitId", currentUnitId)
-        if (requestedUnit != currentUnitId) {
-            connection.close(1008, "Unit ID mismatch")
             return
         }
 
