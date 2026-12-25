@@ -16,7 +16,11 @@ class SessionRepository(private val dao: SessionDao) {
     }
 
     suspend fun all(): List<SessionEntity> = mutex.withLock {
-        dao.getAll().mapNotNull { normalizeExpired(it) }
+        val normalized = mutableListOf<SessionEntity>()
+        for (session in dao.getAll()) {
+            normalizeExpired(session)?.let { normalized.add(it) }
+        }
+        normalized
     }
 
     suspend fun start(
