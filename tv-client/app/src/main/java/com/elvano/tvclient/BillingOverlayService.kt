@@ -9,6 +9,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.BitmapFactory
@@ -53,6 +55,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
     private var hostServer: TvHostWebSocketServer? = null
+    private var nsdManager: NsdManager? = null
+    private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     private var tone: ToneGenerator? = null
 
     private lateinit var tvHeader: TextView
@@ -156,10 +160,54 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             hostServer = host
             host.start()
+            registerNsdService()
         } catch (error: Exception) {
             hostServer = null
             android.util.Log.e("ElvanoTvHost", "Unable to start TV WebSocket host on port 8080", error)
         }
+    }
+
+    /** Advertise this TV host so Admin can discover it without a manually entered IP. */
+    private fun registerNsdService() {
+        if (nsdRegistrationListener != null) return
+        try {
+            val manager = getSystemService(Context.NSD_SERVICE) as NsdManager
+            nsdManager = manager
+            val info = NsdServiceInfo().apply {
+                serviceName = "Elvano-TV-Unit-$currentUnitId"
+                serviceType = "_elvano-tv._tcp."
+                port = 8080
+                setAttribute("unitId", currentUnitId.toString())
+                setAttribute("protocol", "elvano-billing-v1")
+            }
+            val listener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(serviceInfo: NsdServiceInfo) {
+                    android.util.Log.i("ElvanoTvHost", "NSD registered: " + serviceInfo.serviceName)
+                }
+                override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                    android.util.Log.e("ElvanoTvHost", "NSD registration failed: $errorCode")
+                    nsdRegistrationListener = null
+                }
+                override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) {
+                    android.util.Log.i("ElvanoTvHost", "NSD unregistered")
+                }
+                override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
+                    android.util.Log.w("ElvanoTvHost", "NSD unregistration failed: $errorCode")
+                }
+            }
+            nsdRegistrationListener = listener
+            manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        } catch (error: Exception) {
+            nsdRegistrationListener = null
+            android.util.Log.e("ElvanoTvHost", "Unable to advertise TV host via NSD", error)
+        }
+    }
+
+    private fun unregisterNsdService() {
+        val listener = nsdRegistrationListener ?: return
+        try { nsdManager?.unregisterService(listener) } catch (_: Exception) { }
+        nsdRegistrationListener = null
+        nsdManager = null
     }
 
     private fun handleHostCommand(connection: WebSocket, rawMessage: String) {
@@ -830,6 +878,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         dismissMessageOverlay()
+        unregisterNsdService()
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
         tts?.shutdown()
