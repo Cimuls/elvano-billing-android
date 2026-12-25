@@ -4,6 +4,7 @@ import org.java_websocket.WebSocket
 import org.java_websocket.handshake.ClientHandshake
 import org.java_websocket.server.WebSocketServer
 import org.json.JSONObject
+import com.elvano.admin.model.TvDisplayConfig
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 
@@ -69,6 +70,12 @@ class BillingServer(
             }
         }
         return sent
+    }
+
+    /** Broadcast the complete admin display/billing configuration to connected TV clients. */
+    fun sendConfigUpdate(config: TvDisplayConfig, unitId: Int? = null): Int {
+        val payload = JSONObject(config.toJson())
+        return sendDisplayMessage(unitId, payload)
     }
 
     fun isUnitOnline(unitId: Int): Boolean = connectedTvs[unitId]?.isOpen == true
