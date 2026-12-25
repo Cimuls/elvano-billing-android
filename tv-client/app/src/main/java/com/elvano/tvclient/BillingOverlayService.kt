@@ -131,31 +131,26 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
                 .getInt("unit_id", currentUnitId)
         }
-        if (!sessionRestoreStarted) {
+        if (hostServer == null) startTvHostServer()\n        if (!sessionRestoreStarted) {
             sessionRestoreStarted = true
             restorePersistedSession()
         }
         refreshConfiguredOverlay()
         when (intent?.action) {
-            "CONNECT" -> {
-                val ip = intent.getStringExtra("server_ip")
-                    ?: getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("server_ip", null)
-                if (!ip.isNullOrBlank()) {
-                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                        .putInt("unit_id", currentUnitId).putString("server_ip", ip).apply()
-                    connectWebSocket("ws://$ip:8080")
-                }
+            "HOST" -> {
+                getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                    .putInt("unit_id", currentUnitId)
+                    .putBoolean("configured", true)
+                    .apply()
             }
             "TEST" -> {
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
                 startPersistedSession("Test User", seconds)
             }
             null -> {
-                // START_STICKY may recreate the service with a null Intent.
-                val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-                currentUnitId = prefs.getInt("unit_id", currentUnitId)
-                val ip = prefs.getString("server_ip", null)
-                if (!ip.isNullOrBlank()) connectWebSocket("ws://$ip:8080")
+                // START_STICKY restores the TV host using the saved unit identity.
+                currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                    .getInt("unit_id", currentUnitId)
             }
         }
         return START_STICKY
@@ -361,63 +356,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun connectWebSocket(url: String) {
-        serverUrl = url
-        reconnectEnabled = true
-        mainHandler.removeCallbacks(reconnectRunnable)
-        try { wsClient?.close() } catch (_: Exception) {}
-        wsClient = null
-
-        try {
-            val client = object : WebSocketClient(URI(url)) {
-                override fun onOpen(handshakedata: ServerHandshake?) {
-                    reconnectAttempt = 0
-                    mainHandler.removeCallbacks(reconnectRunnable)
-                    try {
-                        send("REGISTER:$currentUnitId")
-                        mainHandler.post { updateHeader("ONLINE") }
-                    } catch (_: Exception) {
-                        scheduleReconnect()
-                    }
-                }
-
-                override fun onMessage(message: String?) {
-                    if (!message.isNullOrBlank()) {
-                        mainHandler.post { handleCommand(message) }
-                    }
-                }
-
-                override fun onClose(code: Int, reason: String?, remote: Boolean) {
-                    mainHandler.post {
-                        updateHeader("OFFLINE • MENYAMBUNG ULANG")
-                        scheduleReconnect()
-                    }
-                }
-
-                override fun onError(ex: Exception?) {
-                    mainHandler.post {
-                        updateHeader("KONEKSI TERGANGGU")
-                        scheduleReconnect()
-                    }
-                }
-            }
-            wsClient = client
-            client.connect()
-        } catch (_: Exception) {
-            updateHeader("MENCOBA KONEKSI")
-            scheduleReconnect()
-        }
-    }
-
-    private fun scheduleReconnect() {
-        if (!reconnectEnabled || serverUrl.isNullOrBlank()) return
-        mainHandler.removeCallbacks(reconnectRunnable)
-        // Exponential backoff: 2, 4, 8, 16, then max 30 seconds.
-        val delaySeconds = (2L shl reconnectAttempt.coerceAtMost(4)).coerceAtMost(30L)
-        reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(5)
-        mainHandler.postDelayed(reconnectRunnable, delaySeconds * 1000L)
-    }
-
     private fun handleCommand(rawJson: String) {
         try {
             val json = JSONObject(rawJson)
@@ -460,32 +398,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {
             // Abaikan pesan yang bukan JSON/perintah valid.
-        }
-    }
-
-    private fun sendSessionSync(connection: WebSocket?, requestId: String = "") {
-        if (connection == null || !connection.isOpen) return
-        serviceScope.launch {
-            val state = sessionRepository.current(currentUnitId)
-            val response = JSONObject().apply {
-                put("action", "SESSION_SYNC")
-                put("requestId", requestId)
-                put("unitId", currentUnitId)
-                put("serverTimeEpoch", System.currentTimeMillis())
-                put("session", if (state == null) JSONObject.NULL else JSONObject().apply {
-                    put("sessionId", state.sessionId)
-                    put("customerName", state.customerName)
-                    put("status", state.status)
-                    put("startedAtEpoch", state.startedAtEpoch)
-                    put("endAtEpoch", state.endAtEpoch)
-                    put("pausedRemainingMs", state.pausedRemainingMs)
-                    put("totalDurationMs", state.totalDurationMs)
-                    put("remainingMs", state.remainingMs())
-                    put("updatedAtEpoch", state.updatedAtEpoch)
-                    put("revision", state.revision)
-                })
-            }
-            try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
         }
     }
 
