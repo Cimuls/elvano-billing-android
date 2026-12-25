@@ -491,3 +491,32 @@ Elvano Station • Play · Connect · Repeat
 - Alarm waktu habis: layar notifikasi, beep ganda, pengumuman Bahasa Indonesia dinamis menyebut PS1–PS6, diulang setiap 15 detik sampai STOP.
 - Status tagihan dan sesi tetap dimiliki Admin HP; TV hanya renderer dan alarm.
 - Catatan: tetap perlu uji jaringan dan uji fisik pada keenam Android TV. Timer foreground Admin HP dan ketahanan terhadap reboot penuh masih perlu dituntaskan pada sprint reliability berikutnya.
+
+
+## Sprint 4 — Reliability & Recovery (implementasi)
+
+### Admin foreground runtime
+- WebSocket server dimiliki oleh `BillingForegroundService`, bukan oleh lifecycle `MainActivity`.
+- Service menggunakan notifikasi ongoing dan `START_STICKY`.
+- `BillingBootReceiver` memulai service setelah perangkat menerima `BOOT_COMPLETED`.
+- `BillingRuntime` menjadi pemilik server dalam process dan menyiarkan status koneksi TV ke Activity.
+- Snapshot sesi otoritatif dikirim dari runtime ketika TV register ulang, termasuk ketika Activity belum dibuka.
+
+### Heartbeat dan status TV
+- Admin mengirim `PING` setiap 10 detik.
+- TV membalas `PONG`; Admin menutup koneksi yang tidak membalas selama 35 detik.
+- Status koneksi TV dipisahkan dari status sesi rental.
+- Reconnect tetap menggunakan REGISTER dan snapshot sesi terbaru.
+
+### Pemulihan sesi dan transaksi idempoten
+- Setiap sesi baru memiliki UUID `sessionId` yang ikut disimpan di snapshot lokal.
+- Database transaksi versi 2 memiliki unique key/index untuk `session_id`.
+- Finalisasi memakai `insertWithOnConflict(CONFLICT_IGNORE)`; retry dari ticker dan recovery tidak membuat transaksi ganda.
+- `BillingSessionRecovery` berjalan dalam foreground service, membaca deadline absolut, memfinalisasi sesi yang telah habis, lalu membersihkan snapshot.
+- Sesi pause tidak dihitung habis sampai dilanjutkan.
+
+### Batas QA
+- Build CI perlu lulus sebelum APK Sprint 4 dinyatakan siap.
+- Uji fisik wajib: tutup Activity, swipe app, matikan layar HP, reboot HP ketika sesi aktif, putus-sambung Wi-Fi TV, dan enam TV tersambung bersamaan.
+- Force-stop dari Android Settings dapat menghentikan service dan mencegah boot receiver berjalan sampai aplikasi dibuka manual; jangan menyamakan force-stop dengan swipe Activity.
+- Supabase sync dan penguatan autentikasi PIN tetap di luar cakupan Sprint 4.
