@@ -641,8 +641,16 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Durasi harus 1–1440 menit", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
-                if (!tvConnections.isUnitOnline(unit.id)) {\n                    Toast.makeText(this, "TV Unit ${unit.id} offline. Periksa IP dan koneksi TV.", Toast.LENGTH_LONG).show()\n                    return@setPositiveButton\n                }\n                val customer = name.text.toString().trim().ifBlank { "Player" }
+                if (!tvConnections.isUnitOnline(unit.id)) {
+                    Toast.makeText(this, "TV Unit ${unit.id} offline. Periksa IP dan koneksi TV.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val customer = name.text.toString().trim().ifBlank { "Player" }
                 val seconds = mins * 60L
+                if (!tvConnections.sendAction(unit.id, "START", customer, seconds)) {
+                    Toast.makeText(this, "Perintah START gagal dikirim ke TV.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 unit.customerName = customer
                 unit.hasExpired = false
                 unit.lastPrice = 0L
@@ -651,38 +659,43 @@ class MainActivity : AppCompatActivity() {
                 unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
                 unit.isRunning = true; unit.isPaused = false
                 persistSessions()
-                if (!tvConnections.sendAction(unit.id, "START", customer, seconds)) {
-                    Toast.makeText(this, "TV Unit ${unit.id} offline. Timer kasir tetap berjalan.", Toast.LENGTH_LONG).show()
-                } else {
-                    sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
-                }
+                sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
                 updateUnitUI(unit)
             }.setNegativeButton("BATAL", null).show()
     }
 
     private fun togglePause(unit: UnitState) {
         if (!unit.isRunning) return
+        if (!tvConnections.isUnitOnline(unit.id)) {
+            Toast.makeText(this, "TV offline. Jeda/lanjutkan tidak tersedia.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (!unit.isPaused) {
-            unit.remainingSec = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            if (unit.remainingSec == 0L) { finishSession(unit, "Waktu habis"); return }
+            val remaining = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+            if (remaining == 0L) { finishSession(unit, "Waktu habis"); return }
+            if (!tvConnections.sendAction(unit.id, "PAUSE")) return
+            unit.remainingSec = remaining
             unit.isPaused = true
-            if (!tvConnections.sendAction(unit.id, "PAUSE")) { Toast.makeText(this, "TV offline, jeda tidak dikirim", Toast.LENGTH_SHORT).show(); return }
         } else {
+            if (!tvConnections.sendAction(unit.id, "RESUME")) return
             unit.isPaused = false
             unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
-            if (!tvConnections.sendAction(unit.id, "RESUME")) { Toast.makeText(this, "TV offline, sesi belum dilanjutkan", Toast.LENGTH_SHORT).show(); return }
         }
         persistSessions(); updateUnitUI(unit)
     }
 
     private fun addTime(unit: UnitState, seconds: Long) {
         if (!unit.isRunning) return
+        if (!tvConnections.isUnitOnline(unit.id)) {
+            Toast.makeText(this, "TV offline. Tambah waktu tidak tersedia.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!tvConnections.sendAction(unit.id, "ADD_TIME", seconds = seconds)) return
         if (!unit.isPaused) unit.remainingSec =
             ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
         unit.remainingSec += seconds
         unit.billedSec += seconds
         if (!unit.isPaused) unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
-        if (!tvConnections.sendAction(unit.id, "ADD_TIME", seconds = seconds)) { Toast.makeText(this, "TV offline, waktu tidak diubah", Toast.LENGTH_SHORT).show(); return }
         persistSessions(); updateUnitUI(unit)
     }
 
@@ -697,16 +710,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning) return
+        if (reason != "Waktu habis" && !tvConnections.isUnitOnline(unit.id)) {
+            Toast.makeText(this, "TV offline. Hubungkan kembali sebelum mengakhiri sesi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (reason != "Waktu habis" && !tvConnections.sendAction(unit.id, "STOP")) {
+            Toast.makeText(this, "Perintah STOP gagal dikirim ke TV.", Toast.LENGTH_LONG).show()
+            return
+        }
         val price = calculatePrice(unit)
         db.insertTransaction(unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
-        if (reason != "Waktu habis" && !tvConnections.isUnitOnline(unit.id)) {
-            Toast.makeText(this, "TV offline. Hubungkan kembali sebelum mengakhiri sesi.", Toast.LENGTH_LONG).show()
-            return
-        }
-        tvConnections.sendAction(unit.id, "STOP")
         sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
