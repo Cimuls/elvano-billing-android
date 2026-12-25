@@ -6,6 +6,10 @@ on:
     paths:
       - 'tv-client/**'
       - '.github/workflows/build-tv.yml'
+  pull_request:
+    paths:
+      - 'tv-client/**'
+      - '.github/workflows/build-tv.yml'
   workflow_dispatch:
 
 jobs:
