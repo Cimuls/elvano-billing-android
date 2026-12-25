@@ -82,6 +82,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var sessionEndAtEpoch = 0L
     private var pausedRemainingMs = 0L
     private var sessionStatus = "IDLE"
+    private var sessionRestoreStarted = false
 
     private val timerRunnable = object : Runnable {
         override fun run() {
@@ -119,11 +120,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
         startForegroundNotification()
         createOverlayView()
-        restorePersistedSession()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
+        if (!sessionRestoreStarted) {
+            sessionRestoreStarted = true
+            restorePersistedSession()
+        }
         refreshConfiguredOverlay()
         when (intent?.action) {
             "CONNECT" -> {
