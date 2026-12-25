@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val connectionInfo = TextView(this).apply {
-            text = "TV Host aktif di port 8080. Masukkan IP TV ini pada menu Koneksi TV di aplikasi Admin."
+            text = "IP TV: ${getLocalIpv4()}\nHost WebSocket: port 8080\nMasukkan IP ini pada menu Koneksi TV di aplikasi Admin."
             textSize = 13f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
@@ -116,6 +116,20 @@ class MainActivity : AppCompatActivity() {
         }
 
         enterKioskMode()
+    }
+
+    private fun getLocalIpv4(): String {
+        return try {
+            java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
+                .asSequence()
+                .filter { it.isUp && !it.isLoopback }
+                .flatMap { java.util.Collections.list(it.inetAddresses).asSequence() }
+                .filterIsInstance<java.net.Inet4Address>()
+                .firstOrNull { !it.isLoopbackAddress }
+                ?.hostAddress ?: "Tidak terdeteksi"
+        } catch (_: Exception) {
+            "Tidak terdeteksi"
+        }
     }
 
     private fun startHostService(unitId: Int) {
