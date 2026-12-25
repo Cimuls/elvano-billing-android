@@ -647,15 +647,8 @@ class MainActivity : AppCompatActivity() {
                 bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
                 accentColorHex = legacy.optString("headerTextColor", "#38BDF8")
             )
-            val payload = JSONObject(config.toJson())
-            if (legacy.length() > 0) {
-                val keys = legacy.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    if (key != "action" && key != "type") payload.put(key, legacy.get(key))
-                }
-            }
-            server.sendDisplayMessage(unitId, payload)
+            server.sendConfigUpdate(config, unitId)
+            if (legacy.length() > 0) server.sendDisplayMessage(unitId, legacy)
         } catch (_: Exception) { }
     }
 
