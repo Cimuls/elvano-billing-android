@@ -51,6 +51,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private lateinit var windowManager: WindowManager
     private var overlayView: LinearLayout? = null
     private var lockView: View? = null
+    private var standbyView: View? = null
+    private var lastOverlayState = ""
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
@@ -371,62 +373,56 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun createOverlayView() {
-        if (overlayView != null) return
-        renderConfiguredOverlay()
-        updateHeader("STANDBY")
+        showStandbyScreen()
+    }
+
+    private fun showStandbyScreen() {
+        if (standbyView != null) return
+        removeOverlayCard()
+        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, hostServer != null)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.CENTER }
+        standbyView = view
+        try { windowManager.addView(view, params) } catch (_: Exception) { standbyView = null }
+    }
+
+    private fun removeStandbyScreen() {
+        standbyView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        standbyView = null
+    }
+
+    private fun removeOverlayCard() {
+        overlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        overlayView = null
     }
 
     private fun renderConfiguredOverlay() {
         val config = TvDisplayConfig.load(this)
+        val warningThreshold = 5L * 60L
         val status = when {
-            remainingSec <= 0L && alarmActive -> "EXPIRED"
-            remainingSec in 1L..(config.warningStage2Minutes.coerceAtLeast(1) * 60L) -> "WARNING"
+            sessionStatus == "EXPIRED" || alarmActive -> "EXPIRED"
+            remainingSec in 1L..warningThreshold -> "WARNING"
             else -> "ACTIVE"
         }
-        val timeText = when {
-            alarmActive -> "HABIS"
-            remainingSec > 0L -> String.format(Locale.US, "%02d:%02d:%02d",
-                remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
-            else -> "--:--:--"
-        }
-        val consoleType = when (currentUnitId) {
-            in 1..4 -> "PS3"
-            5 -> "PS4"
-            6 -> "STEAM DECK"
-            else -> "GAMING"
-        }
-        val costText = currentCostText()
-        val card = TvUiComponents.createOverlayCard(
-            this, config, "UNIT $currentUnitId", consoleType, timeText, costText, status
-        )
-        val gravity = when (config.overlayPosition.uppercase(Locale.ROOT)) {
-            "TOP_LEFT" -> Gravity.TOP or Gravity.START
-            "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
-            "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
-            else -> Gravity.TOP or Gravity.END
-        }
+        lastOverlayState = status
+        val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
+        val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+        val card = TvUiComponents.createOverlayCard(this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status)
+        val warning = status == "WARNING"
         val params = WindowManager.LayoutParams(
-            dp(280),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            if (warning) dp(720) else dp(300), WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            this.gravity = gravity
-            x = TvUiComponents.dpToPx(this@BillingOverlayService, config.offsetXDp.coerceIn(0, 100))
-            y = TvUiComponents.dpToPx(this@BillingOverlayService, config.offsetYDp.coerceIn(0, 100))
-        }
-        overlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        ).apply { gravity = if (warning) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; x = if (warning) 0 else dp(48); y = dp(48) }
+        removeOverlayCard()
         overlayView = card
-        tvHeader = card.findViewWithTag("tv_header")
-        tvStatus = card.findViewWithTag("tv_status")
-        tvTimer = card.findViewWithTag("tv_timer")
-        windowManager.addView(card, params)
-        applyOverlayStyle(loadOverlayStyle(), false)
+        try { windowManager.addView(card, params) } catch (_: Exception) { overlayView = null }
     }
-
     private fun refreshConfiguredOverlay() {
         if (overlayView == null) return
         renderConfiguredOverlay()
