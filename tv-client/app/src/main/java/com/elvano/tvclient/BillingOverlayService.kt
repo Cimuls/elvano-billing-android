@@ -390,6 +390,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try {
             val json = JSONObject(rawJson)
             when (json.optString("action").ifBlank { json.optString("type") }) {
+                "REQUEST_SYNC" -> sendSessionSync(wsClient, json.optString("requestId"))
                 "CONFIG_UPDATE" -> {
                     TvDisplayConfig.save(this, rawJson)
                     refreshConfiguredOverlay()
@@ -420,6 +421,32 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {
             // Abaikan pesan yang bukan JSON/perintah valid.
+        }
+    }
+
+    private fun sendSessionSync(connection: WebSocket?, requestId: String = "") {
+        if (connection == null || !connection.isOpen) return
+        serviceScope.launch {
+            val state = sessionRepository.current(currentUnitId)
+            val response = JSONObject().apply {
+                put("action", "SESSION_SYNC")
+                put("requestId", requestId)
+                put("unitId", currentUnitId)
+                put("serverTimeEpoch", System.currentTimeMillis())
+                put("session", if (state == null) JSONObject.NULL else JSONObject().apply {
+                    put("sessionId", state.sessionId)
+                    put("customerName", state.customerName)
+                    put("status", state.status)
+                    put("startedAtEpoch", state.startedAtEpoch)
+                    put("endAtEpoch", state.endAtEpoch)
+                    put("pausedRemainingMs", state.pausedRemainingMs)
+                    put("totalDurationMs", state.totalDurationMs)
+                    put("remainingMs", state.remainingMs())
+                    put("updatedAtEpoch", state.updatedAtEpoch)
+                    put("revision", state.revision)
+                })
+            }
+            try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
         }
     }
 
