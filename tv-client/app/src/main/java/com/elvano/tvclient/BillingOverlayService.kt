@@ -191,9 +191,32 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
 
         val json = try { JSONObject(rawMessage) } catch (_: Exception) { return }
-        val expectedToken = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-            .getString("host_auth_token", "").orEmpty()
+        val hostPrefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+        val expectedToken = hostPrefs.getString("host_auth_token", "").orEmpty()
         val suppliedToken = json.optString("token")
+        val action = json.optString("action").ifBlank { json.optString("type") }
+
+        // First direct connection pairs the TV to this Admin installation.
+        // Once paired, only the same token is accepted.
+        if (action == "PAIR") {
+            if (suppliedToken.length < 32 ||
+                (expectedToken.isNotBlank() && !java.security.MessageDigest.isEqual(
+                    expectedToken.toByteArray(Charsets.UTF_8),
+                    suppliedToken.toByteArray(Charsets.UTF_8)
+                ))) {
+                connection.close(1008, "Pairing rejected")
+                return
+            }
+            hostPrefs.edit().putString("host_auth_token", suppliedToken).apply()
+            try {
+                connection.send(JSONObject().apply {
+                    put("action", "PAIR_ACK")
+                    put("status", "PAIRED")
+                    put("unitId", currentUnitId)
+                }.toString())
+            } catch (_: Exception) { }
+            return
+        }
         if (expectedToken.isBlank() || !java.security.MessageDigest.isEqual(
                 expectedToken.toByteArray(Charsets.UTF_8),
                 suppliedToken.toByteArray(Charsets.UTF_8)
@@ -208,7 +231,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        val action = json.optString("action").ifBlank { json.optString("type") }
         if (action == "REQUEST_SYNC") {
             serviceScope.launch {
                 val state = sessionRepository.current(currentUnitId)
