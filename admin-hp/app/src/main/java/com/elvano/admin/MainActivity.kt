@@ -694,7 +694,25 @@ class MainActivity : AppCompatActivity() {
         val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), "24", true)
         section("PANEL OVERLAY")
         val bgColor = field("Warna latar", saved.optString("backgroundColor", "#151B27"), "#151B27")
-        val alpha = field("Transparansi latar (40–100%)", saved.optInt("backgroundAlpha", 80).toString(), "80", true)
+        val alpha = field("Transparansi latar (40–100%)", saved.optInt("backgroundAlpha", 92).toString(), "92", true)
+        section("POSISI OVERLAY")
+        val positions = listOf("KANAN ATAS" to "TOP_RIGHT", "KIRI ATAS" to "TOP_LEFT", "KANAN BAWAH" to "BOTTOM_RIGHT", "KIRI BAWAH" to "BOTTOM_LEFT")
+        val position = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, positions.map { it.first })
+            setSelection(positions.indexOfFirst { it.second == saved.optString("overlayPosition", "TOP_RIGHT") }.coerceAtLeast(0))
+        }
+        panel.addView(position, LinearLayout.LayoutParams(-1, dp(44)))
+        val reset = actionButton("KEMBALIKAN TEMA DEFAULT ELVANO", ElvanoTheme.BgAlternative) {
+            title.setText("ELVANO STATION")
+            headerColor.setText("#00A3FF")
+            headerSize.setText("13")
+            timerColor.setText("#F8FAFC")
+            timerSize.setText("24")
+            bgColor.setText("#080B12")
+            alpha.setText("92")
+            position.setSelection(0)
+        }
+        panel.addView(reset, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
 
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(panel) }
         val dialog = AlertDialog.Builder(this)
@@ -718,7 +736,7 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 val config = TvDisplayConfig(
-                    overlayPosition = saved.optString("overlayPosition", "TOP_RIGHT"),
+                    overlayPosition = positions[position.selectedItemPosition].second,
                     offsetXDp = saved.optInt("offsetXDp", 48).coerceIn(0, 100),
                     offsetYDp = saved.optInt("offsetYDp", 27).coerceIn(0, 100),
                     timerScalePercent = saved.optInt("timerScalePercent", 100).coerceIn(80, 150),
@@ -736,6 +754,7 @@ class MainActivity : AppCompatActivity() {
                     put("timerTextSize", (timerSize.text.toString().toIntOrNull() ?: 24).coerceIn(18, 72))
                     put("backgroundColor", bc)
                     put("backgroundAlpha", config.bgOpacityPercent)
+                    put("overlayPosition", config.overlayPosition)
                 }
                 prefs.edit().putString("style", legacyStyle.toString()).apply()
                 val count = server.sendConfigUpdate(config)
@@ -778,6 +797,12 @@ class MainActivity : AppCompatActivity() {
         val panel=settingsPanel();val message=settingsField(panel,"ISI PESAN","Tulis pesan untuk pelanggan",saved.optString("text",""),multiline=true)
         val bg=settingsField(panel,"WARNA LATAR","#151B27",saved.optString("backgroundColor","#151B27"));val fg=settingsField(panel,"WARNA TULISAN","#F8FAFC",saved.optString("textColor","#F8FAFC"))
         val size=settingsField(panel,"UKURAN TULISAN","34",saved.optInt("textSize",34).toString(),true)
+        val resetTheme = actionButton("GUNAKAN WARNA TEMA ELVANO", ElvanoTheme.BgAlternative) {
+            bg.setText("#151B27")
+            fg.setText("#F8FAFC")
+            size.setText("34")
+        }
+        panel.addView(resetTheme,LinearLayout.LayoutParams(-1,dp(40)))
         val status=TextView(this).apply{text=if(pendingImageBase64.isNotBlank())"Gambar terpasang" else "Belum ada gambar";setTextColor(ElvanoTheme.TextSecondary);textSize=11f};panel.addView(status)
         val pick=actionButton("PILIH / GANTI GAMBAR",ElvanoTheme.ElectricBlue){startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),"Pilih gambar"),7101)}
         panel.addView(pick,LinearLayout.LayoutParams(-1,dp(42)))
