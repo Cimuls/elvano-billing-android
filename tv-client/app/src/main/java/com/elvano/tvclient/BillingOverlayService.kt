@@ -7,6 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.media.AudioManager
@@ -33,6 +38,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private lateinit var windowManager: WindowManager
     private var overlayView: LinearLayout? = null
     private var lockView: TextView? = null
+    private var messageView: FrameLayout? = null
+    private var messageDismissRunnable: Runnable? = null
     private var timer: CountDownTimer? = null
     private var tts: TextToSpeech? = null
     private var wsClient: WebSocketClient? = null
@@ -246,7 +253,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 }
                 "ADD_TIME" -> startCountdown(currentLabel, remainingSec + json.optLong("seconds", 900L))
                 "SUB_TIME" -> startCountdown(currentLabel, (remainingSec - json.optLong("seconds", 900L)).coerceAtLeast(0L))
-                "STOP" -> stopSession()
+                "STOP" -> {
+                    val closing = json.optJSONObject("closingMessage")
+                    if (closing != null) showMessageOverlay(closing)
+                    stopSession()
+                }
+                "OPENING_MESSAGE" -> showMessageOverlay(json)
+                "CLOSING_MESSAGE" -> showMessageOverlay(json)
+                "ALERT" -> showMessageOverlay(json)
+                "DISMISS_MESSAGE" -> dismissMessageOverlay()
             }
         } catch (_: Exception) {
             // Abaikan pesan yang bukan JSON/perintah valid.
@@ -255,6 +270,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun startCountdown(label: String, seconds: Long) {
         stopAlarm()
+        val opening = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+            .getString("opening_message_json", null)
+        if (!opening.isNullOrBlank()) {
+            try { showMessageOverlay(JSONObject(opening)) } catch (_: Exception) { }
+        }
         removeLock()
         timer?.cancel()
         currentLabel = label
@@ -291,6 +311,73 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 startAlarm()
             }
         }.start()
+    }
+
+    private fun showMessageOverlay(json: JSONObject) {
+        dismissMessageOverlay()
+        val text = json.optString("text", "").trim()
+        val background = safeColor(json.optString("backgroundColor", "#0F172A"), Color.rgb(15, 23, 42))
+        val foreground = safeColor(json.optString("textColor", "#FFFFFF"), Color.WHITE)
+        val imageData = json.optString("imageBase64", "")
+        val root = FrameLayout(this).apply { setBackgroundColor(background) }
+        if (imageData.isNotBlank()) {
+            try {
+                val bytes = Base64.decode(imageData, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bitmap != null) {
+                    root.addView(ImageView(this).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        adjustViewBounds = true
+                    }, FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    ))
+                }
+            } catch (_: Exception) { }
+        }
+        if (text.isNotBlank()) {
+            root.addView(TextView(this).apply {
+                this.text = text
+                textSize = json.optDouble("textSize", 34.0).toFloat().coerceIn(18f, 64f)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(foreground)
+                setPadding(48, 36, 48, 36)
+                setShadowLayer(8f, 2f, 2f, Color.BLACK)
+            }, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        messageView = root
+        try { windowManager.addView(root, params) } catch (_: Exception) { messageView = null; return }
+        val duration = json.optLong("durationMs", 8000L).coerceIn(2000L, 60000L)
+        val dismiss = Runnable { dismissMessageOverlay() }
+        messageDismissRunnable = dismiss
+        mainHandler.postDelayed(dismiss, duration)
+    }
+
+    private fun safeColor(value: String, fallback: Int): Int =
+        try { Color.parseColor(value) } catch (_: Exception) { fallback }
+
+    private fun dismissMessageOverlay() {
+        messageDismissRunnable?.let { mainHandler.removeCallbacks(it) }
+        messageDismissRunnable = null
+        messageView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) { }
+        }
+        messageView = null
     }
 
     private fun startAlarm() {
@@ -367,6 +454,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         timer?.cancel()
         stopAlarm()
+        dismissMessageOverlay()
         reconnectEnabled = false
         mainHandler.removeCallbacks(reconnectRunnable)
         wsClient?.close()
