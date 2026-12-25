@@ -528,7 +528,7 @@ class MainActivity : AppCompatActivity() {
         }
         val name = EditText(this).apply {
             hint = "Nama pelanggan (opsional)"
-            singleLine = true
+            isSingleLine = true
         }
         val minutes = EditText(this).apply {
             hint = "Durasi (menit)"
