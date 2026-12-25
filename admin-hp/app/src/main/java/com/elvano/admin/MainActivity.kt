@@ -53,6 +53,18 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val unitViews = mutableMapOf<Int, UnitCardViews>()
     private var serverStarted = false
+    private val tvConnectionReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: android.content.Intent?) {
+            if (intent?.action != BillingRuntime.ACTION_TV_CONNECTION) return
+            val id = intent.getIntExtra(BillingRuntime.EXTRA_UNIT_ID, -1)
+            val online = intent.getBooleanExtra(BillingRuntime.EXTRA_ONLINE, false)
+            val unit = units.firstOrNull { it.id == id } ?: return
+            unit.isOnline = online
+            updateUnitUI(unit)
+            updateServerStatus()
+            if (online) syncTvState(unit)
+        }
+    }
     private var selectedTab = AdminTab.DASHBOARD
 
     private enum class AdminTab(val title: String) {
@@ -74,6 +86,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         db = BillingDb(this)
         restoreSessions()
+        ContextCompat.registerReceiver(this, tvConnectionReceiver, android.content.IntentFilter(BillingRuntime.ACTION_TV_CONNECTION), ContextCompat.RECEIVER_NOT_EXPORTED)
         showPinDialog()
     }
 
@@ -875,6 +888,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        try { unregisterReceiver(tvConnectionReceiver) } catch (_: Exception) { }
         super.onDestroy()
     }
 
