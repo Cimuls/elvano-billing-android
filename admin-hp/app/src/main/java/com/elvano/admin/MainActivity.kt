@@ -206,13 +206,14 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ElvanoTheme.LimeGreen)
             letterSpacing = 0.05f
         })
-        dashboardLogoView = ImageView(this).apply {
+        val dashboardLogo = ImageView(this).apply {
             val custom = decodeBrandingBitmap(getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", ""))
             if (custom != null) setImageBitmap(custom) else setImageResource(R.drawable.elvano_logo_header)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Logo Elvano Station"
         }
-        header.addView(dashboardLogoView, LinearLayout.LayoutParams(dp(72), dp(48)).apply { rightMargin = dp(8) })
+        dashboardLogoView = dashboardLogo
+        header.addView(dashboardLogo, LinearLayout.LayoutParams(dp(72), dp(48)).apply { rightMargin = dp(8) })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(statusPill("TV DIRECT", ElvanoTheme.LimeGreen, Color.rgb(24, 42, 29)))
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
