@@ -328,10 +328,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
                 if (remainingSec in 1L..300L) {
                     val blink = remainingSec % 2L == 0L
-                    overlayView?.setBackgroundColor(
-                        if (blink) Color.parseColor("#DDDC2626")
-                        else styledBackgroundColor()
-                    )
+                    if (::tvStatus.isInitialized) {
+                        tvStatus.setTextColor(
+                            if (blink) Color.parseColor("#EF4444")
+                            else Color.parseColor("#FFC400")
+                        )
+                    }
                     if (remainingSec == 300L) {
                         speak("Perhatian, waktu Unit $currentUnitId tersisa lima menit")
                     }
@@ -405,7 +407,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tvHeader.textSize = json.optDouble("headerTextSize", 13.0).toFloat().coerceIn(10f, 40f)
         tvTimer.setTextColor(timerColor)
         tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
-        overlayView?.setBackgroundColor(styledBackgroundColor())
         updateHeader(lastHeaderStatus)
     }
 
