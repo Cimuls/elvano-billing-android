@@ -48,24 +48,22 @@ class MainActivity : AppCompatActivity() {
             setPadding(24, 16, 24, 16)
         }
 
-        val etServerIp = EditText(this).apply {
-            hint = "IP HP Admin (contoh: 192.168.1.50)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(prefs.getString("server_ip", "192.168.1.50"))
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setBackgroundColor(Color.parseColor("#1E293B"))
-            setPadding(24, 16, 24, 16)
-        }
-
-        val status = TextView(this).apply {
-            text = "Mode kiosk aktif • koneksi akan dicoba otomatis"
+        val connectionInfo = TextView(this).apply {
+            text = "IP TV: ${getLocalIpv4()}\nHost WebSocket: port 8080\nMasukkan IP ini pada menu Koneksi TV di aplikasi Admin."
             textSize = 13f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 12)
         }
-        val btnStart = Button(this).apply { text = "SIMPAN & HUBUNGKAN" }
+
+        val status = TextView(this).apply {
+            text = "Mode kiosk aktif • menunggu koneksi langsung dari Admin"
+            textSize = 13f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 12)
+        }
+        val btnStart = Button(this).apply { text = "SIMPAN & AKTIFKAN TV HOST" }
         val btnTest = Button(this).apply { text = "TEST TIMER 15 DETIK" }
 
         val lp = LinearLayout.LayoutParams(
@@ -75,30 +73,24 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(title)
         root.addView(etUnit, lp)
-        root.addView(etServerIp, lp)
         root.addView(btnStart, lp)
         root.addView(btnTest, lp)
         root.addView(status)
+        root.addView(connectionInfo, lp)
         setContentView(root)
 
         btnStart.setOnClickListener {
             val unitId = etUnit.text.toString().toIntOrNull()
-            val serverIp = etServerIp.text.toString().trim()
             if (unitId == null || unitId !in 1..6) {
                 etUnit.error = "Masukkan Unit 1 sampai 6"
                 return@setOnClickListener
             }
-            if (serverIp.isBlank()) {
-                etServerIp.error = "IP HP Admin wajib diisi"
-                return@setOnClickListener
-            }
             prefs.edit()
                 .putInt("unit_id", unitId)
-                .putString("server_ip", serverIp)
                 .putBoolean("configured", true)
                 .apply()
             if (!checkOverlayPermission()) return@setOnClickListener
-            startConnectionService(unitId, serverIp)
+            startHostService(unitId)
             enterKioskMode()
             Toast.makeText(this, "Pengaturan tersimpan • Unit $unitId", Toast.LENGTH_SHORT).show()
         }
@@ -118,23 +110,32 @@ class MainActivity : AppCompatActivity() {
             startOverlayService(testIntent)
         }
 
-        // Restore the billing connection whenever the TV client is opened after boot.
-        if (prefs.getBoolean("configured", false)) {
-            val unitId = prefs.getInt("unit_id", 1)
-            val serverIp = prefs.getString("server_ip", null)
-            if (!serverIp.isNullOrBlank() && checkOverlayPermission()) {
-                startConnectionService(unitId, serverIp)
-            }
+        // Restore the TV host after boot; Admin connects directly to this TV.
+        if (prefs.getBoolean("configured", false) && checkOverlayPermission()) {
+            startHostService(prefs.getInt("unit_id", 1))
         }
 
         enterKioskMode()
     }
 
-    private fun startConnectionService(unitId: Int, serverIp: String) {
+    private fun getLocalIpv4(): String {
+        return try {
+            java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
+                .asSequence()
+                .filter { it.isUp && !it.isLoopback }
+                .flatMap { java.util.Collections.list(it.inetAddresses).asSequence() }
+                .filterIsInstance<java.net.Inet4Address>()
+                .firstOrNull { !it.isLoopbackAddress }
+                ?.hostAddress ?: "Tidak terdeteksi"
+        } catch (_: Exception) {
+            "Tidak terdeteksi"
+        }
+    }
+
+    private fun startHostService(unitId: Int) {
         val serviceIntent = Intent(this, BillingOverlayService::class.java).apply {
-            action = "CONNECT"
+            action = "HOST"
             putExtra("unit_id", unitId)
-            putExtra("server_ip", serverIp)
         }
         startOverlayService(serviceIntent)
     }
