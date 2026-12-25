@@ -180,7 +180,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateBottomNavigation() {
-        val root = findViewById<View>(android.R.id.content) as? LinearLayout ?: return
+        val contentRoot = findViewById<FrameLayout>(android.R.id.content)
+        val root = contentRoot.getChildAt(0) as? LinearLayout ?: return
         val nav = root.getChildAt(root.childCount - 1) as? LinearLayout ?: return
         AdminTab.values().forEach { tab ->
             val item = nav.findViewWithTag<TextView>("nav_${tab.name}") ?: return@forEach
