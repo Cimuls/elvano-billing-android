@@ -517,7 +517,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         BillingRuntime.sendAction(unit.id, "START", unit.customerName, remaining)
-        if (unit.isPaused) server.sendAction(unit.id, "PAUSE")
+        if (unit.isPaused) BillingRuntime.sendAction(unit.id, "PAUSE")
     }
 
     private fun startTicker() {
@@ -632,7 +632,7 @@ class MainActivity : AppCompatActivity() {
                 unit.isRunning = true
                 unit.isPaused = false
                 persistSessions()
-                if (!server.sendAction(unit.id, "START", customer, seconds)) {
+                if (!BillingRuntime.sendAction(unit.id, "START", customer, seconds)) {
                     Toast.makeText(this, "TV ${unit.label} offline. Timer kasir tetap berjalan.", Toast.LENGTH_LONG).show()
                 }
                 updateUnitUI(unit)
@@ -712,11 +712,11 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             unit.isPaused = true
-            server.sendAction(unit.id, "PAUSE")
+            BillingRuntime.sendAction(unit.id, "PAUSE")
         } else {
             unit.isPaused = false
             unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
-            server.sendAction(unit.id, "RESUME")
+            BillingRuntime.sendAction(unit.id, "RESUME")
         }
         persistSessions()
         updateUnitUI(unit)
@@ -747,7 +747,7 @@ class MainActivity : AppCompatActivity() {
         unit.remainingSec += seconds
         unit.billedSec += seconds
         if (!unit.isPaused) unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
-        server.sendAction(unit.id, "ADD_TIME", seconds = seconds)
+        BillingRuntime.sendAction(unit.id, "ADD_TIME", seconds = seconds)
         persistSessions()
         updateUnitUI(unit)
         Toast.makeText(this, "Waktu ditambah ${formatDuration(seconds)}", Toast.LENGTH_SHORT).show()
@@ -773,7 +773,7 @@ class MainActivity : AppCompatActivity() {
         if (!unit.isRunning) return
         val price = calculatePrice(unit)
         val inserted = db.insertTransaction(unit.sessionId, unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
-        server.sendAction(unit.id, "STOP")
+        BillingRuntime.sendAction(unit.id, "STOP")
         unit.isRunning = false
         unit.isPaused = false
         unit.customerName = ""
