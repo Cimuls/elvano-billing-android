@@ -40,7 +40,8 @@ class TvDirectConnectionManager(
 
     private fun openSocket(unitId: Int, ip: String) {
         if (closed || addresses[unitId] != ip) return
-        val client = object : WebSocketClient(URI("ws://$ip:8080")) {
+        val uriHost = if (ip.contains(":") && !ip.startsWith("[")) "[$ip]" else ip
+        val client = object : WebSocketClient(URI("ws://$uriHost:8080")) {
             override fun onOpen(handshakedata: ServerHandshake?) {
                 if (closed || clients[unitId] !== this) {
                     close()
