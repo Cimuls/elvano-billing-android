@@ -406,7 +406,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             else -> Gravity.TOP or Gravity.END
         }
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            dp(280),
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -583,9 +583,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             value / 3600L, (value % 3600L) / 60L, value % 60L
         )
         overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
-        if (remainingSec in 1L..300L && remainingSec % 2L == 0L && ::tvStatus.isInitialized) {
-            tvStatus.setTextColor(Color.parseColor("#EF4444"))
-        }
+        if (::tvStatus.isInitialized) updateHeader(lastHeaderStatus)
     }
 
     private fun loadOverlayStyle(): JSONObject {
@@ -598,21 +596,28 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun updateHeader(status: String) {
         lastHeaderStatus = status
         if (!::tvHeader.isInitialized) return
-        val style = loadOverlayStyle()
-        val prefix = style.optString("headerText", "ELVANO STATION").trim()
-        tvHeader.text = "UNIT $currentUnitId"
+        tvHeader.text = "UNIT ${currentUnitId.toString().padStart(2, '0')}"
         if (::tvStatus.isInitialized) {
-            val statusColor = when {
-                status.contains("HABIS") -> Color.parseColor("#EF4444")
-                status.contains("OFFLINE") || status.contains("TERGANGGU") ||
-                    status.contains("MENCOBA") || status.contains("ULANG") ->
-                    Color.parseColor("#F59E0B")
-                status == "STANDBY" || status == "PAUSED" ||
-                    status == "ONLINE" ->
-                    Color.parseColor("#A3E635")
-                else -> Color.parseColor("#94A3B8")
+            val badgeText = when {
+                alarmActive || sessionStatus == "EXPIRED" -> "WAKTU HABIS"
+                sessionStatus == "PAUSED" -> "DIJEDA"
+                sessionStatus == "RUNNING" && remainingSec in 1L..300L -> "SEGERA HABIS"
+                sessionStatus == "RUNNING" -> "BERJALAN"
+                else -> "SIAP"
             }
-            tvStatus.setTextColor(statusColor)
+            val badgeColor = when (badgeText) {
+                "WAKTU HABIS", "SEGERA HABIS" -> ElvanoTheme.FoxOrange
+                "BERJALAN" -> ElvanoTheme.ElectricBlueGlow
+                "DIJEDA" -> ElvanoTheme.LimeGreen
+                else -> ElvanoTheme.TextMuted
+            }
+            tvStatus.text = badgeText
+            tvStatus.setTextColor(badgeColor)
+            tvStatus.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(45, Color.red(badgeColor), Color.green(badgeColor), Color.blue(badgeColor)))
+                setStroke(dp(1), badgeColor)
+                cornerRadius = dp(99).toFloat()
+            }
         }
     }
 
@@ -657,36 +662,45 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val text = json.optString("text", "").trim()
         if (text.isBlank()) return
 
-        val background = safeColor(json.optString("backgroundColor", "#172033"), Color.rgb(23, 32, 51))
-        val foreground = safeColor(json.optString("textColor", "#FFFFFF"), Color.WHITE)
+        val isAlert = json.optString("action") == "ALERT"
+        val background = safeColor(json.optString("backgroundColor", "#172033"), ElvanoTheme.BgSecondary)
+        val foreground = safeColor(json.optString("textColor", if (isAlert) "#D4FF66" else "#FFFFFF"),
+            if (isAlert) ElvanoTheme.LimeGreenLight else Color.WHITE)
+        val accent = if (isAlert) ElvanoTheme.FoxOrange else ElvanoTheme.ElectricBlueGlow
 
-        // Pesan dibuat seperti notifikasi kecil, bukan layer yang menutupi permainan.
+        // Pesan tampil sebagai kartu notifikasi ringkas dengan aksen brand.
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 12, 18, 12)
-            this.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(190, Color.red(background), Color.green(background), Color.blue(background)))
-                cornerRadius = 14f
-                setStroke(1, Color.argb(90, 255, 255, 255))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(238, Color.red(background), Color.green(background), Color.blue(background)))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), accent)
             }
+        }
+        if (isAlert) {
+            card.addView(TextView(this).apply {
+                text = "PERHATIAN"
+                textSize = 9f
+                letterSpacing = 0.08f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(accent)
+                setPadding(0, 0, 0, dp(4))
+            })
         }
         card.addView(TextView(this).apply {
             this.text = text
-            textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 22f)
+            textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 20f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             setTextColor(foreground)
-            maxLines = 3
-            setPadding(4, 2, 4, 2)
-            setShadowLayer(2f, 1f, 1f, Color.BLACK)
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+            maxLines = 2
+            setPadding(0, 1, 0, 1)
+        })
 
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.78f).toInt(),
+            (resources.displayMetrics.widthPixels * 0.46f).toInt().coerceAtLeast(dp(280)).coerceAtMost(dp(560)),
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
