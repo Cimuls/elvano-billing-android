@@ -59,7 +59,7 @@ data class TvDisplayConfig(
                 warningMessage = json.optString("warningMessage", "Lapor kasir untuk tambah waktu!"),
                 brandName = json.optString("brandName", "ELVANO STATION"),
                 brandTagline = json.optString("brandTagline", "PlayStation & Gaming Lounge"),
-                accentColorHex = json.optString("accentColorHex", "#00A3FF"),
+                accentColorHex = json.optString("accentColorHex", "#00A3FF").let { if (it.equals("#00E5FF", true)) "#00A3FF" else it },
                 idleMessage = json.optString("idleMessage", "Silakan hubungi kasir untuk memulai."),
                 themeMode = json.optString("themeMode", "DARK"),
                 adminPin = json.optString("adminPin", "1234"),
