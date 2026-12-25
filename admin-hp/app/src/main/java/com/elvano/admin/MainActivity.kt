@@ -702,6 +702,10 @@ class MainActivity : AppCompatActivity() {
         val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 13).toString(), "13", true)
         val timerColor = field("Warna angka timer", normalizeThemeColor(saved.optString("timerTextColor", "#F8FAFC"), "#F8FAFC"), "#FFFFFF")
         val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), "24", true)
+        section("UKURAN & JARAK OVERLAY")
+        val scale = field("Skala overlay (75–125%)", saved.optInt("timerScalePercent", 90).toString(), "90", true)
+        val offsetX = field("Jarak horizontal (0–100 dp)", saved.optInt("offsetXDp", 28).toString(), "28", true)
+        val offsetY = field("Jarak vertikal (0–100 dp)", saved.optInt("offsetYDp", 18).toString(), "18", true)
         section("PANEL OVERLAY")
         val bgColor = field("Warna latar", normalizeThemeColor(saved.optString("backgroundColor", "#151B27"), "#151B27"), "#151B27")
         val alpha = field("Transparansi latar (40–100%)", saved.optInt("backgroundAlpha", 92).toString(), "92", true)
@@ -715,11 +719,14 @@ class MainActivity : AppCompatActivity() {
         val reset = actionButton("KEMBALIKAN TEMA DEFAULT ELVANO", ElvanoTheme.BgAlternative) {
             title.setText("ELVANO STATION")
             headerColor.setText("#00A3FF")
-            headerSize.setText("13")
+            headerSize.setText("11")
             timerColor.setText("#F8FAFC")
-            timerSize.setText("24")
+            timerSize.setText("22")
             bgColor.setText("#080B12")
             alpha.setText("92")
+            scale.setText("90")
+            offsetX.setText("28")
+            offsetY.setText("18")
             position.setSelection(0)
         }
         panel.addView(reset, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
@@ -747,9 +754,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 val config = TvDisplayConfig(
                     overlayPosition = positions[position.selectedItemPosition].second,
-                    offsetXDp = saved.optInt("offsetXDp", 48).coerceIn(0, 100),
-                    offsetYDp = saved.optInt("offsetYDp", 27).coerceIn(0, 100),
-                    timerScalePercent = saved.optInt("timerScalePercent", 100).coerceIn(80, 150),
+                    offsetXDp = (offsetX.text.toString().toIntOrNull() ?: 28).coerceIn(0, 100),
+                    offsetYDp = (offsetY.text.toString().toIntOrNull() ?: 18).coerceIn(0, 100),
+                    timerScalePercent = (scale.text.toString().toIntOrNull() ?: 90).coerceIn(75, 125),
                     bgOpacityPercent = (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(40, 100),
                     accentColorHex = hc,
                     brandName = brand,
@@ -759,12 +766,15 @@ class MainActivity : AppCompatActivity() {
                     put("action", "OVERLAY_STYLE")
                     put("headerText", brand)
                     put("headerTextColor", hc)
-                    put("headerTextSize", (headerSize.text.toString().toIntOrNull() ?: 13).coerceIn(10, 40))
+                    put("headerTextSize", (headerSize.text.toString().toIntOrNull() ?: 11).coerceIn(9, 24))
                     put("timerTextColor", tc)
-                    put("timerTextSize", (timerSize.text.toString().toIntOrNull() ?: 24).coerceIn(18, 72))
+                    put("timerTextSize", (timerSize.text.toString().toIntOrNull() ?: 22).coerceIn(18, 56))
                     put("backgroundColor", bc)
                     put("backgroundAlpha", config.bgOpacityPercent)
                     put("overlayPosition", config.overlayPosition)
+                    put("timerScalePercent", config.timerScalePercent)
+                    put("offsetXDp", config.offsetXDp)
+                    put("offsetYDp", config.offsetYDp)
                 }
                 prefs.edit().putString("style", legacyStyle.toString()).apply()
                 val count = server.sendConfigUpdate(config)
@@ -782,9 +792,10 @@ class MainActivity : AppCompatActivity() {
             val legacy = if (saved.isNullOrBlank()) JSONObject() else JSONObject(saved)
             val config = TvDisplayConfig(
                 overlayPosition = legacy.optString("overlayPosition", "TOP_RIGHT"),
-                offsetXDp = legacy.optInt("offsetXDp", 48),
-                offsetYDp = legacy.optInt("offsetYDp", 27),
-                bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
+                offsetXDp = legacy.optInt("offsetXDp", 28).coerceIn(0, 100),
+                offsetYDp = legacy.optInt("offsetYDp", 18).coerceIn(0, 100),
+                timerScalePercent = legacy.optInt("timerScalePercent", 90).coerceIn(75, 125),
+                bgOpacityPercent = legacy.optInt("backgroundAlpha", 92).coerceIn(40, 100),
                 accentColorHex = legacy.optString("headerTextColor", "#00A3FF")
             )
             server.sendConfigUpdate(config, unitId)
@@ -796,6 +807,7 @@ class MainActivity : AppCompatActivity() {
         val normalized = value.trim().uppercase(Locale.ROOT)
         val migrated = when (normalized) {
             "#38BDF8", "#00E5FF" -> "#00A3FF"
+            "#C94D13", "#FF7518" -> "#151B27"
             "#0F172A" -> "#151B27"
             "#FFFFFF" -> "#F8FAFC"
             "#A3E635" -> "#B7FF00"
@@ -876,7 +888,7 @@ class MainActivity : AppCompatActivity() {
         val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
         val target=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))}
         panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
-        val bg=settingsField(panel,"WARNA LATAR","#C94D13","#C94D13");val fg=settingsField(panel,"WARNA TULISAN","#F8FAFC","#FFFFFF")
+        val bg=settingsField(panel,"WARNA LATAR","#151B27","#C94D13");val fg=settingsField(panel,"WARNA TULISAN","#F8FAFC","#FFFFFF")
         val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
             if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
