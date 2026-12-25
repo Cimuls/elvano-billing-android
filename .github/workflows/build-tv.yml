@@ -2,7 +2,7 @@ name: Build Elvano TV Client APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'design/elvano-billing-2-uiux-spec' ]
     paths:
       - 'tv-client/**'
       - '.github/workflows/build-tv.yml'
