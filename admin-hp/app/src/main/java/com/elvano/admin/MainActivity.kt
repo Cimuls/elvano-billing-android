@@ -526,23 +526,79 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(8))
         }
-        val name = EditText(this).apply { hint = "Nama pelanggan (opsional)" }
+        val name = EditText(this).apply {
+            hint = "Nama pelanggan (opsional)"
+            singleLine = true
+        }
         val minutes = EditText(this).apply {
-            hint = "Durasi menit"
+            hint = "Durasi (menit)"
             setText("60")
             inputType = InputType.TYPE_CLASS_NUMBER
         }
+        val presets = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val preview = TextView(this).apply {
+            ElvanoDesign.styleText(this, 13f, ElvanoDesign.success, true)
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        fun refreshPreview() {
+            val mins = minutes.text.toString().toLongOrNull()
+            preview.text = if (mins == null || mins <= 0L || mins > 1440L) {
+                "Masukkan durasi 1–1440 menit"
+            } else {
+                val billable = PricingCalculator.roundedDurationSeconds(mins * 60L)
+                "Ditagihkan: ${billable / 60L} menit • Estimasi: ${rupiah(PricingCalculator.calculate(unit.hourlyRate, billable))}"
+            }
+        }
+        listOf(30L, 60L, 120L, 180L, 300L).forEach { preset ->
+            val label = when (preset) {
+                30L -> "30m"
+                60L -> "1j"
+                120L -> "2j"
+                180L -> "3j"
+                else -> "5j"
+            }
+            presets.addView(actionButton(label, ElvanoDesign.primary) {
+                minutes.setText(preset.toString())
+                minutes.setSelection(minutes.text.length)
+                refreshPreview()
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                if (preset != 30L) marginStart = dp(5)
+            })
+        }
+        minutes.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = refreshPreview()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        layout.addView(TextView(this).apply {
+            text = "${unit.label} • Tarif ${rupiah(unit.hourlyRate)}/jam"
+            ElvanoDesign.styleText(this, 12f, ElvanoDesign.textSecondary)
+        })
         layout.addView(name)
+        layout.addView(TextView(this).apply {
+            text = "PILIH DURASI"
+            ElvanoDesign.styleText(this, 10f, ElvanoDesign.textSecondary, true)
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        layout.addView(presets)
         layout.addView(minutes)
-        AlertDialog.Builder(this).setTitle("Mulai ${unit.label}").setView(layout)
-            .setPositiveButton("MULAI") { _, _ ->
+        layout.addView(preview)
+        refreshPreview()
+
+        AlertDialog.Builder(this).setTitle("Quick Rental • ${unit.label}")
+            .setView(layout)
+            .setPositiveButton("MULAI RENTAL") { _, _ ->
                 val mins = minutes.text.toString().toLongOrNull()
                 if (mins == null || mins <= 0L || mins > 1440L) {
                     Toast.makeText(this, "Durasi harus 1–1440 menit", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
                 }
+                if (unit.isRunning) {
+                    Toast.makeText(this, "Unit sudah memiliki sesi aktif", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val seconds = PricingCalculator.roundedDurationSeconds(mins * 60L)
                 val customer = name.text.toString().trim().ifBlank { "Player" }
-                val seconds = mins * 60L
                 unit.customerName = customer
                 unit.billedSec = seconds
                 unit.remainingSec = seconds
@@ -551,29 +607,73 @@ class MainActivity : AppCompatActivity() {
                 unit.isPaused = false
                 persistSessions()
                 if (!server.sendAction(unit.id, "START", customer, seconds)) {
-                    Toast.makeText(this, "TV Unit ${unit.id} offline. Timer kasir tetap berjalan.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "TV ${unit.label} offline. Timer kasir tetap berjalan.", Toast.LENGTH_LONG).show()
                 }
                 updateUnitUI(unit)
                 selectTab(AdminTab.DASHBOARD)
-            }.setNegativeButton("BATAL", null).show()
+            }
+            .setNegativeButton("BATAL", null)
+            .show()
     }
 
     private fun showManageDialog(unit: UnitState) {
+        if (!unit.isRunning) return
+        val remaining = if (unit.isPaused) unit.remainingSec else
+            ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+        val details = "Pelanggan: ${unit.customerName}\nStatus: ${if (unit.isPaused) "PAUSE" else "BERMAIN"}\nSisa waktu: ${formatDuration(remaining)}\nEstimasi tagihan: ${rupiah(calculatePrice(unit))}"
         val options = arrayOf(
             if (unit.isPaused) "Lanjutkan sesi" else "Pause sesi",
-            "Tambah 30 menit",
+            "Tambah waktu",
             "Akhiri sesi"
         )
         AlertDialog.Builder(this)
-            .setTitle("${unit.label} • ${unit.customerName}")
+            .setTitle(unit.label)
+            .setMessage(details)
             .setItems(options) { _, which ->
                 when (which) {
                     0 -> togglePause(unit)
-                    1 -> addTime(unit, 1_800L)
+                    1 -> showAddTimeDialog(unit)
                     2 -> stopUnit(unit)
                 }
             }
             .setNegativeButton("TUTUP", null)
+            .show()
+    }
+
+    private fun showAddTimeDialog(unit: UnitState) {
+        if (!unit.isRunning) return
+        val options = arrayOf("+30 menit", "+1 jam", "+2 jam", "Durasi khusus")
+        AlertDialog.Builder(this)
+            .setTitle("Tambah waktu • ${unit.label}")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> addTime(unit, 30L * 60L)
+                    1 -> addTime(unit, 60L * 60L)
+                    2 -> addTime(unit, 120L * 60L)
+                    3 -> showCustomAddTimeDialog(unit)
+                }
+            }
+            .setNegativeButton("BATAL", null)
+            .show()
+    }
+
+    private fun showCustomAddTimeDialog(unit: UnitState) {
+        val input = EditText(this).apply {
+            hint = "Menit tambahan"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Durasi tambahan khusus")
+            .setView(input)
+            .setPositiveButton("LANJUT") { _, _ ->
+                val minutes = input.text.toString().toLongOrNull()
+                if (minutes == null || minutes <= 0L || minutes > 1440L) {
+                    Toast.makeText(this, "Masukkan 1–1440 menit", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                addTime(unit, minutes * 60L)
+            }
+            .setNegativeButton("BATAL", null)
             .show()
     }
 
@@ -596,10 +696,27 @@ class MainActivity : AppCompatActivity() {
         updateUnitUI(unit)
     }
 
-    private fun addTime(unit: UnitState, seconds: Long) {
+    private fun addTime(unit: UnitState, requestedSeconds: Long) {
+        if (!unit.isRunning || requestedSeconds <= 0L) return
+        val seconds = PricingCalculator.roundedDurationSeconds(requestedSeconds)
+        val extraPrice = PricingCalculator.calculate(unit.hourlyRate, unit.billedSec + seconds) -
+            PricingCalculator.calculate(unit.hourlyRate, unit.billedSec)
+        AlertDialog.Builder(this)
+            .setTitle("Konfirmasi tambah waktu")
+            .setMessage("Tambahan: ${formatDuration(seconds)}\nBiaya tambahan: ${rupiah(extraPrice)}\nSesi ${if (unit.isPaused) "tetap dijeda" else "tetap berjalan"}.")
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("TAMBAH") { _, _ -> applyAddedTime(unit, seconds) }
+            .show()
+    }
+
+    private fun applyAddedTime(unit: UnitState, seconds: Long) {
         if (!unit.isRunning) return
         if (!unit.isPaused) {
             unit.remainingSec = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+            if (unit.remainingSec == 0L) {
+                finishSession(unit, "Waktu habis")
+                return
+            }
         }
         unit.remainingSec += seconds
         unit.billedSec += seconds
@@ -607,12 +724,20 @@ class MainActivity : AppCompatActivity() {
         server.sendAction(unit.id, "ADD_TIME", seconds = seconds)
         persistSessions()
         updateUnitUI(unit)
+        Toast.makeText(this, "Waktu ditambah ${formatDuration(seconds)}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun formatDuration(seconds: Long): String {
+        val totalMinutes = (seconds.coerceAtLeast(0L) + 59L) / 60L
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return if (hours > 0L) "${hours} jam ${minutes} menit" else "${minutes} menit"
     }
 
     private fun stopUnit(unit: UnitState) {
         if (!unit.isRunning) return
         AlertDialog.Builder(this).setTitle("Akhiri sesi?")
-            .setMessage("Transaksi ${unit.customerName} akan dicatat.")
+            .setMessage("Sesi ${unit.label} • ${unit.customerName} akan dihentikan dan transaksi dicatat satu kali. TV ${if (unit.isOnline) "online" else "offline"}; status kasir tetap akan ditutup.")
             .setNegativeButton("BATAL", null)
             .setPositiveButton("STOP") { _, _ -> finishSession(unit, "Stop kasir") }
             .show()
