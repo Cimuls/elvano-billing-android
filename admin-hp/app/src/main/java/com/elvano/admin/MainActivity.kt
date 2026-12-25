@@ -35,12 +35,12 @@ data class UnitState(
 
 class MainActivity : AppCompatActivity() {
     private val units = listOf(
-        UnitState(1, "Unit 1 • PS3", 5000),
-        UnitState(2, "Unit 2 • PS3", 5000),
-        UnitState(3, "Unit 3 • PS3", 5000),
-        UnitState(4, "Unit 4 • PS4", 7000),
-        UnitState(5, "Unit 5 • PS4", 7000),
-        UnitState(6, "Unit 6 • Steam Deck", 7000)
+        UnitState(1, "Unit 1", 5000),
+        UnitState(2, "Unit 2", 5000),
+        UnitState(3, "Unit 3", 5000),
+        UnitState(4, "Unit 4", 7000),
+        UnitState(5, "Unit 5", 7000),
+        UnitState(6, "Unit 6", 7000)
     )
     private lateinit var server: BillingServer
     private lateinit var db: BillingDb
