@@ -860,7 +860,7 @@ class MainActivity : AppCompatActivity() {
                 unit.isRunning = item.optBoolean("running")
                 unit.isPaused = item.optBoolean("paused")
                 unit.customerName = item.optString("name")
-                unit.sessionId = item.optString("sessionId").ifBlank { if (item.optBoolean("running")) UUID.randomUUID().toString() else "" }
+                unit.sessionId = item.optString("sessionId").ifBlank { if (item.optBoolean("running")) ("legacy-" + unit.id + "-" + item.optLong("end") + "-" + item.optLong("billed")) else "" }
                 unit.remainingSec = item.optLong("remaining")
                 unit.billedSec = item.optLong("billed")
                 unit.endAtMillis = item.optLong("end")
