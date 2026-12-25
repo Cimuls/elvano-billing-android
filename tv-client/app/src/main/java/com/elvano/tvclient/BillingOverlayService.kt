@@ -105,6 +105,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             "TEST" -> {
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
+                sessionTotalSec = seconds
                 startCountdown("Test User", seconds)
             }
             null -> {
@@ -279,7 +280,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 }
                 "START" -> {
                     currentLabel = json.optString("customerName", "Player")
-                    startCountdown(currentLabel, json.optLong("seconds", 3600L))
+                    sessionTotalSec = json.optLong("seconds", 3600L).coerceAtLeast(0L)
+                    startCountdown(currentLabel, sessionTotalSec)
                 }
                 "PAUSE" -> {
                     isPaused = true
@@ -292,7 +294,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         startCountdown(currentLabel, remainingSec)
                     }
                 }
-                "ADD_TIME" -> startCountdown(currentLabel, remainingSec + json.optLong("seconds", 900L))
+                "ADD_TIME" -> {
+                    val extra = json.optLong("seconds", 900L).coerceAtLeast(0L)
+                    sessionTotalSec += extra
+                    startCountdown(currentLabel, remainingSec + extra)
+                }
                 "SUB_TIME" -> startCountdown(currentLabel, (remainingSec - json.optLong("seconds", 900L)).coerceAtLeast(0L))
                 "STOP" -> {
                     val closing = json.optJSONObject("closingMessage")
@@ -322,7 +328,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         currentLabel = label
         isPaused = false
         remainingSec = seconds.coerceAtLeast(0L)
-        sessionTotalSec = remainingSec
         updateHeader(currentLabel)
         refreshConfiguredOverlay()
         applyOverlayStyle(loadOverlayStyle(), false)
@@ -412,7 +417,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (persist) getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
-        val headerColor = safeColor(json.optString("headerTextColor", "#38BDF8"), ElvanoTheme.ElectricBlueGlow)
+        val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
         val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
         tvHeader.setTextColor(headerColor)
         tvHeader.textSize = json.optDouble("headerTextSize", 13.0).toFloat().coerceIn(10f, 40f)
