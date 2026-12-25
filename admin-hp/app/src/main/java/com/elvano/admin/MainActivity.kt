@@ -32,7 +32,8 @@ data class UnitState(
     var customerName: String = "",
     var remainingSec: Long = 0L,
     var billedSec: Long = 0L,
-    var endAtMillis: Long = 0L
+    var endAtMillis: Long = 0L,
+    var sessionId: String = ""
 )
 
 class MainActivity : AppCompatActivity() {
@@ -624,6 +625,7 @@ class MainActivity : AppCompatActivity() {
                 val seconds = PricingCalculator.roundedDurationSeconds(mins * 60L)
                 val customer = name.text.toString().trim().ifBlank { "Player" }
                 unit.customerName = customer
+                unit.sessionId = UUID.randomUUID().toString()
                 unit.billedSec = seconds
                 unit.remainingSec = seconds
                 unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
@@ -770,17 +772,18 @@ class MainActivity : AppCompatActivity() {
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning) return
         val price = calculatePrice(unit)
-        db.insertTransaction(unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
+        val inserted = db.insertTransaction(unit.sessionId, unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
         server.sendAction(unit.id, "STOP")
         unit.isRunning = false
         unit.isPaused = false
         unit.customerName = ""
+        unit.sessionId = ""
         unit.remainingSec = 0L
         unit.billedSec = 0L
         unit.endAtMillis = 0L
         persistSessions()
         updateUnitUI(unit)
-        Toast.makeText(this, "Transaksi tersimpan: ${rupiah(price)}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, if (inserted) "Transaksi tersimpan: ${rupiah(price)}" else "Sesi sudah tercatat; duplikasi dicegah.", Toast.LENGTH_SHORT).show()
         if (selectedTab == AdminTab.DASHBOARD) renderDashboard()
     }
 
@@ -835,6 +838,7 @@ class MainActivity : AppCompatActivity() {
         units.forEach { unit ->
             array.put(JSONObject().apply {
                 put("id", unit.id)
+                put("sessionId", unit.sessionId)
                 put("running", unit.isRunning)
                 put("paused", unit.isPaused)
                 put("name", unit.customerName)
@@ -856,6 +860,7 @@ class MainActivity : AppCompatActivity() {
                 unit.isRunning = item.optBoolean("running")
                 unit.isPaused = item.optBoolean("paused")
                 unit.customerName = item.optString("name")
+                unit.sessionId = item.optString("sessionId").ifBlank { if (item.optBoolean("running")) UUID.randomUUID().toString() else "" }
                 unit.remainingSec = item.optLong("remaining")
                 unit.billedSec = item.optLong("billed")
                 unit.endAtMillis = item.optLong("end")
@@ -893,21 +898,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private inner class BillingDb(context: Context) :
-        android.database.sqlite.SQLiteOpenHelper(context, "elvano_billing.db", null, 1) {
+        android.database.sqlite.SQLiteOpenHelper(context, "elvano_billing.db", null, 2) {
 
         override fun onCreate(db: android.database.sqlite.SQLiteDatabase) {
             db.execSQL("""CREATE TABLE transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL UNIQUE,
                 unit_id INTEGER NOT NULL, unit_label TEXT NOT NULL,
                 customer TEXT NOT NULL, billed_seconds INTEGER NOT NULL,
                 amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL
             )""")
         }
 
-        override fun onUpgrade(db: android.database.sqlite.SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: android.database.sqlite.SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN session_id TEXT")
+                db.execSQL("UPDATE transactions SET session_id = 'legacy-' || id WHERE session_id IS NULL")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_session_id ON transactions(session_id)")
+            }
+        }
 
-        fun insertTransaction(id: Int, label: String, customer: String, seconds: Long, amount: Long, reason: String) {
+        fun insertTransaction(sessionId: String, id: Int, label: String, customer: String, seconds: Long, amount: Long, reason: String): Boolean {
             val values = android.content.ContentValues().apply {
+                put("session_id", sessionId.ifBlank { UUID.randomUUID().toString() })
                 put("unit_id", id)
                 put("unit_label", label)
                 put("customer", customer)
@@ -916,7 +929,7 @@ class MainActivity : AppCompatActivity() {
                 put("reason", reason)
                 put("created_at", System.currentTimeMillis())
             }
-            writableDatabase.insert("transactions", null, values)
+            return writableDatabase.insertWithOnConflict("transactions", null, values, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE) != -1L
         }
 
         fun totalIncome(): Long = readableDatabase.rawQuery(
