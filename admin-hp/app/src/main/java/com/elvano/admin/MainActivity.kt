@@ -300,7 +300,7 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = rounded(Color.rgb(16, 27, 43), 12, Color.rgb(35, 58, 82))
+                background = HudPanelDrawable(Color.rgb(16, 27, 43), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
                 isClickable = true
                 isFocusable = true
             }
@@ -350,7 +350,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("TUTUP", null)
             .create()
         dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            styleDialog(dialog)
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(ElvanoTheme.LimeGreen)
         }
         dialog.show()
@@ -368,7 +368,7 @@ class MainActivity : AppCompatActivity() {
             val block = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = rounded(ElvanoTheme.BgSecondary, 11, Color.rgb(43, 67, 94))
+                background = HudPanelDrawable(ElvanoTheme.BgSecondary, Color.rgb(43, 67, 94), ElvanoTheme.LimeGreen, resources.displayMetrics.density)
             }
             block.addView(TextView(this).apply {
                 text = "UNIT ${unit.id} • ${unit.label}"
@@ -383,7 +383,7 @@ class MainActivity : AppCompatActivity() {
                 setText(prefs.getString("unit_${unit.id}_ip", ""))
                 setTextColor(ElvanoTheme.TextPrimary)
                 setHintTextColor(ElvanoTheme.TextMuted)
-                background = rounded(Color.rgb(8, 14, 24), 8, Color.rgb(39, 61, 86))
+                background = HudPanelDrawable(Color.rgb(8, 14, 24), Color.rgb(39, 61, 86), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
                 backgroundTintList = null
                 setPadding(dp(10), dp(8), dp(10), dp(8))
                 textSize = 13f
@@ -456,7 +456,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             maxLines = 1
             setPadding(dp(6), dp(4), dp(6), dp(4))
-            background = rounded(Color.rgb(9, 16, 26), 30)
+            background = HudPanelDrawable(Color.rgb(9, 16, 26), Color.rgb(54, 83, 112), ElvanoTheme.LimeGreen, resources.displayMetrics.density)
         }
         header.addView(status)
 
@@ -817,11 +817,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopUnit(unit: UnitState) {
         if (!unit.isRunning) return
-        AlertDialog.Builder(this).setTitle("Akhiri sesi?")
+        val dialog = AlertDialog.Builder(this).setTitle("Akhiri sesi?")
             .setMessage("Transaksi ${unit.customerName} akan dicatat.")
             .setNegativeButton("BATAL", null)
             .setPositiveButton("STOP") { _, _ -> finishSession(unit, "Stop kasir") }
-            .show()
+            .create()
+        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.show()
     }
 
     private fun finishSession(unit: UnitState, reason: String) {
@@ -904,7 +906,7 @@ class MainActivity : AppCompatActivity() {
             else -> ""
         }
         v.control.text = if (unit.isRunning) "KONTROL  ⋯" else "＋ MULAI"
-        v.control.background = rounded(if (unit.isRunning) Color.rgb(23, 45, 68) else ElvanoTheme.ElectricBlue, 9)
+        v.control.background = HudPanelDrawable(if (unit.isRunning) Color.rgb(23, 45, 68) else ElvanoTheme.ElectricBlueDark, if (unit.isRunning) ElvanoTheme.LimeGreen else ElvanoTheme.ElectricBlueGlow, if (unit.isRunning) ElvanoTheme.LimeGreen else ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
         v.control.setTextColor(Color.WHITE)
     }
 
@@ -930,7 +932,7 @@ class MainActivity : AppCompatActivity() {
             val wrap = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(6), dp(10), dp(4))
-                background = rounded(Color.rgb(15, 25, 40), 9, Color.rgb(42, 64, 88))
+                background = HudPanelDrawable(Color.rgb(15, 25, 40), Color.rgb(42, 64, 88), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
             }
             wrap.addView(TextView(this).apply {
                 text = label
@@ -974,7 +976,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("BATAL", null)
             .create()
         dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            styleDialog(dialog)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(ElvanoTheme.LimeGreen)
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.rgb(148, 163, 184))
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
@@ -1174,10 +1176,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHistoryDialog(){
         val rows=db.latestTransactions(100);val panel=settingsPanel()
-        val total=TextView(this).apply{text="TOTAL PENDAPATAN\n"+rupiah(db.totalIncome());textSize=19f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ElvanoTheme.LimeGreen);setPadding(dp(10),dp(12),dp(10),dp(12));background=rounded(Color.rgb(13,35,44),12)}
+        val total=TextView(this).apply{text="TOTAL PENDAPATAN\n"+rupiah(db.totalIncome());textSize=19f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ElvanoTheme.LimeGreen);setPadding(dp(10),dp(12),dp(10),dp(12));background=HudPanelDrawable(Color.rgb(13,35,44),Color.rgb(54,83,112),ElvanoTheme.LimeGreen,resources.displayMetrics.density)}
         panel.addView(total)
         if(rows.isEmpty())panel.addView(TextView(this).apply{text="Belum ada transaksi.";setTextColor(ElvanoTheme.TextSecondary);setPadding(dp(8),dp(18),dp(8),dp(18))})
-        else rows.forEach{row->val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(9),dp(12),dp(9));background=rounded(Color.rgb(15,25,40),10,Color.rgb(35,54,76))}
+        else rows.forEach{row->val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(9),dp(12),dp(9));background=HudPanelDrawable(Color.rgb(15,25,40),Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density)}
             card.addView(TextView(this).apply{text=row.first+"     "+rupiah(row.fourth);textSize=12f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ElvanoTheme.LimeGreen)})
             card.addView(TextView(this).apply{text=row.second+" • "+row.third;textSize=10f;setTextColor(Color.WHITE)})
             panel.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})}
