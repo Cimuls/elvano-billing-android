@@ -19,6 +19,10 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.setContent
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -50,15 +54,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var server: BillingServer
     private lateinit var db: BillingDb
     private val handler = Handler(Looper.getMainLooper())
-    private val unitViews = mutableMapOf<Int, UnitCardViews>()
+    private val uiRevision = mutableIntStateOf(0)
     private var serverStarted = false
     private var totalIncome = 0L
     private var pendingMessageType = "opening"
     private var pendingImageBase64 = ""
-
-    private data class UnitCardViews(
-        val status: TextView, val timer: TextView, val info: TextView, val price: TextView
-    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,111 +92,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initDashboard() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(10, 15, 28))
-            setPadding(16, 16, 16, 12)
-        }
-        val header = TextView(this).apply {
-            text = "ELVANO STATION • KASIR\nWebSocket: ${getLocalIpAddress()}:8080"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(56, 189, 248))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 8)
-        }
-        root.addView(header)
-        val summary = TextView(this).apply {
-            text = "PENDAPATAN HARI INI: ${rupiah(db.todayIncome())}"
-            tag = "income_summary"
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(74, 222, 128))
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 12)
-        }
-        root.addView(summary)
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply {
-            text = "RIWAYAT"; setOnClickListener { showHistoryDialog() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "UBAH PIN"; setOnClickListener { changePinDialog() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(actions)
-
-        val messageActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        messageActions.addView(Button(this).apply {
-            text = "PESAN BUKA"; setOnClickListener { showMessageEditor("opening") }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        messageActions.addView(Button(this).apply {
-            text = "PESAN TUTUP"; setOnClickListener { showMessageEditor("closing") }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        messageActions.addView(Button(this).apply {
-            text = "PERINGATAN"; setOnClickListener { showAlertComposer() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(messageActions)
-
-        root.addView(Button(this).apply {
-            text = "ATUR OVERLAY TV"
-            setOnClickListener { showOverlayStyleDialog() }
-        }, LinearLayout.LayoutParams(-1, -2))
-
-        val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply { columnCount = 2 }
-        units.forEach { unit ->
-            val card = buildUnitCard(unit)
-            val params = GridLayout.LayoutParams().apply {
-                width = 0
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(5, 5, 5, 5)
+        val composeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                ElvanoDashboard(
+                    units = units,
+                    revision = uiRevision.intValue,
+                    income = rupiah(db.todayIncome()),
+                    serverAddress = "${getLocalIpAddress()}:8080",
+                    onHistory = { showHistoryDialog() },
+                    onChangePin = { changePinDialog() },
+                    onOpeningMessage = { showMessageEditor("opening") },
+                    onClosingMessage = { showMessageEditor("closing") },
+                    onAlert = { showAlertComposer() },
+                    onOverlay = { showOverlayStyleDialog() },
+                    onStart = { showStartDialog(it) },
+                    onPause = { togglePause(it) },
+                    onAddTime = { addTime(it, 900L) },
+                    onStop = { stopUnit(it) },
+                    priceFor = { rupiah(calculatePrice(it)) }
+                )
             }
-            grid.addView(card, params)
         }
-        scroll.addView(grid)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-    }
-
-    private fun buildUnitCard(unit: UnitState): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(30, 41, 59))
-            setPadding(10, 10, 10, 10)
-        }
-        val title = TextView(this).apply {
-            text = unit.label; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-        }
-        val status = TextView(this).apply { textSize = 11f }
-        val timer = TextView(this).apply {
-            text = "00:00:00"; textSize = 21f; typeface = Typeface.MONOSPACE
-            setTextColor(Color.rgb(56, 189, 248))
-        }
-        val info = TextView(this).apply { textSize = 12f; setTextColor(Color.LTGRAY) }
-        val price = TextView(this).apply {
-            textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(74, 222, 128))
-        }
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(Button(this).apply {
-            text = "START"; setOnClickListener { showStartDialog(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(Button(this).apply {
-            text = "PAUSE / LANJUT"; setOnClickListener { togglePause(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(Button(this).apply {
-            text = "+15 MENIT"; setOnClickListener { addTime(unit, 900L) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(Button(this).apply {
-            text = "STOP"; setOnClickListener { stopUnit(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(title); card.addView(status); card.addView(timer)
-        card.addView(info); card.addView(price); card.addView(row1); card.addView(row2)
-        unitViews[unit.id] = UnitCardViews(status, timer, info, price)
-        updateUnitUI(unit)
-        return card
+        setContentView(composeView)
     }
 
     private fun startBillingServer() {
@@ -329,17 +247,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUnitUI(unit: UnitState) {
-        val v = unitViews[unit.id] ?: return
-        v.status.text = if (unit.isOnline) "● ONLINE" else "● OFFLINE"
-        v.status.setTextColor(if (unit.isOnline) Color.rgb(74, 222, 128) else Color.rgb(248, 113, 113))
-        val sec = unit.remainingSec.coerceAtLeast(0L)
-        v.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
-        v.info.text = when {
-            !unit.isRunning -> "Standby"
-            unit.isPaused -> "${unit.customerName} • PAUSE"
-            else -> unit.customerName
-        }
-        v.price.text = "Biaya: ${rupiah(calculatePrice(unit))}"
+        // Compose observes this revision; mutable UnitState fields are refreshed by the billing ticker.
+        uiRevision.intValue++
     }
 
     private fun showOverlayStyleDialog() {
