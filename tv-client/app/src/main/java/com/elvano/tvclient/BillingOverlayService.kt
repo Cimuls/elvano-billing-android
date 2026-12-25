@@ -22,7 +22,6 @@ import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
-import android.os.CountDownTimer
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -37,6 +36,15 @@ import org.java_websocket.handshake.ServerHandshake
 import org.json.JSONObject
 import java.net.URI
 import java.util.Locale
+import com.elvano.tvclient.data.ElvanoSessionDatabase
+import com.elvano.tvclient.data.SessionEntity
+import com.elvano.tvclient.data.SessionRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
@@ -45,7 +53,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var lockView: View? = null
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
-    private var timer: CountDownTimer? = null
     private var tts: TextToSpeech? = null
     private var wsClient: WebSocketClient? = null
     private var serverUrl: String? = null
@@ -69,6 +76,29 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var currentLabel = "Player"
     private var isPaused = false
     private var alarmActive = false
+    private lateinit var sessionRepository: SessionRepository
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var sessionStartedAtEpoch = 0L
+    private var sessionEndAtEpoch = 0L
+    private var pausedRemainingMs = 0L
+    private var sessionStatus = "IDLE"
+
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            if (sessionStatus != "RUNNING") return
+            val remainingMs = (sessionEndAtEpoch - System.currentTimeMillis()).coerceAtLeast(0L)
+            remainingSec = (remainingMs + 999L) / 1000L
+            renderTimerValue()
+            if (remainingMs <= 0L) {
+                serviceScope.launch {
+                    val state = sessionRepository.current(currentUnitId)
+                    withContext(Dispatchers.Main) { state?.let { applySessionState(it) } }
+                }
+            } else {
+                mainHandler.postDelayed(this, 1000L)
+            }
+        }
+    }
 
     private val alarmRunnable = object : Runnable {
         override fun run() {
@@ -84,10 +114,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        sessionRepository = SessionRepository(ElvanoSessionDatabase.get(this).sessionDao())
         tts = TextToSpeech(this, this)
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
         startForegroundNotification()
         createOverlayView()
+        restorePersistedSession()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -105,8 +137,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             "TEST" -> {
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
-                sessionTotalSec = seconds
-                startCountdown("Test User", seconds)
+                startPersistedSession("Test User", seconds)
             }
             null -> {
                 // START_STICKY may recreate the service with a null Intent.
@@ -278,28 +309,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     refreshConfiguredOverlay()
                     applyOverlayStyle(json, true)
                 }
-                "START" -> {
-                    currentLabel = json.optString("customerName", "Player")
-                    sessionTotalSec = json.optLong("seconds", 3600L).coerceAtLeast(0L)
-                    startCountdown(currentLabel, sessionTotalSec)
+                "START" -> startPersistedSession(
+                    json.optString("customerName", "Player"),
+                    json.optLong("seconds", 3600L).coerceAtLeast(0L)
+                )
+                "PAUSE" -> mutateSession { sessionRepository.pause(currentUnitId) }
+                "RESUME" -> mutateSession { sessionRepository.resume(currentUnitId) }
+                "ADD_TIME" -> mutateSession {
+                    sessionRepository.adjust(currentUnitId, json.optLong("seconds", 900L).coerceAtLeast(0L))
                 }
-                "PAUSE" -> {
-                    isPaused = true
-                    timer?.cancel()
-                    updateHeader("PAUSED")
+                "SUB_TIME" -> mutateSession {
+                    sessionRepository.adjust(currentUnitId, -json.optLong("seconds", 900L).coerceAtLeast(0L))
                 }
-                "RESUME" -> {
-                    if (isPaused && remainingSec > 0L) {
-                        isPaused = false
-                        startCountdown(currentLabel, remainingSec)
-                    }
-                }
-                "ADD_TIME" -> {
-                    val extra = json.optLong("seconds", 900L).coerceAtLeast(0L)
-                    sessionTotalSec += extra
-                    startCountdown(currentLabel, remainingSec + extra)
-                }
-                "SUB_TIME" -> startCountdown(currentLabel, (remainingSec - json.optLong("seconds", 900L)).coerceAtLeast(0L))
                 "STOP" -> {
                     val closing = json.optJSONObject("closingMessage")
                     if (closing != null) showMessageOverlay(closing)
@@ -316,54 +337,93 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startCountdown(label: String, seconds: Long) {
-        stopAlarm()
-        val opening = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-            .getString("opening_message_json", null)
-        if (!opening.isNullOrBlank()) {
-            try { showMessageOverlay(JSONObject(opening)) } catch (_: Exception) { }
+    private fun restorePersistedSession() {
+        serviceScope.launch {
+            val state = sessionRepository.current(currentUnitId)
+            withContext(Dispatchers.Main) {
+                if (state != null) applySessionState(state)
+            }
         }
-        removeLock()
-        timer?.cancel()
-        currentLabel = label
-        isPaused = false
-        remainingSec = seconds.coerceAtLeast(0L)
-        updateHeader(currentLabel)
-        refreshConfiguredOverlay()
-        applyOverlayStyle(loadOverlayStyle(), false)
+    }
 
-        timer = object : CountDownTimer(remainingSec * 1000L, 1000L) {
-            override fun onTick(millisUntilFinished: Long) {
-                remainingSec = millisUntilFinished / 1000L
-                val h = remainingSec / 3600L
-                val m = (remainingSec % 3600L) / 60L
-                val s = remainingSec % 60L
-                if (::tvTimer.isInitialized) tvTimer.text = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
-                overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+    private fun startPersistedSession(label: String, seconds: Long) {
+        serviceScope.launch {
+            val state = sessionRepository.start(currentUnitId, label, seconds)
+            withContext(Dispatchers.Main) { applySessionState(state, showOpening = true) }
+        }
+    }
 
-                if (remainingSec in 1L..300L) {
-                    val blink = remainingSec % 2L == 0L
-                    if (::tvStatus.isInitialized) {
-                        tvStatus.setTextColor(
-                            if (blink) Color.parseColor("#EF4444")
-                            else Color.parseColor("#FFC400")
-                        )
-                    }
-                    if (remainingSec == 300L) {
-                        speak("Perhatian, waktu Unit $currentUnitId tersisa lima menit")
+    private fun mutateSession(operation: suspend () -> SessionEntity?) {
+        serviceScope.launch {
+            val state = operation()
+            withContext(Dispatchers.Main) {
+                if (state != null) applySessionState(state)
+            }
+        }
+    }
+
+    private fun applySessionState(state: SessionEntity, showOpening: Boolean = false) {
+        sessionStartedAtEpoch = state.startedAtEpoch
+        sessionEndAtEpoch = state.endAtEpoch
+        pausedRemainingMs = state.pausedRemainingMs
+        sessionStatus = state.status
+        currentLabel = state.customerName
+        sessionTotalSec = state.totalDurationMs / 1000L
+        isPaused = state.status == "PAUSED"
+        remainingSec = (state.remainingMs() + 999L) / 1000L
+
+        mainHandler.removeCallbacks(timerRunnable)
+        when (state.status) {
+            "RUNNING" -> {
+                stopAlarm()
+                removeLock()
+                if (showOpening) {
+                    val opening = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                        .getString("opening_message_json", null)
+                    if (!opening.isNullOrBlank()) {
+                        try { showMessageOverlay(JSONObject(opening)) } catch (_: Exception) { }
                     }
                 }
-            }
-
-            override fun onFinish() {
-                remainingSec = 0L
-                if (::tvTimer.isInitialized) tvTimer.text = "HABIS"
+                updateHeader(currentLabel)
                 refreshConfiguredOverlay()
+                applyOverlayStyle(loadOverlayStyle(), false)
+                mainHandler.post(timerRunnable)
+            }
+            "PAUSED" -> {
+                stopAlarm()
+                removeLock()
+                updateHeader("PAUSED")
+                renderTimerValue()
+            }
+            "EXPIRED" -> {
+                remainingSec = 0L
+                renderTimerValue()
                 updateHeader("WAKTU HABIS")
                 showLockScreen()
                 startAlarm()
             }
-        }.start()
+            else -> {
+                remainingSec = 0L
+                stopAlarm()
+                removeLock()
+                updateHeader("STANDBY")
+                renderTimerValue()
+            }
+        }
+        overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+    }
+
+    private fun renderTimerValue() {
+        if (!::tvTimer.isInitialized) return
+        val value = if (sessionStatus == "EXPIRED") 0L else remainingSec
+        tvTimer.text = if (sessionStatus == "IDLE") "--:--:--" else String.format(
+            Locale.US, "%02d:%02d:%02d",
+            value / 3600L, (value % 3600L) / 60L, value % 60L
+        )
+        overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+        if (remainingSec in 1L..300L && remainingSec % 2L == 0L && ::tvStatus.isInitialized) {
+            tvStatus.setTextColor(Color.parseColor("#EF4444"))
+        }
     }
 
     private fun loadOverlayStyle(): JSONObject {
@@ -524,13 +584,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun stopSession() {
-        timer?.cancel()
+        mutateSession { sessionRepository.stop(currentUnitId) }
+        mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         remainingSec = 0L
         isPaused = false
         removeLock()
         updateHeader("STANDBY")
-        tvTimer.text = "--:--:--"
+        if (::tvTimer.isInitialized) tvTimer.text = "--:--:--"
         overlayView?.setBackgroundColor(styledBackgroundColor())
     }
 
@@ -652,7 +713,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        timer?.cancel()
+        mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         dismissMessageOverlay()
         reconnectEnabled = false
@@ -665,6 +726,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             try { windowManager.removeView(it) } catch (_: Exception) {}
         }
         removeLock()
+        serviceScope.cancel()
         super.onDestroy()
     }
 }
