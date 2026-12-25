@@ -419,8 +419,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
         val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
         val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
+        // Warna dan ukuran judul diterapkan ke brand, bukan label unit.
+        overlayView?.findViewWithTag<TextView>("tv_brand")?.apply {
+            setTextColor(headerColor)
+            textSize = json.optDouble("headerTextSize", 16.0).toFloat().coerceIn(12f, 32f)
+        }
         tvHeader.setTextColor(headerColor)
-        tvHeader.textSize = json.optDouble("headerTextSize", 13.0).toFloat().coerceIn(10f, 40f)
         tvTimer.setTextColor(timerColor)
         tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
         updateHeader(lastHeaderStatus)
