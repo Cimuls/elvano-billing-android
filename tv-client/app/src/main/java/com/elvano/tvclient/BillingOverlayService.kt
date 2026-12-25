@@ -279,6 +279,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     applyOverlayStyle(json, true)
                 }
                 "START" -> {
+                    // Switch the TV to the configured console HDMI input immediately.
+                    // This runs independently from the billing timer so a switch failure
+                    // never blocks or cancels the rental session.
+                    sendBroadcast(Intent(ElvanoStandbyActivity.ACTION_CLOSE_STANDBY).setPackage(packageName))
+                    if (overlayView == null) createOverlayView()
+                    TclHdmiSwitcher.switchToConfiguredInput(this)
                     currentLabel = json.optString("customerName", "Player")
                     sessionTotalSec = json.optLong("seconds", 3600L).coerceAtLeast(0L)
                     startCountdown(currentLabel, sessionTotalSec)
@@ -360,7 +366,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 if (::tvTimer.isInitialized) tvTimer.text = "HABIS"
                 refreshConfiguredOverlay()
                 updateHeader("WAKTU HABIS")
+
+                // Lock the console immediately, then return the TV to Elvano's
+                // Android standby screen. The session remains expired until a
+                // new START command arrives.
                 showLockScreen()
+                returnToElvanoStandby()
                 startAlarm()
             }
         }.start()
@@ -378,7 +389,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (!::tvHeader.isInitialized) return
         val style = loadOverlayStyle()
         val prefix = style.optString("headerText", "ELVANO STATION").trim()
-        tvHeader.text = "UNIT $currentUnitId"
+        tvHeader.text = prefix.ifBlank { "ELVANO STATION" }
         if (::tvStatus.isInitialized) {
             val statusColor = when {
                 status.contains("HABIS") -> Color.parseColor("#EF4444")
@@ -420,13 +431,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
         val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
         // Warna dan ukuran judul diterapkan ke brand, bukan label unit.
-        overlayView?.findViewWithTag<TextView>("tv_brand")?.apply {
+        overlayView?.findViewWithTag<TextView>("tv_header")?.apply {
             setTextColor(headerColor)
-            textSize = json.optDouble("headerTextSize", 16.0).toFloat().coerceIn(12f, 32f)
+            textSize = json.optDouble("headerTextSize", 11.0).toFloat().coerceIn(9f, 24f)
         }
         tvHeader.setTextColor(headerColor)
         tvTimer.setTextColor(timerColor)
-        tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
+        tvTimer.textSize = json.optDouble("timerTextSize", 22.0).toFloat().coerceIn(18f, 56f)
         updateHeader(lastHeaderStatus)
     }
 
@@ -435,36 +446,72 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val text = json.optString("text", "").trim()
         if (text.isBlank()) return
 
-        val background = safeColor(json.optString("backgroundColor", "#172033"), Color.rgb(23, 32, 51))
-        val foreground = safeColor(json.optString("textColor", "#FFFFFF"), Color.WHITE)
-
-        // Pesan dibuat seperti notifikasi kecil, bukan layer yang menutupi permainan.
+        val background = safeColor(json.optString("backgroundColor", "#080B12"), Color.rgb(8, 11, 18))
+        val foreground = safeColor(json.optString("textColor", "#F8FAFC"), Color.rgb(248, 250, 252))
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 12, 18, 12)
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(14), dp(22), dp(14))
             this.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(190, Color.red(background), Color.green(background), Color.blue(background)))
-                cornerRadius = 14f
-                setStroke(1, Color.argb(90, 255, 255, 255))
+                setColor(Color.argb(246, Color.red(background), Color.green(background), Color.blue(background)))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(2), ElvanoTheme.ElectricBlue)
             }
         }
         card.addView(TextView(this).apply {
+            this.text = "ELVANO STATION"
+            gravity = Gravity.CENTER
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            letterSpacing = 0.10f
+            setTextColor(ElvanoTheme.LimeGreen)
+        })
+        card.addView(View(this).apply {
+            setBackgroundColor(ElvanoTheme.ElectricBlue)
+        }, LinearLayout.LayoutParams(dp(48), dp(3)).apply {
+            topMargin = dp(8); bottomMargin = dp(10)
+        })
+        val imageData = json.optString("imageBase64", "")
+        if (imageData.isNotBlank()) {
+            try {
+                val bytes = Base64.decode(imageData, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bitmap != null) {
+                    card.addView(ImageView(this).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        adjustViewBounds = true
+                    }, LinearLayout.LayoutParams(dp(260), dp(130)).apply {
+                        bottomMargin = dp(10)
+                    })
+                }
+            } catch (_: Exception) { }
+        }
+        card.addView(TextView(this).apply {
             this.text = text
-            textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 22f)
+            textSize = json.optDouble("textSize", 20.0).toFloat().coerceIn(16f, 28f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             setTextColor(foreground)
             maxLines = 3
-            setPadding(4, 2, 4, 2)
+            setPadding(dp(4), dp(2), dp(4), dp(2))
             setShadowLayer(2f, 1f, 1f, Color.BLACK)
         }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        card.addView(TextView(this).apply {
+            this.text = "PLAY  •  CONNECT  •  REPEAT"
+            gravity = Gravity.CENTER
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setTextColor(ElvanoTheme.ElectricBlueGlow)
+            setPadding(0, dp(10), 0, 0)
+        })
 
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.78f).toInt(),
+            (resources.displayMetrics.widthPixels * 0.62f).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -475,7 +522,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 76
+            y = dp(42)
         }
         messageView = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -532,6 +579,25 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         updateHeader("STANDBY")
         tvTimer.text = "--:--:--"
         overlayView?.setBackgroundColor(styledBackgroundColor())
+        returnToElvanoStandby()
+    }
+
+    private fun returnToElvanoStandby() {
+        // Remove billing overlays so the full-screen standby/promotional activity
+        // is visible and the expired console cannot remain playable underneath.
+        removeLock()
+        overlayView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) { }
+        }
+        overlayView = null
+        try {
+            val intent = Intent(this, ElvanoStandbyActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(intent)
+        } catch (error: Exception) {
+            android.util.Log.e("ElvanoStandby", "Unable to open standby screen", error)
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -549,83 +615,73 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.CENTER
-        }
+        ).apply { gravity = Gravity.CENTER }
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(5, 10, 19))
-            setPadding(32, 24, 32, 24)
+            setBackgroundColor(Color.rgb(5, 9, 17))
+            setPadding(dp(28), dp(20), dp(28), dp(20))
         }
-        val accentTop = View(this).apply {
+        root.addView(View(this).apply {
             setBackgroundColor(ElvanoTheme.ElectricBlue)
-        }
-        root.addView(accentTop, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 4, Gravity.TOP
+        }, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(3), Gravity.TOP
         ))
-        val accentBottom = View(this).apply {
+        root.addView(View(this).apply {
             setBackgroundColor(ElvanoTheme.LimeGreen)
-        }
-        root.addView(accentBottom, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 3, Gravity.BOTTOM
+        }, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(3), Gravity.BOTTOM
         ))
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(36, 30, 36, 30)
+            setPadding(dp(34), dp(28), dp(34), dp(28))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(14, 23, 38))
-                setStroke(2, ElvanoTheme.ElectricBlue)
-                cornerRadius = 24f
+                setColor(Color.rgb(13, 20, 33))
+                setStroke(dp(2), ElvanoTheme.ElectricBlue)
+                cornerRadius = dp(22).toFloat()
             }
         }
         card.addView(ImageView(this).apply {
             setImageResource(R.drawable.elvano_logo_header)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
-            contentDescription = "Maskot rubah Elvano Station"
-            setPadding(0, 0, 0, 10)
-        }, LinearLayout.LayoutParams(dp(210), dp(140)))
+            contentDescription = "Elvano Station"
+        }, LinearLayout.LayoutParams(dp(190), dp(118)).apply {
+            bottomMargin = dp(12)
+        })
         card.addView(TextView(this).apply {
             text = "WAKTU HABIS"
-            textSize = 30f
+            textSize = 28f
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             gravity = Gravity.CENTER
-            setTextColor(ElvanoTheme.FoxOrange)
-            letterSpacing = 0.04f
+            setTextColor(ElvanoTheme.LimeGreen)
+            letterSpacing = 0.06f
         })
-        val platform = when (currentUnitId) {
-            in 1..4 -> "PLAYSTATION 3"
-            5 -> "PLAYSTATION 4"
-            else -> "STEAM DECK"
-        }
+        card.addView(View(this).apply {
+            setBackgroundColor(ElvanoTheme.ElectricBlue)
+        }, LinearLayout.LayoutParams(dp(72), dp(3)).apply {
+            topMargin = dp(14); bottomMargin = dp(14)
+        })
         card.addView(TextView(this).apply {
-            text = "UNIT ${currentUnitId.toString().padStart(2, '0')}  •  $platform"
+            text = "Silakan hubungi kasir"
             textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(0, 8, 0, 8)
+            setTextColor(Color.rgb(226, 232, 240))
         })
         card.addView(TextView(this).apply {
-            text = "Silakan hubungi kasir untuk menambah waktu bermain."
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(173, 188, 208))
-            setPadding(0, 4, 0, 18)
-        })
-        card.addView(TextView(this).apply {
-            text = "ELVANO STATION  •  PLAY  •  CONNECT  •  REPEAT"
+            text = "ELVANO STATION"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(ElvanoTheme.ElectricBlueGlow)
-            letterSpacing = 0.06f
+            letterSpacing = 0.12f
+            setPadding(0, dp(20), 0, 0)
         })
 
         val cardParams = FrameLayout.LayoutParams(
-            dp(760), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            dp(620), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
         )
         root.addView(card, cardParams)
         lockView = root

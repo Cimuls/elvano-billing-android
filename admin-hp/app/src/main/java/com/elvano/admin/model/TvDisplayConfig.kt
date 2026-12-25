@@ -29,7 +29,7 @@ data class TvDisplayConfig(
     val warningMessage: String = "Lapor kasir untuk tambah waktu agar game tidak terputus!",
     val brandName: String = "ELVANO STATION",
     val brandTagline: String = "PlayStation & Gaming Lounge",
-    val accentColorHex: String = "#00E5FF",
+    val accentColorHex: String = "#00A3FF",
     val idleMessage: String = "Silakan hubungi kasir atau tekan OK pada remote untuk memulai.",
     val themeMode: String = "DARK",
     val adminPin: String = "1234",

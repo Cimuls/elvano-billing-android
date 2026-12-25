@@ -58,6 +58,20 @@ class MainActivity : AppCompatActivity() {
             setPadding(24, 16, 24, 16)
         }
 
+        val hdmiLabel = TextView(this).apply {
+            text = "INPUT HDMI KONSOL"
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 8, 0, 4)
+        }
+        val hdmiOptions = listOf("HDMI 1", "HDMI 2", "HDMI 3")
+        val hdmiSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, hdmiOptions).also {
+                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            setSelection((prefs.getInt("hdmi_port", 1) - 1).coerceIn(0, 2))
+        }
+
         val status = TextView(this).apply {
             text = "Mode kiosk aktif • koneksi akan dicoba otomatis"
             textSize = 13f
@@ -76,6 +90,8 @@ class MainActivity : AppCompatActivity() {
         root.addView(title)
         root.addView(etUnit, lp)
         root.addView(etServerIp, lp)
+        root.addView(hdmiLabel, lp)
+        root.addView(hdmiSpinner, lp)
         root.addView(btnStart, lp)
         root.addView(btnTest, lp)
         root.addView(status)
@@ -95,6 +111,7 @@ class MainActivity : AppCompatActivity() {
             prefs.edit()
                 .putInt("unit_id", unitId)
                 .putString("server_ip", serverIp)
+                .putInt("hdmi_port", hdmiSpinner.selectedItemPosition + 1)
                 .putBoolean("configured", true)
                 .apply()
             if (!checkOverlayPermission()) return@setOnClickListener
