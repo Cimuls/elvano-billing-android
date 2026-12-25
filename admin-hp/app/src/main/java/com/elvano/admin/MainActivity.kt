@@ -429,17 +429,35 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun activeUnitCountText(): String = "${units.count { it.isRunning }} / ${units.size}"
+    /** Stable per-installation token shared with paired TV clients over the legacy LAN socket. */
+    private fun getHostAuthToken(): String {
+        val prefs = getSharedPreferences("admin", MODE_PRIVATE)
+        val existing = prefs.getString("tv_host_auth_token", null)
+        if (!existing.isNullOrBlank()) return existing
+        val generated = java.util.UUID.randomUUID().toString().replace("-", "") +
+            java.util.UUID.randomUUID().toString().replace("-", "")
+        prefs.edit().putString("tv_host_auth_token", generated).apply()
+        return generated
+    }
+
 
     private fun startBillingServer() {
         if (serverStarted) return
-        server = BillingServer(8080) { unitId, online ->
-            runOnUiThread {
-                val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
-                unit.isOnline = online
-                updateUnitUI(unit)
-                if (online) sendOverlayStyleToUnit(unitId)
-            }
-        }
+        server = BillingServer(
+            8080,
+            { unitId, online ->
+                runOnUiThread {
+                    val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    unit.isOnline = online
+                    updateUnitUI(unit)
+                    if (online) sendOverlayStyleToUnit(unitId)
+                }
+            },
+            { unitId, payload ->
+                runOnUiThread { applyTvSessionSync(unitId, payload) }
+            },
+            getHostAuthToken()
+        )
         try {
             server.start()
             serverStarted = true
@@ -447,6 +465,69 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "Server gagal aktif: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    /**
+     * The TV's Room database is the source of truth for its live session.
+     * On reconnect, replace the cashier's cached timer with the persisted TV state.
+     */
+    private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
+        val unit = units.firstOrNull { it.id == unitId } ?: return
+        val session = payload.optJSONObject("session")
+        if (session == null) {
+            unit.isRunning = false
+            unit.isPaused = false
+            unit.hasExpired = false
+            unit.customerName = ""
+            unit.remainingSec = 0L
+            unit.billedSec = 0L
+            unit.endAtMillis = 0L
+        } else {
+            val status = session.optString("status", "IDLE")
+            val remainingMs = session.optLong("remainingMs", 0L).coerceAtLeast(0L)
+            unit.customerName = session.optString("customerName", "")
+            unit.billedSec = (session.optLong("totalDurationMs", 0L) / 1000L).coerceAtLeast(0L)
+            unit.remainingSec = ceil(remainingMs / 1000.0).toLong()
+            when (status) {
+                "RUNNING" -> {
+                    unit.isRunning = true
+                    unit.isPaused = false
+                    unit.hasExpired = false
+                    unit.endAtMillis = session.optLong("endAtEpoch", System.currentTimeMillis())
+                }
+                "PAUSED" -> {
+                    unit.isRunning = true
+                    unit.isPaused = true
+                    unit.hasExpired = false
+                    unit.endAtMillis = System.currentTimeMillis() + remainingMs
+                }
+                "EXPIRED" -> {
+                    // Finalize an expired TV session once if the cashier missed the expiry event.
+                    if (!unit.hasExpired) {
+                        unit.isRunning = true
+                        unit.isPaused = false
+                        unit.remainingSec = 0L
+                        unit.endAtMillis = System.currentTimeMillis()
+                        finishSession(unit, "Waktu habis")
+                        return
+                    }
+                    unit.isRunning = false
+                    unit.isPaused = false
+                    unit.hasExpired = true
+                    unit.remainingSec = 0L
+                    unit.endAtMillis = 0L
+                }
+                else -> {
+                    unit.isRunning = false
+                    unit.isPaused = false
+                    unit.hasExpired = false
+                    unit.remainingSec = 0L
+                    unit.endAtMillis = 0L
+                }
+            }
+        }
+        persistSessions()
+        updateUnitUI(unit)
     }
 
     private fun startTicker() {
