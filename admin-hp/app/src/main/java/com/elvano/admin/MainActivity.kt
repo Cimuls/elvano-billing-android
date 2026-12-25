@@ -60,7 +60,12 @@ class MainActivity : AppCompatActivity() {
     private var pendingImageBase64 = ""
 
     private data class UnitCardViews(
-        val status: TextView, val timer: TextView, val info: TextView, val price: TextView
+        val status: TextView,
+        val timer: TextView,
+        val info: TextView,
+        val price: TextView,
+        val card: LinearLayout,
+        val control: Button
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,177 +103,210 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ElvanoTheme.BgPrimary)
-            setPadding(dp(16), dp(16), dp(16), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(8))
         }
 
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(ElvanoTheme.BgSecondary, 18, ElvanoTheme.BgAlternative)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            background = rounded(ElvanoTheme.BgSecondary, 15, ElvanoTheme.BgAlternative)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        brandRow.addView(TextView(this).apply {
-            text = "ELVANO STATION"
-            textSize = 20f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(Color.WHITE)
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "ELVANO"
+            textSize = 19f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            setTextColor(ElvanoTheme.TextPrimary)
             letterSpacing = 0.04f
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        brandRow.addView(statusPill("KASIR AKTIF", Color.rgb(184, 245, 43), Color.rgb(35, 55, 25)))
-        header.addView(brandRow)
-        header.addView(TextView(this).apply {
-            text = "PLAY  •  CONNECT  •  REPEAT"
-            textSize = 10f
-            letterSpacing = 0.12f
-            setTextColor(ElvanoTheme.FoxOrange)
-            setPadding(0, dp(4), 0, dp(7))
         })
-        header.addView(TextView(this).apply {
-            text = "SERVER TV  ·  ${getLocalIpAddress()}:8080"
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
+        brand.addView(TextView(this).apply {
+            text = "STATION  •  PLAY · CONNECT · REPEAT"
+            textSize = 8f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.LimeGreen)
+            letterSpacing = 0.05f
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(statusPill("SERVER ON", ElvanoTheme.LimeGreen, Color.rgb(24, 42, 29)))
+        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(Color.rgb(13, 23, 37), 12, Color.rgb(35, 54, 76))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+        }
+        metrics.addView(TextView(this).apply {
+            text = "▣  AKTIF: ${activeUnitCountText()} UNIT"
+            tag = "active_summary"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.ElectricBlueGlow)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        metrics.addView(TextView(this).apply {
+            text = "▤  OMZET: ${rupiah(db.todayIncome())}"
+            tag = "income_summary"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.LimeGreen)
+            gravity = Gravity.END
         })
-        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        metrics.addView(metricCard("PENDAPATAN HARI INI", rupiah(db.todayIncome()), "income_summary", Color.rgb(184, 245, 43)),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
-        metrics.addView(metricCard("UNIT BERJALAN", activeUnitCountText(), "active_summary", Color.rgb(22, 139, 255)),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
-        root.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        root.addView(sectionTitle("AKSES CEPAT"))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(actionButton("RIWAYAT", Color.rgb(23, 55, 84)) { showHistoryDialog() },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) })
-        actions.addView(actionButton("UBAH PIN", Color.rgb(23, 55, 84)) { changePinDialog() },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(5) })
-        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-
-        val messageActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        messageActions.addView(actionButton("PESAN BUKA", Color.rgb(25, 36, 55)) { showMessageEditor("opening") },
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
-        messageActions.addView(actionButton("PESAN TUTUP", Color.rgb(25, 36, 55)) { showMessageEditor("closing") },
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
-        messageActions.addView(actionButton("PERINGATAN", Color.rgb(74, 42, 27)) { showAlertComposer() },
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
-        root.addView(messageActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-
-        root.addView(actionButton("PENGATURAN OVERLAY TV", Color.rgb(25, 36, 55)) { showOverlayStyleDialog() },
-            LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(14) })
+        root.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
 
         val unitHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        unitHeader.addView(sectionTitle("STATUS SELURUH UNIT"), LinearLayout.LayoutParams(0, -2, 1f))
+        unitHeader.addView(sectionTitle("STATUS UNIT"), LinearLayout.LayoutParams(0, -2, 1f))
         unitHeader.addView(TextView(this).apply {
             text = "6 STASIUN"
-            textSize = 10f
+            textSize = 9f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.TextSecondary)
+            setTextColor(ElvanoTheme.TextMuted)
         })
-        root.addView(unitHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+        root.addView(unitHeader)
 
         val scroll = ScrollView(this).apply { isFillViewport = false }
-        // One column on phones prevents action labels from wrapping and keeps touch targets usable.
-        // Wider screens retain a two-column console grid.
-        val columns = if (resources.configuration.screenWidthDp >= 600) 2 else 1
-        val grid = GridLayout(this).apply { columnCount = columns; useDefaultMargins = false }
+        val grid = GridLayout(this).apply { columnCount = 2; useDefaultMargins = false }
         units.forEach { unit ->
             val card = buildUnitCard(unit)
             val params = GridLayout.LayoutParams().apply {
                 width = 0
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(dp(4), dp(4), dp(4), dp(4))
+                setMargins(dp(3), dp(3), dp(3), dp(3))
             }
             grid.addView(card, params)
         }
         scroll.addView(grid)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(10, 16, 27), 13, Color.rgb(35, 48, 67))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        nav.addView(actionButton("▦  UNIT", Color.rgb(16, 65, 112)) {
+            scroll.smoothScrollTo(0, 0)
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(3) })
+        nav.addView(actionButton("◷  RIWAYAT", Color.rgb(24, 34, 49)) {
+            showHistoryDialog()
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) })
+        nav.addView(actionButton("⚙  SETTING", Color.rgb(24, 34, 49)) {
+            showSettingsMenu()
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(3) })
+        root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         setContentView(root)
+    }
+
+    private fun showSettingsMenu() {
+        val options = arrayOf(
+            "Ubah PIN kasir",
+            "Pengaturan overlay TV",
+            "Pesan pembuka",
+            "Pesan penutup",
+            "Kirim peringatan"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Pengaturan Elvano")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> changePinDialog()
+                    1 -> showOverlayStyleDialog()
+                    2 -> showMessageEditor("opening")
+                    3 -> showMessageEditor("closing")
+                    4 -> showAlertComposer()
+                }
+            }
+            .setNegativeButton("TUTUP", null)
+            .show()
     }
 
     private fun buildUnitCard(unit: UnitState): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(ElvanoTheme.BgSecondary, 16, ElvanoTheme.BgAlternative)
-            setPadding(dp(14), dp(13), dp(14), dp(13))
+            minimumHeight = dp(132)
+            background = rounded(ElvanoTheme.BgSecondary, 13, ElvanoTheme.BgAlternative)
+            setPadding(dp(9), dp(9), dp(9), dp(8))
         }
-        val titleRow = LinearLayout(this).apply {
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val titleStack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleStack.addView(TextView(this).apply {
-            text = unit.label
-            textSize = 17f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        })
-        titleStack.addView(TextView(this).apply {
-            text = when (unit.id) {
-                in 1..4 -> "PLAYSTATION 3"
-                5 -> "PLAYSTATION 4"
-                else -> "STEAM DECK"
-            }
-            textSize = 9f
-            letterSpacing = 0.10f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(125, 153, 184))
-        })
-        titleRow.addView(titleStack, LinearLayout.LayoutParams(0, -2, 1f))
-        val status = TextView(this).apply {
+        header.addView(TextView(this).apply {
+            text = "UNIT ${unit.id.toString().padStart(2, '0')}"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.TextPrimary)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        val status = TextView(this).apply {
+            textSize = 8f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(9), dp(6), dp(9), dp(6))
-            background = rounded(Color.rgb(48, 31, 35), 30)
+            maxLines = 1
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            background = rounded(Color.rgb(9, 16, 26), 30)
         }
-        titleRow.addView(status)
+        header.addView(status)
 
         val timer = TextView(this).apply {
             text = "00:00:00"
-            textSize = 29f
+            textSize = 20f
             typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
-            setTextColor(Color.rgb(22, 139, 255))
-            setPadding(0, dp(10), 0, dp(3))
+            setTextColor(ElvanoTheme.TextPrimary)
+            setPadding(0, dp(9), 0, dp(3))
             includeFontPadding = false
+            maxLines = 1
         }
         val info = TextView(this).apply {
-            textSize = 12f
-            setTextColor(Color.rgb(177, 190, 207))
-            minHeight = dp(22)
+            textSize = 9f
+            setTextColor(ElvanoTheme.TextSecondary)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val price = TextView(this).apply {
-            textSize = 13f
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.LimeGreen)
-            setPadding(0, dp(3), 0, dp(11))
+            setTextColor(ElvanoTheme.TextPrimary)
+            setPadding(0, dp(5), 0, dp(7))
+        }
+        val control = actionButton("＋ MULAI", ElvanoTheme.ElectricBlue) {
+            if (!unit.isRunning) showStartDialog(unit)
+        }.apply {
+            textSize = 9f
+            minHeight = dp(32)
+            minimumHeight = dp(32)
+            setPadding(dp(3), 0, dp(3), 0)
+        }
+        control.setOnClickListener {
+            if (!unit.isRunning) {
+                showStartDialog(unit)
+            } else {
+                PopupMenu(this, control).apply {
+                    menu.add(if (unit.isPaused) "Lanjutkan" else "Jeda")
+                    menu.add("+15 menit")
+                    menu.add("Akhiri sesi")
+                    setOnMenuItemClickListener { item ->
+                        when (item.title.toString()) {
+                            "Jeda" -> togglePause(unit)
+                            "Lanjutkan" -> togglePause(unit)
+                            "+15 menit" -> addTime(unit, 900L)
+                            "Akhiri sesi" -> stopUnit(unit)
+                        }
+                        true
+                    }
+                    show()
+                }
+            }
         }
 
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(actionButton("MULAI", Color.rgb(22, 139, 255)) { showStartDialog(unit) },
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
-        row1.addView(actionButton("JEDA / LANJUT", Color.rgb(30, 48, 70)) { togglePause(unit) },
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(5) })
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(actionButton("+15 MENIT", Color.rgb(22, 82, 69)) { addTime(unit, 900L) },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(5); topMargin = dp(7) })
-        row2.addView(actionButton("STOP", Color.rgb(104, 38, 43)) { stopUnit(unit) },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(5); topMargin = dp(7) })
-
-        card.addView(titleRow)
+        card.addView(header)
         card.addView(timer)
         card.addView(info)
         card.addView(price)
-        card.addView(row1)
-        card.addView(row2)
-        unitViews[unit.id] = UnitCardViews(status, timer, info, price)
+        card.addView(control, LinearLayout.LayoutParams(-1, dp(32)))
+        unitViews[unit.id] = UnitCardViews(status, timer, info, price, card, control)
         updateUnitUI(unit)
         return card
     }
@@ -479,21 +517,43 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUnitUI(unit: UnitState) {
         val v = unitViews[unit.id] ?: return
-        v.status.text = if (unit.isOnline) "ONLINE" else "OFFLINE"
-        v.status.setTextColor(if (unit.isOnline) Color.rgb(184, 245, 43) else Color.rgb(255, 118, 40))
         val sec = unit.remainingSec.coerceAtLeast(0L)
-        v.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
-        v.info.text = when {
-            !unit.isRunning -> "STANDBY"
-            unit.isPaused -> "DIJEDA • ${unit.customerName}"
-            else -> "BERJALAN • ${unit.customerName}"
+        val statusColor = when {
+            unit.isRunning && sec == 0L -> ElvanoTheme.FoxOrangeDark
+            unit.isRunning && sec <= 300L -> ElvanoTheme.FoxOrange
+            unit.isRunning && unit.isPaused -> ElvanoTheme.FoxOrange
+            unit.isRunning -> ElvanoTheme.LimeGreen
+            else -> ElvanoTheme.TextMuted
         }
-        v.info.setTextColor(when {
-            !unit.isRunning -> Color.rgb(148, 163, 184)
-            unit.isPaused -> Color.rgb(255, 118, 40)
-            else -> Color.rgb(184, 245, 43)
-        })
-        v.price.text = "Biaya: ${rupiah(calculatePrice(unit))}"
+        val borderColor = when {
+            unit.isRunning && sec == 0L -> ElvanoTheme.FoxOrangeDark
+            unit.isRunning && sec <= 300L -> ElvanoTheme.FoxOrange
+            unit.isRunning && unit.isPaused -> ElvanoTheme.FoxOrange
+            unit.isRunning -> ElvanoTheme.ElectricBlue
+            else -> ElvanoTheme.BgAlternative
+        }
+        v.status.text = when {
+            unit.isRunning && sec == 0L -> "HABIS"
+            unit.isRunning && sec <= 300L -> "<5 MENIT"
+            unit.isRunning && unit.isPaused -> "DIJEDA"
+            unit.isRunning -> "BERJALAN"
+            else -> "KOSONG"
+        }
+        v.status.setTextColor(statusColor)
+        v.status.background = rounded(Color.rgb(9, 16, 26), 30, statusColor)
+        v.card.background = rounded(ElvanoTheme.BgSecondary, 13, borderColor)
+        v.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
+        v.timer.setTextColor(if (unit.isRunning && sec <= 300L) ElvanoTheme.FoxOrange else if (unit.isRunning) ElvanoTheme.TextPrimary else ElvanoTheme.TextSecondary)
+        v.info.text = when {
+            !unit.isRunning -> "PLAYSTATION  •  SIAP"
+            unit.isPaused -> "DIJEDA  •  ${unit.customerName}"
+            else -> unit.customerName.ifBlank { "PLAYER" }
+        }
+        v.info.setTextColor(if (unit.isRunning && !unit.isPaused) ElvanoTheme.TextSecondary else ElvanoTheme.TextMuted)
+        v.price.text = rupiah(if (unit.isRunning) calculatePrice(unit) else 0L)
+        v.control.text = if (unit.isRunning) "KONTROL  ⋯" else "＋ MULAI"
+        v.control.background = rounded(if (unit.isRunning) Color.rgb(23, 45, 68) else ElvanoTheme.ElectricBlue, 9)
+        v.control.setTextColor(Color.WHITE)
     }
 
     private fun showOverlayStyleDialog() {
