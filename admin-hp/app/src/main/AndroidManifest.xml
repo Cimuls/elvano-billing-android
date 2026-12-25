@@ -23,7 +23,7 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local WebSocket billing server for paired Elvano TV clients" />
         </service>
-        <receiver android:name=".BillingBootReceiver" android:enabled="true" android:exported="false">
+        <receiver android:name=".BillingBootReceiver" android:enabled="true" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
