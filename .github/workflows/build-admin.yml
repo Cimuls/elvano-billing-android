@@ -5,6 +5,10 @@ on:
     paths:
       - "admin-hp/**"
       - ".github/workflows/build-admin.yml"
+  pull_request:
+    paths:
+      - "admin-hp/**"
+      - ".github/workflows/build-admin.yml"
   workflow_dispatch:
 
 jobs:
