@@ -448,7 +448,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
         }
         card.addView(TextView(this).apply {
-            text = "ELVANO STATION"
+            this.text = "ELVANO STATION"
             gravity = Gravity.CENTER
             textSize = 12f
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
@@ -490,7 +490,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         card.addView(TextView(this).apply {
-            text = "PLAY  •  CONNECT  •  REPEAT"
+            this.text = "PLAY  •  CONNECT  •  REPEAT"
             gravity = Gravity.CENTER
             textSize = 9f
             typeface = Typeface.DEFAULT_BOLD
