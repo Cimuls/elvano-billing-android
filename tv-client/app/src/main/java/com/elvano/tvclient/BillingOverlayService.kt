@@ -159,7 +159,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             setBackgroundColor(Color.parseColor("#CC0F172A"))
         }
         tvHeader = TextView(this).apply {
-            text = "UNIT $currentUnitId • STANDBY"
             setTextColor(Color.parseColor("#38BDF8"))
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
@@ -173,6 +172,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         overlayView?.addView(tvHeader)
         overlayView?.addView(tvTimer)
         windowManager.addView(overlayView, params)
+        applyOverlayStyle(loadOverlayStyle(), false)
+        updateHeader("STANDBY")
     }
 
     private fun connectWebSocket(url: String) {
@@ -189,7 +190,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     mainHandler.removeCallbacks(reconnectRunnable)
                     try {
                         send("REGISTER:$currentUnitId")
-                        mainHandler.post { tvHeader.text = "UNIT $currentUnitId • ONLINE" }
+                        mainHandler.post { updateHeader("ONLINE") }
                     } catch (_: Exception) {
                         scheduleReconnect()
                     }
@@ -203,14 +204,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
                 override fun onClose(code: Int, reason: String?, remote: Boolean) {
                     mainHandler.post {
-                        tvHeader.text = "UNIT $currentUnitId • OFFLINE • MENYAMBUNG ULANG"
+                        updateHeader("OFFLINE • MENYAMBUNG ULANG")
                         scheduleReconnect()
                     }
                 }
 
                 override fun onError(ex: Exception?) {
                     mainHandler.post {
-                        tvHeader.text = "UNIT $currentUnitId • KONEKSI TERGANGGU"
+                        updateHeader("KONEKSI TERGANGGU")
                         scheduleReconnect()
                     }
                 }
@@ -218,7 +219,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             wsClient = client
             client.connect()
         } catch (_: Exception) {
-            tvHeader.text = "UNIT $currentUnitId • MENCOBA KONEKSI"
+            updateHeader("MENCOBA KONEKSI")
             scheduleReconnect()
         }
     }
@@ -243,7 +244,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "PAUSE" -> {
                     isPaused = true
                     timer?.cancel()
-                    tvHeader.text = "UNIT $currentUnitId • PAUSED"
+                    updateHeader("PAUSED")
                 }
                 "RESUME" -> {
                     if (isPaused && remainingSec > 0L) {
@@ -262,6 +263,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "CLOSING_MESSAGE" -> showMessageOverlay(json)
                 "ALERT" -> showMessageOverlay(json)
                 "DISMISS_MESSAGE" -> dismissMessageOverlay()
+                "OVERLAY_STYLE" -> applyOverlayStyle(json, true)
             }
         } catch (_: Exception) {
             // Abaikan pesan yang bukan JSON/perintah valid.
@@ -280,7 +282,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         currentLabel = label
         isPaused = false
         remainingSec = seconds.coerceAtLeast(0L)
-        tvHeader.text = "UNIT $currentUnitId • $currentLabel"
+        updateHeader(currentLabel)
         overlayView?.setBackgroundColor(Color.parseColor("#CC0F172A"))
 
         timer = object : CountDownTimer(remainingSec * 1000L, 1000L) {
@@ -306,11 +308,42 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             override fun onFinish() {
                 remainingSec = 0L
                 tvTimer.text = "HABIS"
-                tvHeader.text = "UNIT $currentUnitId • WAKTU HABIS"
+                updateHeader("WAKTU HABIS")
                 showLockScreen()
                 startAlarm()
             }
         }.start()
+    }
+
+    private fun loadOverlayStyle(): JSONObject {
+        val raw = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("overlay_style_json", null)
+        return try { if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw) } catch (_: Exception) { JSONObject() }
+    }
+
+    private var lastHeaderStatus = "STANDBY"
+
+    private fun updateHeader(status: String) {
+        lastHeaderStatus = status
+        if (!::tvHeader.isInitialized) return
+        val style = loadOverlayStyle()
+        val prefix = style.optString("headerText", "ELVANO STATION").trim()
+        tvHeader.text = listOf(prefix, "UNIT $currentUnitId", status).filter { it.isNotBlank() }.joinToString(" • ")
+    }
+
+    private fun applyOverlayStyle(json: JSONObject, persist: Boolean) {
+        if (persist) getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+            .putString("overlay_style_json", json.toString()).apply()
+        if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
+        val headerColor = safeColor(json.optString("headerTextColor", "#38BDF8"), Color.rgb(56, 189, 248))
+        val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
+        val background = safeColor(json.optString("backgroundColor", "#0F172A"), Color.rgb(15, 23, 42))
+        val alpha = json.optInt("backgroundAlpha", 80).coerceIn(20, 100) * 255 / 100
+        tvHeader.setTextColor(headerColor)
+        tvHeader.textSize = json.optDouble("headerTextSize", 13.0).toFloat().coerceIn(10f, 40f)
+        tvTimer.setTextColor(timerColor)
+        tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
+        overlayView?.setBackgroundColor(Color.argb(alpha, Color.red(background), Color.green(background), Color.blue(background)))
+        updateHeader(lastHeaderStatus)
     }
 
     private fun showMessageOverlay(json: JSONObject) {
@@ -406,7 +439,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         remainingSec = 0L
         isPaused = false
         removeLock()
-        tvHeader.text = "UNIT $currentUnitId • STANDBY"
+        updateHeader("STANDBY")
         tvTimer.text = "--:--:--"
         overlayView?.setBackgroundColor(Color.parseColor("#CC0F172A"))
     }
