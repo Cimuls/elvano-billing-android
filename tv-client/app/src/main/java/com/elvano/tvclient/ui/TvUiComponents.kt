@@ -27,13 +27,13 @@ object TvUiComponents {
         status: String
     ): LinearLayout {
         val accentColor = when (status) {
-            "WARNING" -> Color.parseColor("#FFC400")
-            "EXPIRED" -> Color.parseColor("#FF3D00")
+            "WARNING" -> ElvanoTheme.FoxOrange
+            "EXPIRED" -> ElvanoTheme.FoxOrangeDark
             else -> try { Color.parseColor(config.accentColorHex) }
-                catch (_: Exception) { Color.parseColor("#00E5FF") }
+                catch (_: Exception) { ElvanoTheme.ElectricBlueGlow }
         }
         val alpha = (config.bgOpacityPercent.coerceIn(40, 100) * 255 / 100)
-        val bgColor = Color.argb(alpha, 13, 17, 23)
+        val bgColor = Color.argb(alpha, 8, 11, 18)
         val bg = GradientDrawable().apply {
             setColor(bgColor)
             cornerRadius = dpToPx(context, 14).toFloat()
@@ -66,7 +66,7 @@ object TvUiComponents {
                 addView(TextView(context).apply {
                     tag = "tv_tagline"
                     text = config.brandTagline
-                    setTextColor(Color.parseColor("#A3E635"))
+                    setTextColor(ElvanoTheme.LimeGreen)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
                     setTypeface(Typeface.DEFAULT_BOLD)
                     setPadding(0, 0, 0, dpToPx(context, 5))
@@ -101,7 +101,7 @@ object TvUiComponents {
     }
 
     fun createFocusableTvButton(
-        context: Context, label: String, accentHex: String = "#00E5FF",
+        context: Context, label: String, accentHex: String = "#00A3FF",
         onClick: () -> Unit
     ): Button {
         val accentColor = try { Color.parseColor(accentHex) }
