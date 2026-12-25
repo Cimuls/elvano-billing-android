@@ -59,6 +59,18 @@ class BillingServer(
         }
     }
 
+    fun sendDisplayMessage(unitId: Int?, payload: JSONObject): Int {
+        val targets = if (unitId == null) connectedTvs.values.toList()
+            else listOfNotNull(connectedTvs[unitId])
+        var sent = 0
+        targets.forEach { socket ->
+            if (socket.isOpen) {
+                try { socket.send(payload.toString()); sent++ } catch (_: Exception) { }
+            }
+        }
+        return sent
+    }
+
     fun isUnitOnline(unitId: Int): Boolean = connectedTvs[unitId]?.isOpen == true
 
     fun closeServer() {
