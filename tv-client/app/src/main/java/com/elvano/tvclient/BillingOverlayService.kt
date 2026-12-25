@@ -341,10 +341,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tvHeader.text = "UNIT $currentUnitId"
         if (::tvStatus.isInitialized) {
             val statusColor = when {
-                status == "ONLINE" -> Color.parseColor("#A3E635")
                 status.contains("HABIS") -> Color.parseColor("#EF4444")
-                status == "STANDBY" || status == "PAUSED" -> Color.parseColor("#94A3B8")
-                else -> Color.parseColor("#F59E0B")
+                status.contains("OFFLINE") || status.contains("TERGANGGU") ||
+                    status.contains("MENCOBA") || status.contains("ULANG") ->
+                    Color.parseColor("#F59E0B")
+                status == "STANDBY" || status == "PAUSED" ||
+                    status == "ONLINE" || wsClient?.isOpen == true ->
+                    Color.parseColor("#A3E635")
+                else -> Color.parseColor("#94A3B8")
             }
             tvStatus.setTextColor(statusColor)
         }
