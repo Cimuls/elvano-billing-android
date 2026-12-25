@@ -598,10 +598,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (!::tvHeader.isInitialized) return
         tvHeader.text = "UNIT ${currentUnitId.toString().padStart(2, '0')}"
         if (::tvStatus.isInitialized) {
+            val warningThreshold = TvDisplayConfig.load(this).warningStage2Minutes.coerceAtLeast(1) * 60L
             val badgeText = when {
                 alarmActive || sessionStatus == "EXPIRED" -> "WAKTU HABIS"
                 sessionStatus == "PAUSED" -> "DIJEDA"
-                sessionStatus == "RUNNING" && remainingSec in 1L..300L -> "SEGERA HABIS"
+                sessionStatus == "RUNNING" && remainingSec in 1L..warningThreshold -> "SEGERA HABIS"
                 sessionStatus == "RUNNING" -> "BERJALAN"
                 else -> "SIAP"
             }
