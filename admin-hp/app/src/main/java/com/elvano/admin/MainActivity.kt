@@ -695,12 +695,12 @@ class MainActivity : AppCompatActivity() {
         section("IDENTITAS ELVANO")
         val title = field("Nama brand yang tampil di TV", saved.optString("headerText", "ELVANO STATION"), "ELVANO STATION")
         section("WARNA & TIPOGRAFI")
-        val headerColor = field("Warna aksen / judul", saved.optString("headerTextColor", "#00A3FF"), "#00A3FF")
+        val headerColor = field("Warna aksen / judul", normalizeThemeColor(saved.optString("headerTextColor", "#00A3FF"), "#00A3FF"), "#00A3FF")
         val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 13).toString(), "13", true)
-        val timerColor = field("Warna angka timer", saved.optString("timerTextColor", "#FFFFFF"), "#FFFFFF")
+        val timerColor = field("Warna angka timer", normalizeThemeColor(saved.optString("timerTextColor", "#F8FAFC"), "#F8FAFC"), "#FFFFFF")
         val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), "24", true)
         section("PANEL OVERLAY")
-        val bgColor = field("Warna latar", saved.optString("backgroundColor", "#151B27"), "#151B27")
+        val bgColor = field("Warna latar", normalizeThemeColor(saved.optString("backgroundColor", "#151B27"), "#151B27"), "#151B27")
         val alpha = field("Transparansi latar (40–100%)", saved.optInt("backgroundAlpha", 92).toString(), "92", true)
         section("POSISI OVERLAY")
         val positions = listOf("KANAN ATAS" to "TOP_RIGHT", "KIRI ATAS" to "TOP_LEFT", "KANAN BAWAH" to "BOTTOM_RIGHT", "KIRI BAWAH" to "BOTTOM_LEFT")
@@ -789,6 +789,17 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { }
     }
 
+    private fun normalizeThemeColor(value: String, fallback: String): String {
+        val normalized = value.trim().uppercase(Locale.ROOT)
+        val migrated = when (normalized) {
+            "#38BDF8", "#00E5FF" -> "#00A3FF"
+            "#0F172A" -> "#151B27"
+            "#FFFFFF" -> "#F8FAFC"
+            "#A3E635" -> "#B7FF00"
+            else -> value.trim()
+        }
+        return try { Color.parseColor(migrated); migrated } catch (_: Exception) { fallback }
+    }
     private fun settingsPanel()=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(8),dp(18),dp(8));setBackgroundColor(Color.rgb(8,14,24))}
     private fun settingsField(panel:LinearLayout,label:String,hint:String,value:String,numeric:Boolean=false,multiline:Boolean=false):EditText{
         val box=LinearLayout(this).apply{orientation=1;setPadding(dp(11),dp(7),dp(11),dp(5));background=rounded(Color.rgb(15,25,40),10,Color.rgb(42,64,88))}
@@ -802,7 +813,7 @@ class MainActivity : AppCompatActivity() {
         pendingMessageType=type;val prefs=getSharedPreferences("display_messages",MODE_PRIVATE)
         val saved=try{JSONObject(prefs.getString(type,"{}")?:"{}")}catch(_:Exception){JSONObject()};pendingImageBase64=saved.optString("imageBase64","")
         val panel=settingsPanel();val message=settingsField(panel,"ISI PESAN","Tulis pesan untuk pelanggan",saved.optString("text",""),multiline=true)
-        val bg=settingsField(panel,"WARNA LATAR","#151B27",saved.optString("backgroundColor","#151B27"));val fg=settingsField(panel,"WARNA TULISAN","#F8FAFC",saved.optString("textColor","#F8FAFC"))
+        val bg=settingsField(panel,"WARNA LATAR","#151B27",normalizeThemeColor(saved.optString("backgroundColor","#151B27"),"#151B27"));val fg=settingsField(panel,"WARNA TULISAN","#F8FAFC",normalizeThemeColor(saved.optString("textColor","#F8FAFC"),"#F8FAFC"))
         val size=settingsField(panel,"UKURAN TULISAN","34",saved.optInt("textSize",34).toString(),true)
         val resetTheme = actionButton("GUNAKAN WARNA TEMA ELVANO", ElvanoTheme.BgAlternative) {
             bg.setText("#151B27")
