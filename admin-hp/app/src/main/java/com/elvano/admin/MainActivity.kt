@@ -112,7 +112,7 @@ class MainActivity : AppCompatActivity() {
             letterSpacing = 0.04f
         })
         brand.addView(TextView(this).apply {
-            text = "STATION  •  PLAY · CONNECT · REPEAT"
+            text = "PLAY  •  CONNECT  •  REPEAT"
             textSize = 8f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.LimeGreen)
@@ -134,14 +134,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(9), dp(12), dp(9))
         }
         metrics.addView(TextView(this).apply {
-            text = "▣  AKTIF: ${activeUnitCountText()} UNIT"
+            text = "${activeUnitCountText()}"
             tag = "active_summary"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.ElectricBlueGlow)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         metrics.addView(TextView(this).apply {
-            text = "▤  OMZET: ${rupiah(db.todayIncome())}"
+            text = "${rupiah(db.todayIncome())}"
             tag = "income_summary"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
@@ -351,8 +351,8 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             minimumHeight = dp(132)
-            background = rounded(ElvanoTheme.BgSecondary, 13, ElvanoTheme.BgAlternative)
-            setPadding(dp(9), dp(9), dp(9), dp(8))
+            background = rounded(Color.rgb(15, 25, 41), 13, Color.rgb(57, 83, 111))
+            setPadding(dp(10), dp(10), dp(10), dp(9))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -360,9 +360,10 @@ class MainActivity : AppCompatActivity() {
         }
         header.addView(TextView(this).apply {
             text = "UNIT ${unit.id.toString().padStart(2, '0')}"
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 11f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
+            setPadding(dp(2), dp(5), 0, dp(5))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val status = TextView(this).apply {
             textSize = 8f
@@ -376,31 +377,34 @@ class MainActivity : AppCompatActivity() {
 
         val timer = TextView(this).apply {
             text = "00:00:00"
-            textSize = 20f
-            typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
+            textSize = 21f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
-            setPadding(0, dp(9), 0, dp(3))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(3))
             includeFontPadding = false
             maxLines = 1
         }
         val info = TextView(this).apply {
             textSize = 9f
+            gravity = Gravity.CENTER
             setTextColor(ElvanoTheme.TextSecondary)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val price = TextView(this).apply {
-            textSize = 11f
+            textSize = 10f
+            gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.TextPrimary)
-            setPadding(0, dp(5), 0, dp(7))
+            setPadding(0, dp(3), 0, dp(8))
         }
         val control = actionButton("＋ MULAI", ElvanoTheme.ElectricBlue) {
             if (!unit.isRunning) showStartDialog(unit)
         }.apply {
-            textSize = 9f
-            minHeight = dp(32)
-            minimumHeight = dp(32)
+            textSize = 11f
+            minHeight = dp(36)
+            minimumHeight = dp(36)
             setPadding(dp(3), 0, dp(3), 0)
         }
         control.setOnClickListener {
@@ -429,7 +433,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(timer)
         card.addView(info)
         card.addView(price)
-        card.addView(control, LinearLayout.LayoutParams(-1, dp(32)))
+        card.addView(control, LinearLayout.LayoutParams(-1, dp(36)))
         unitViews[unit.id] = UnitCardViews(status, timer, info, price, card, control)
         updateUnitUI(unit)
         return card
