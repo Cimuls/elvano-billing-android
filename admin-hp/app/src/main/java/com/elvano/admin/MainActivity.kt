@@ -146,6 +146,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingMessageType = "opening"
     private var pendingImageBase64 = ""
     private var pendingBrandingKey = ""
+    private var pendingAlertImageBase64 = ""
 
     private data class UnitCardViews(
         val status: TextView,
@@ -1264,6 +1265,23 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
+        if (requestCode == 7103) {
+            try {
+                val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
+                    ?: throw IllegalArgumentException("Gambar tidak dapat dibaca")
+                val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+                val resized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+                val output = java.io.ByteArrayOutputStream()
+                @Suppress("DEPRECATION")
+                resized.compress(Bitmap.CompressFormat.WEBP, 80, output)
+                pendingAlertImageBase64 = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                getSharedPreferences("display_messages", MODE_PRIVATE).edit().putString("alert_image_base64", pendingAlertImageBase64).apply()
+                Toast.makeText(this, "Gambar peringatan disimpan", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Gagal memuat gambar: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (requestCode != 7101) return
         try {
             val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
@@ -1305,11 +1323,25 @@ class MainActivity : AppCompatActivity() {
         }
         panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
         val bg=settingsField(panel,"WARNA LATAR","#172033","#172033");val fg=settingsField(panel,"WARNA TULISAN","#D4FF66","#D4FF66")
+        pendingAlertImageBase64 = getSharedPreferences("display_messages", MODE_PRIVATE).getString("alert_image_base64", "") ?: ""
+        val imageStatus = TextView(this).apply {
+            text = if (pendingAlertImageBase64.isBlank()) "Belum ada gambar tambahan" else "Gambar peringatan terpasang"
+            textSize = 11f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(8), 0, dp(4))
+        }
+        panel.addView(imageStatus)
+        panel.addView(actionButton("PILIH GAMBAR PERINGATAN", ElvanoTheme.ElectricBlue) {
+            startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "Pilih gambar peringatan"), 7103)
+        }, LinearLayout.LayoutParams(-1, dp(40)))
+        panel.addView(actionButton("HAPUS GAMBAR", Color.rgb(75,35,43)) {
+            pendingAlertImageBase64 = ""
+            getSharedPreferences("display_messages", MODE_PRIVATE).edit().remove("alert_image_base64").apply()
+            imageStatus.text = "Gambar akan dihapus"
+        }, LinearLayout.LayoutParams(-1, dp(40)))
         val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
             if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
             val b=bg.text.toString();val f=fg.text.toString();try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna tidak valid",Toast.LENGTH_LONG).show();return@setOnClickListener}
-            val data=JSONObject().apply{put("action","ALERT");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",30);put("durationMs",10000L)}
+            val data=JSONObject().apply{put("action","ALERT");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",30);put("durationMs",10000L);if(pendingAlertImageBase64.isNotBlank())put("imageBase64",pendingAlertImageBase64)}
             val n=target.selectedItemPosition;val count=tvConnections.sendDisplayMessage(if(n==0)null else n,data);d.dismiss();Toast.makeText(this,"Peringatan dikirim ke $count TV",Toast.LENGTH_SHORT).show()
         }};d.show()
     }
