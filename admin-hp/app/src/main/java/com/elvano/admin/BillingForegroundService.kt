@@ -10,9 +10,12 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 
 class BillingForegroundService : Service() {
+    private lateinit var sessionRecovery: BillingSessionRecovery
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        sessionRecovery = BillingSessionRecovery(this)
+        sessionRecovery.start()
         startForeground(NOTIFICATION_ID, notification("Menyiapkan server TV…"))
         val started = BillingRuntime.start(applicationContext)
         val manager = getSystemService(NotificationManager::class.java)
@@ -50,6 +53,7 @@ class BillingForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (::sessionRecovery.isInitialized) sessionRecovery.stop()
         // The system may recreate this START_STICKY service. Do not explicitly stop
         // the runtime on Activity destruction; this is the process-level server owner.
         super.onDestroy()
