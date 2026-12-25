@@ -279,6 +279,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     applyOverlayStyle(json, true)
                 }
                 "START" -> {
+                    // Switch the TV to the configured console HDMI input immediately.
+                    // This runs independently from the billing timer so a switch failure
+                    // never blocks or cancels the rental session.
+                    TclHdmiSwitcher.switchToConfiguredInput(this)
                     currentLabel = json.optString("customerName", "Player")
                     sessionTotalSec = json.optLong("seconds", 3600L).coerceAtLeast(0L)
                     startCountdown(currentLabel, sessionTotalSec)
