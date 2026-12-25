@@ -21,19 +21,19 @@ object BillingRuntime {
         if (server != null) return true
         return try {
             val app = context.applicationContext
-            lateinit var instance: BillingServer
-            instance = BillingServer(8080) { unitId, online ->
-                if (online) syncUnitSnapshot(app, instance, unitId)
+            val instance = BillingServer(8080) { unitId, online ->
+                if (online) server?.let { syncUnitSnapshot(app, it, unitId) }
                 app.sendBroadcast(Intent(ACTION_TV_CONNECTION).apply {
                     setPackage(app.packageName)
                     putExtra(EXTRA_UNIT_ID, unitId)
                     putExtra(EXTRA_ONLINE, online)
                 })
             }
-            instance.start()
             server = instance
+            instance.start()
             true
         } catch (_: Exception) {
+            server = null
             false
         }
     }
