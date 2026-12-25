@@ -702,7 +702,11 @@ class MainActivity : AppCompatActivity() {
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
-        if (reason != "Waktu habis" && !tvConnections.isUnitOnline(unit.id)) { Toast.makeText(this, "TV offline. Hubungkan kembali sebelum mengakhiri sesi.", Toast.LENGTH_LONG).show(); return }\n        tvConnections.sendAction(unit.id, "STOP")
+        if (reason != "Waktu habis" && !tvConnections.isUnitOnline(unit.id)) {
+            Toast.makeText(this, "TV offline. Hubungkan kembali sebelum mengakhiri sesi.", Toast.LENGTH_LONG).show()
+            return
+        }
+        tvConnections.sendAction(unit.id, "STOP")
         sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
