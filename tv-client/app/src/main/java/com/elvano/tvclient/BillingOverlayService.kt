@@ -534,6 +534,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         when (state.status) {
             "RUNNING" -> {
                 stopAlarm()
+                removeStandbyScreen()
                 removeLock()
                 if (showOpening) {
                     val opening = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -549,13 +550,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             "PAUSED" -> {
                 stopAlarm()
+                removeStandbyScreen()
                 removeLock()
                 updateHeader("PAUSED")
                 renderTimerValue()
             }
             "EXPIRED" -> {
                 remainingSec = 0L
-                renderTimerValue()
+                removeStandbyScreen()
+                removeOverlayCard()
                 updateHeader("WAKTU HABIS")
                 showLockScreen()
                 startAlarm()
@@ -564,22 +567,23 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 remainingSec = 0L
                 stopAlarm()
                 removeLock()
+                removeOverlayCard()
                 updateHeader("STANDBY")
-                renderTimerValue()
+                showStandbyScreen()
             }
         }
         overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
     }
 
     private fun renderTimerValue() {
-        if (!::tvTimer.isInitialized) return
-        val value = if (sessionStatus == "EXPIRED") 0L else remainingSec
-        tvTimer.text = if (sessionStatus == "IDLE") "--:--:--" else String.format(
-            Locale.US, "%02d:%02d:%02d",
-            value / 3600L, (value % 3600L) / 60L, value % 60L
-        )
-        overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
-        if (::tvStatus.isInitialized) updateHeader(lastHeaderStatus)
+        if (sessionStatus == "IDLE" || sessionStatus == "EXPIRED") return
+        val warningNow = remainingSec in 1L..(5L * 60L)
+        if (overlayView == null || (warningNow && lastOverlayState != "WARNING") || (!warningNow && lastOverlayState == "WARNING")) {
+            refreshConfiguredOverlay()
+        } else {
+            val value = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
+            overlayView?.findViewWithTag<TextView>("tv_timer")?.text = value
+        }
     }
 
     private fun loadOverlayStyle(): JSONObject {
@@ -763,9 +767,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         remainingSec = 0L
         isPaused = false
         removeLock()
+        removeOverlayCard()
+        showStandbyScreen()
         updateHeader("STANDBY")
-        if (::tvTimer.isInitialized) tvTimer.text = "--:--:--"
-        overlayView?.setBackgroundColor(styledBackgroundColor())
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -894,9 +898,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         hostServer = null
         tts?.shutdown()
         tone?.release()
-        overlayView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
-        }
+        removeOverlayCard()
+        removeStandbyScreen()
         removeLock()
         serviceScope.cancel()
         super.onDestroy()
