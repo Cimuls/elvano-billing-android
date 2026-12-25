@@ -79,27 +79,16 @@ class MainActivity : AppCompatActivity() {
         showPinDialog()
     }
 
-    private fun showPinDialog() {
-        val input = EditText(this).apply {
-            hint = "PIN kasir (default 1234)"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Login Kasir Elvano Station")
-            .setView(input)
-            .setCancelable(false)
-            .setPositiveButton("MASUK") { _, _ ->
-                if (input.text.toString() == getSharedPreferences("admin", MODE_PRIVATE).getString("pin", "1234")) {
-                    initDashboard()
-                    startBillingServer()
-                    startTicker()
-                } else {
-                    Toast.makeText(this, "PIN salah", Toast.LENGTH_SHORT).show()
-                    showPinDialog()
-                }
-            }
-            .setNegativeButton("Keluar") { _, _ -> finish() }
-            .show()
+    private fun showPinDialog(){
+        val panel=settingsPanel()
+        val pin=settingsField(panel,"PIN KASIR","Masukkan PIN untuk membuka aplikasi","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val d=AlertDialog.Builder(this).setTitle("ELVANO • LOGIN KASIR").setView(panel).setCancelable(false).setPositiveButton("MASUK",null).setNegativeButton("KELUAR",null).create()
+        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
+            val saved=getSharedPreferences("admin",MODE_PRIVATE).getString("pin","1234")
+            if(pin.text.toString()==saved){d.dismiss();initDashboard();startBillingServer();startTicker()}
+            else{pin.error="PIN salah";pin.text?.clear()}
+        };d.getButton(-2).setOnClickListener{finish()}}
+        d.show()
     }
 
     private fun initDashboard() {
