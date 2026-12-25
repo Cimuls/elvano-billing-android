@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.elvano.tvclient.R
+import com.elvano.tvclient.FoxMascotView
 import com.elvano.tvclient.model.TvDisplayConfig
 
 object TvUiComponents {
@@ -114,13 +115,12 @@ object TvUiComponents {
             setPadding(dpToPx(context,30), dpToPx(context,24), dpToPx(context,30), dpToPx(context,24))
         }
         val mascot = bitmapFromBase64(config.standbyMascotBase64)
-        if (mascot != null) {
-            center.addView(ImageView(context).apply {
-                setImageBitmap(mascot)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "Maskot Elvano"
-            }, LinearLayout.LayoutParams(dpToPx(context,190), dpToPx(context,220)).apply { rightMargin = dpToPx(context,22) })
-        }
+        val mascotView: View = if (mascot != null) ImageView(context).apply {
+            setImageBitmap(mascot)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Maskot Elvano"
+        } else FoxMascotView(context)
+        center.addView(mascotView, LinearLayout.LayoutParams(dpToPx(context,190), dpToPx(context,220)).apply { rightMargin = dpToPx(context,22) })
         val details = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -170,13 +170,12 @@ object TvUiComponents {
         }
         val brand = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
         val mascot = bitmapFromBase64(config.expiredMascotBase64)
-        if (mascot != null) {
-            brand.addView(ImageView(context).apply {
-                setImageBitmap(mascot)
-                scaleType=ImageView.ScaleType.FIT_CENTER
-                contentDescription="Maskot Elvano waktu habis"
-            },LinearLayout.LayoutParams(dpToPx(context,220),dpToPx(context,220)))
-        }
+        val mascotView: View = if (mascot != null) ImageView(context).apply {
+            setImageBitmap(mascot)
+            scaleType=ImageView.ScaleType.FIT_CENTER
+            contentDescription="Maskot Elvano waktu habis"
+        } else FoxMascotView(context)
+        brand.addView(mascotView,LinearLayout.LayoutParams(dpToPx(context,220),dpToPx(context,220)))
         val logo = bitmapFromBase64(config.brandLogoBase64)
         brand.addView(ImageView(context).apply {
             if (logo != null) setImageBitmap(logo) else setImageResource(R.drawable.elvano_logo_header)
