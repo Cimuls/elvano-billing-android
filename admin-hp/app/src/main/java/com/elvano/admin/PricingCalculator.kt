@@ -12,6 +12,9 @@ object PricingCalculator {
         return (seconds + BILLING_BLOCK_SECONDS - 1L) / BILLING_BLOCK_SECONDS
     }
 
+    /** Round any positive rental duration up to the next 30-minute billing block. */
+    fun roundedDurationSeconds(seconds: Long): Long = billedBlocks(seconds) * BILLING_BLOCK_SECONDS
+
     fun calculate(hourlyRate: Long, billedSeconds: Long): Long {
         require(hourlyRate >= 0L) { "Hourly rate cannot be negative" }
         val halfHourRate = hourlyRate / 2L
