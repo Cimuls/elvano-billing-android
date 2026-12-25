@@ -468,7 +468,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "\${unit.id.toString().padStart(2, '0')} · \${unit.label}"
+            text = "${unit.id.toString().padStart(2, '0')} · ${unit.label}"
             textSize = 12f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
@@ -919,7 +919,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        v.title.text = "\${unit.id.toString().padStart(2, '0')} · \${unit.label}"
+        v.title.text = "${unit.id.toString().padStart(2, '0')} · ${unit.label}"
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
         v.status.background = rounded(statusFill, 7)
