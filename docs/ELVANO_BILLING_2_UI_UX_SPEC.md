@@ -467,3 +467,14 @@ Kompatibilitas:
 
 ---
 Elvano Station • Play · Connect · Repeat
+
+
+## Sprint 2 — Quick Rental dan kontrol sesi (implementasi)
+- Quick Rental memakai preset 30 menit, 1, 2, 3, dan 5 jam; nama pelanggan opsional dan durasi khusus tetap tersedia.
+- Preview menampilkan durasi yang dibulatkan dan estimasi biaya sebelum rental dimulai.
+- Durasi sesi dinormalisasi ke blok 30 menit sehingga timer dan nominal tagihan konsisten.
+- Tambah waktu menyediakan preset +30 menit, +1 jam, +2 jam, dan durasi khusus dengan konfirmasi biaya tambahan.
+- Penambahan waktu pada sesi pause mempertahankan status pause; sesi berjalan memperbarui end timestamp.
+- Detail kelola sesi menampilkan pelanggan, status, sisa waktu, dan estimasi tagihan; aksi akhir sesi tetap memerlukan konfirmasi.
+- Unit test dikoreksi: 31 menit pada tarif PS3 dibulatkan menjadi 60 menit (Rp5.000), bukan Rp2.500.
+- Catatan: kontrol sesi masih berjalan di Activity dan penyimpanan snapshot lokal; foreground service, protokol WebSocket v2/idempotensi lintas restart, dan migrasi database sesi adalah pekerjaan Sprint 4.
