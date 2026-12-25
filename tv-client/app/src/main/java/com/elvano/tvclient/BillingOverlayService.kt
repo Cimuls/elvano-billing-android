@@ -65,6 +65,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var currentUnitId = 1
     private var remainingSec = 0L
+    private var sessionTotalSec = 0L
     private var currentLabel = "Player"
     private var isPaused = false
     private var alarmActive = false
@@ -91,6 +92,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
+        refreshConfiguredOverlay()
         when (intent?.action) {
             "CONNECT" -> {
                 val ip = intent.getStringExtra("server_ip")
@@ -269,7 +271,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun handleCommand(rawJson: String) {
         try {
             val json = JSONObject(rawJson)
-            when (json.optString("action").ifBlank { json.optString("type") }) {\n                "CONFIG_UPDATE" -> {\n                    TvDisplayConfig.save(this, rawJson)\n                    refreshConfiguredOverlay()\n                    applyOverlayStyle(json, true)\n                }
+            when (json.optString("action").ifBlank { json.optString("type") }) {
+                "CONFIG_UPDATE" -> {
+                    TvDisplayConfig.save(this, rawJson)
+                    refreshConfiguredOverlay()
+                    applyOverlayStyle(json, true)
+                }
                 "START" -> {
                     currentLabel = json.optString("customerName", "Player")
                     startCountdown(currentLabel, json.optLong("seconds", 3600L))
@@ -315,7 +322,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         currentLabel = label
         isPaused = false
         remainingSec = seconds.coerceAtLeast(0L)
+        sessionTotalSec = remainingSec
         updateHeader(currentLabel)
+        refreshConfiguredOverlay()
         applyOverlayStyle(loadOverlayStyle(), false)
 
         timer = object : CountDownTimer(remainingSec * 1000L, 1000L) {
@@ -324,7 +333,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 val h = remainingSec / 3600L
                 val m = (remainingSec % 3600L) / 60L
                 val s = remainingSec % 60L
-                if (::tvTimer.isInitialized) tvTimer.text = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)\n                overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+                if (::tvTimer.isInitialized) tvTimer.text = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+                overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
 
                 if (remainingSec in 1L..300L) {
                     val blink = remainingSec % 2L == 0L
@@ -342,7 +352,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
             override fun onFinish() {
                 remainingSec = 0L
-                if (::tvTimer.isInitialized) tvTimer.text = "HABIS"\n                refreshConfiguredOverlay()
+                if (::tvTimer.isInitialized) tvTimer.text = "HABIS"
+                refreshConfiguredOverlay()
                 updateHeader("WAKTU HABIS")
                 showLockScreen()
                 startAlarm()
