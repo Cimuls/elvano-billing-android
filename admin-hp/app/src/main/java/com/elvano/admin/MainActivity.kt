@@ -440,6 +440,11 @@ class MainActivity : AppCompatActivity() {
         val customLogo = decodeBrandingBitmap(assets.getString("brandLogoBase64", ""))
         dashboardLogoView?.let { if (customLogo != null) it.setImageBitmap(customLogo) else it.setImageResource(R.drawable.elvano_logo_header) }
         val config = TvDisplayConfig(
+            overlayPosition = style.optString("overlayPosition", "TOP_RIGHT"),
+            offsetXDp = style.optInt("offsetXDp", 48).coerceIn(0, 100),
+            offsetYDp = style.optInt("offsetYDp", 27).coerceIn(0, 100),
+            timerScalePercent = style.optInt("timerScalePercent", 100).coerceIn(80, 150),
+            bgOpacityPercent = style.optInt("backgroundAlpha", 80).coerceIn(40, 100),
             brandName = style.optString("headerText", "ELVANO STATION"),
             accentColorHex = style.optString("headerTextColor", "#0866FF"),
             brandLogoBase64 = assets.getString("brandLogoBase64", "") ?: "",
@@ -1141,6 +1146,7 @@ class MainActivity : AppCompatActivity() {
                 offsetXDp = legacy.optInt("offsetXDp", 48),
                 offsetYDp = legacy.optInt("offsetYDp", 27),
                 bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
+                timerScalePercent = legacy.optInt("timerScalePercent", 100).coerceIn(80, 150),
                 accentColorHex = legacy.optString("headerTextColor", "#38BDF8"),
                 brandLogoBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", "") ?: "",
                 standbyMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMascotBase64", "") ?: "",
