@@ -31,6 +31,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import org.java_websocket.WebSocket
 import org.java_websocket.client.WebSocketClient
 import org.java_websocket.handshake.ServerHandshake
 import org.json.JSONObject
@@ -55,6 +56,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
     private var wsClient: WebSocketClient? = null
+    private var hostServer: TvHostWebSocketServer? = null
     private var serverUrl: String? = null
     private var reconnectAttempt = 0
     private var reconnectEnabled = false
@@ -120,6 +122,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
         startForegroundNotification()
         createOverlayView()
+        startTvHostServer()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -156,6 +159,81 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
         }
         return START_STICKY
+    }
+
+    /**
+     * Each TV exposes its own command endpoint. The legacy outbound connection to
+     * the cashier remains enabled during migration so existing installations keep working.
+     */
+    private fun startTvHostServer() {
+        try {
+            val host = TvHostWebSocketServer(
+                port = 8080,
+                unitIdProvider = { currentUnitId }
+            ) { connection, message ->
+                mainHandler.post { handleHostCommand(connection, message) }
+            }
+            hostServer = host
+            host.start()
+        } catch (error: Exception) {
+            hostServer = null
+            android.util.Log.e("ElvanoTvHost", "Unable to start TV WebSocket host on port 8080", error)
+        }
+    }
+
+    private fun handleHostCommand(connection: WebSocket, rawMessage: String) {
+        if (rawMessage.startsWith("REGISTER:")) {
+            val requestedUnit = rawMessage.removePrefix("REGISTER:").trim().toIntOrNull()
+            if (requestedUnit != null && requestedUnit != currentUnitId) {
+                connection.close(1008, "Unit ID mismatch")
+            }
+            return
+        }
+
+        val json = try { JSONObject(rawMessage) } catch (_: Exception) { return }
+        val requestedUnit = json.optInt("unitId", currentUnitId)
+        if (requestedUnit != currentUnitId) {
+            connection.close(1008, "Unit ID mismatch")
+            return
+        }
+
+        val action = json.optString("action").ifBlank { json.optString("type") }
+        if (action == "REQUEST_SYNC") {
+            serviceScope.launch {
+                val state = sessionRepository.current(currentUnitId)
+                val response = JSONObject().apply {
+                    put("action", "SESSION_SYNC")
+                    put("requestId", json.optString("requestId"))
+                    put("unitId", currentUnitId)
+                    put("serverTimeEpoch", System.currentTimeMillis())
+                    put("session", if (state == null) JSONObject.NULL else JSONObject().apply {
+                        put("sessionId", state.sessionId)
+                        put("customerName", state.customerName)
+                        put("status", state.status)
+                        put("startedAtEpoch", state.startedAtEpoch)
+                        put("endAtEpoch", state.endAtEpoch)
+                        put("pausedRemainingMs", state.pausedRemainingMs)
+                        put("totalDurationMs", state.totalDurationMs)
+                        put("remainingMs", state.remainingMs())
+                        put("updatedAtEpoch", state.updatedAtEpoch)
+                        put("revision", state.revision)
+                    })
+                }
+                try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
+            }
+            return
+        }
+
+        handleCommand(rawMessage)
+        // REQUEST_SYNC is the authoritative confirmation path after command delivery.
+        val ack = JSONObject().apply {
+            put("action", "COMMAND_ACK")
+            put("command", action)
+            put("status", "ACCEPTED")
+            put("unitId", currentUnitId)
+            put("receivedAtEpoch", System.currentTimeMillis())
+        }
+        try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
     }
 
     private fun startForegroundNotification() {
@@ -728,6 +806,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(reconnectRunnable)
         wsClient?.close()
         wsClient = null
+        try { hostServer?.stop(1000) } catch (_: Exception) { }
+        hostServer = null
         tts?.shutdown()
         tone?.release()
         overlayView?.let {
