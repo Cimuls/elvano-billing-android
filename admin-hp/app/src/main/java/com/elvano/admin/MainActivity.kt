@@ -14,6 +14,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -43,7 +45,6 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private lateinit var server: BillingServer
     private lateinit var db: BillingDb
     private lateinit var contentContainer: FrameLayout
     private lateinit var incomeSummaryView: TextView
@@ -468,27 +469,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun startBillingServer() {
         if (serverStarted) return
-        server = BillingServer(8080) { unitId, online ->
-            runOnUiThread {
-                val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
-                unit.isOnline = online
-                updateUnitUI(unit)
-                updateServerStatus()
-                if (online) syncTvState(unit)
-            }
-        }
         try {
-            server.start()
+            ContextCompat.startForegroundService(this, android.content.Intent(this, BillingForegroundService::class.java))
             serverStarted = true
             updateServerStatus()
-            Toast.makeText(this, "Server TV aktif di port 8080", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Layanan billing aktif di latar belakang", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             serverStarted = false
             updateServerStatus()
-            Toast.makeText(this, "Server gagal aktif: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Layanan billing gagal dimulai: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
-
     private fun updateServerStatus() {
         if (!::serverStatusView.isInitialized) return
         val online = units.count { it.isOnline }
@@ -502,7 +493,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun syncTvState(unit: UnitState) {
         if (!unit.isRunning) {
-            server.sendAction(unit.id, "STOP")
+            BillingRuntime.sendAction(unit.id, "STOP")
             return
         }
         val remaining = if (unit.isPaused) unit.remainingSec else
@@ -884,10 +875,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if (serverStarted) {
-            try { server.closeServer() } catch (_: Exception) { }
-            serverStarted = false
-        }
         super.onDestroy()
     }
 
