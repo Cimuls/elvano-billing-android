@@ -502,6 +502,15 @@ class MainActivity : AppCompatActivity() {
                     unit.endAtMillis = System.currentTimeMillis() + remainingMs
                 }
                 "EXPIRED" -> {
+                    // Finalize an expired TV session once if the cashier missed the expiry event.
+                    if (!unit.hasExpired) {
+                        unit.isRunning = true
+                        unit.isPaused = false
+                        unit.remainingSec = 0L
+                        unit.endAtMillis = System.currentTimeMillis()
+                        finishSession(unit, "Waktu habis")
+                        return
+                    }
                     unit.isRunning = false
                     unit.isPaused = false
                     unit.hasExpired = true
