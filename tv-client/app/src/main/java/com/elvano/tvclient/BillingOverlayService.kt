@@ -664,7 +664,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (text.isBlank()) return
 
         val isAlert = json.optString("action") == "ALERT"
-        val background = safeColor(json.optString("backgroundColor", "#172033"), ElvanoTheme.BgSecondary)
+        val backgroundColor = safeColor(json.optString("backgroundColor", "#172033"), ElvanoTheme.BgSecondary)
         val foreground = safeColor(json.optString("textColor", if (isAlert) "#D4FF66" else "#FFFFFF"),
             if (isAlert) ElvanoTheme.LimeGreenLight else Color.WHITE)
         val accent = if (isAlert) ElvanoTheme.FoxOrange else ElvanoTheme.ElectricBlueGlow
@@ -675,7 +675,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(238, Color.red(background), Color.green(background), Color.blue(background)))
+                setColor(Color.argb(238, Color.red(backgroundColor), Color.green(backgroundColor), Color.blue(backgroundColor)))
                 cornerRadius = dp(12).toFloat()
                 setStroke(dp(1), accent)
             }
