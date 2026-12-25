@@ -2,6 +2,7 @@ package com.elvano.admin
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -136,6 +137,11 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(messageActions)
 
+        root.addView(Button(this).apply {
+            text = "ATUR OVERLAY TV"
+            setOnClickListener { showOverlayStyleDialog() }
+        }, LinearLayout.LayoutParams(-1, -2))
+
         val scroll = ScrollView(this)
         val grid = GridLayout(this).apply { columnCount = 2 }
         units.forEach { unit ->
@@ -200,6 +206,7 @@ class MainActivity : AppCompatActivity() {
                 val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                 unit.isOnline = online
                 updateUnitUI(unit)
+                if (online) sendOverlayStyleToUnit(unitId)
             }
         }
         try {
@@ -333,6 +340,57 @@ class MainActivity : AppCompatActivity() {
             else -> unit.customerName
         }
         v.price.text = "Biaya: ${rupiah(calculatePrice(unit))}"
+    }
+
+    private fun showOverlayStyleDialog() {
+        val prefs = getSharedPreferences("overlay_style", MODE_PRIVATE)
+        val saved = try { JSONObject(prefs.getString("style", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 12, 28, 8) }
+        fun field(hintText: String, value: String, numeric: Boolean = false): EditText =
+            EditText(this).apply {
+                hint = hintText
+                setText(value)
+                if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
+            }
+        val title = field("Judul overlay", saved.optString("headerText", "ELVANO STATION"))
+        val headerColor = field("Warna judul (#38BDF8)", saved.optString("headerTextColor", "#38BDF8"))
+        val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 13).toString(), true)
+        val timerColor = field("Warna angka timer (#FFFFFF)", saved.optString("timerTextColor", "#FFFFFF"))
+        val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), true)
+        val bgColor = field("Warna latar overlay (#0F172A)", saved.optString("backgroundColor", "#0F172A"))
+        val alpha = field("Transparansi latar (20–100)", saved.optInt("backgroundAlpha", 80).toString(), true)
+        listOf(title, headerColor, headerSize, timerColor, timerSize, bgColor, alpha).forEach { layout.addView(it) }
+        AlertDialog.Builder(this).setTitle("Kustomisasi Overlay TV")
+            .setView(ScrollView(this).apply { addView(layout) })
+            .setPositiveButton("SIMPAN & TERAPKAN") { _, _ ->
+                val hc = headerColor.text.toString().trim().ifBlank { "#38BDF8" }
+                val tc = timerColor.text.toString().trim().ifBlank { "#FFFFFF" }
+                val bc = bgColor.text.toString().trim().ifBlank { "#0F172A" }
+                try { Color.parseColor(hc); Color.parseColor(tc); Color.parseColor(bc) }
+                catch (_: Exception) {
+                    Toast.makeText(this, "Format warna harus seperti #RRGGBB", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val json = JSONObject().apply {
+                    put("action", "OVERLAY_STYLE")
+                    put("headerText", title.text.toString().trim().ifBlank { "ELVANO STATION" })
+                    put("headerTextColor", hc)
+                    put("headerTextSize", (headerSize.text.toString().toIntOrNull() ?: 13).coerceIn(10, 40))
+                    put("timerTextColor", tc)
+                    put("timerTextSize", (timerSize.text.toString().toIntOrNull() ?: 24).coerceIn(18, 72))
+                    put("backgroundColor", bc)
+                    put("backgroundAlpha", (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(20, 100))
+                }
+                prefs.edit().putString("style", json.toString()).apply()
+                val count = server.sendDisplayMessage(null, json)
+                Toast.makeText(this, "Pengaturan tersimpan dan dikirim ke $count TV online", Toast.LENGTH_LONG).show()
+            }.setNegativeButton("BATAL", null).show()
+    }
+
+    private fun sendOverlayStyleToUnit(unitId: Int) {
+        val raw = getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", null) ?: return
+        try { server.sendDisplayMessage(unitId, JSONObject(raw).apply { put("action", "OVERLAY_STYLE") }) }
+        catch (_: Exception) { }
     }
 
     private fun showMessageEditor(type: String) {
