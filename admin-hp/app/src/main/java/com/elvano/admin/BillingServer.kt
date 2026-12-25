@@ -31,6 +31,7 @@ class BillingServer(
                 previous.close(1000, "Replaced by a newer connection")
             }
             onConnectionChanged(unitId, true)
+            requestSync(unitId)
             return
         }
 
