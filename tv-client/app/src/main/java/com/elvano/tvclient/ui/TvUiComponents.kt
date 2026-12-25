@@ -41,10 +41,22 @@ object TvUiComponents {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dpToPx(context, 10), 0, 0, 0)
         }
-        labels.addView(label(context, unitLabel + " • " + (if (warning) "PERINGATAN" else "SESI BERJALAN"), 13f, Color.rgb(148,163,184), true))
+        labels.addView(label(context, unitLabel + " • " + (if (warning) "PERINGATAN" else "BERMAIN"), 13f, Color.rgb(148,163,184), true).apply { tag = "tv_header" })
         labels.addView(label(context, timeText, 28f * (config.timerScalePercent.coerceIn(85,115) / 100f), Color.WHITE, true).apply {
+            tag = "tv_timer"
             typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
             setPadding(0, dpToPx(context, 3), 0, 0); letterSpacing = 0.015f
+        })
+        labels.addView(label(context, if (warning) "SISA " + timeText.substring(3) + "  —  HUBUNGI ADMIN UNTUK TAMBAH WAKTU" else "AKTIF", 10f, if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.TextSecondary, true).apply {
+            tag = "tv_status"
+            if (warning) {
+                alpha = 1f
+                android.animation.ObjectAnimator.ofFloat(this, View.ALPHA, 1f, 0.58f, 1f).apply {
+                    duration = 1000L
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    start()
+                }
+            }
         })
         card.addView(labels)
         return card
