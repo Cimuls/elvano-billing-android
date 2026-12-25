@@ -121,8 +121,8 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setHintTextColor(ElvanoTheme.TextMuted)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            singleLine = true
-            selectAllOnFocus = true
+            maxLines = 1
+            setSelectAllOnFocus(true)
             setPadding(dp(16), dp(10), dp(16), dp(10))
             background = fieldBackground()
             isFocusable = true
