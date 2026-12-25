@@ -384,7 +384,7 @@ private class CircuitBackdrop(context: Context) : View(context) {
 }
 
 /** Stylized fox mark used as a lightweight fallback while keeping the UI fully offline. */
-private class FoxMascotView(context: Context) : View(context) {
+class FoxMascotView(context: Context) : View(context) {
     private val orange = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 119, 24) }
     private val cream = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 229, 205) }
     private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(14, 22, 34) }
