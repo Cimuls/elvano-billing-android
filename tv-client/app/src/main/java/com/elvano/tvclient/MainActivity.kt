@@ -99,6 +99,8 @@ class MainActivity : AppCompatActivity() {
                 .apply()
             if (!checkOverlayPermission()) return@setOnClickListener
             startConnectionService(unitId, serverIp)
+            connectionStarted = true
+            enterKioskMode()
             Toast.makeText(this, "Pengaturan tersimpan • Unit $unitId", Toast.LENGTH_SHORT).show()
         }
 
