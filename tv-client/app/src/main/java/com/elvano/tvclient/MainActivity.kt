@@ -9,15 +9,20 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
 
+    private val prefs by lazy { getSharedPreferences("elvano_tv", Context.MODE_PRIVATE) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyImmersiveMode()
 
-        val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -53,12 +58,15 @@ class MainActivity : AppCompatActivity() {
             setPadding(24, 16, 24, 16)
         }
 
-        val btnStart = Button(this).apply {
-            text = "SIMPAN & JALANKAN OVERLAY"
+        val status = TextView(this).apply {
+            text = "Mode kiosk aktif • koneksi akan dicoba otomatis"
+            textSize = 13f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 12)
         }
-        val btnTest = Button(this).apply {
-            text = "TEST TIMER 15 DETIK"
-        }
+        val btnStart = Button(this).apply { text = "SIMPAN & HUBUNGKAN" }
+        val btnTest = Button(this).apply { text = "TEST TIMER 15 DETIK" }
 
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -70,35 +78,34 @@ class MainActivity : AppCompatActivity() {
         root.addView(etServerIp, lp)
         root.addView(btnStart, lp)
         root.addView(btnTest, lp)
+        root.addView(status)
         setContentView(root)
 
         btnStart.setOnClickListener {
             val unitId = etUnit.text.toString().toIntOrNull()
             val serverIp = etServerIp.text.toString().trim()
             if (unitId == null || unitId !in 1..6) {
-                etUnit.error = "Masukkan Unit ID 1 sampai 6"
+                etUnit.error = "Masukkan Unit 1 sampai 6"
                 return@setOnClickListener
             }
             if (serverIp.isBlank()) {
                 etServerIp.error = "IP HP Admin wajib diisi"
                 return@setOnClickListener
             }
-            prefs.edit().putInt("unit_id", unitId).putString("server_ip", serverIp).apply()
+            prefs.edit()
+                .putInt("unit_id", unitId)
+                .putString("server_ip", serverIp)
+                .putBoolean("configured", true)
+                .apply()
             if (!checkOverlayPermission()) return@setOnClickListener
-
-            val serviceIntent = Intent(this, BillingOverlayService::class.java).apply {
-                action = "CONNECT"
-                putExtra("unit_id", unitId)
-                putExtra("server_ip", serverIp)
-            }
-            startOverlayService(serviceIntent)
-            Toast.makeText(this, "Overlay dimulai untuk Unit $unitId", Toast.LENGTH_SHORT).show()
+            startConnectionService(unitId, serverIp)
+            Toast.makeText(this, "Pengaturan tersimpan • Unit $unitId", Toast.LENGTH_SHORT).show()
         }
 
         btnTest.setOnClickListener {
             val unitId = etUnit.text.toString().toIntOrNull()
             if (unitId == null || unitId !in 1..6) {
-                etUnit.error = "Masukkan Unit ID 1 sampai 6"
+                etUnit.error = "Masukkan Unit 1 sampai 6"
                 return@setOnClickListener
             }
             if (!checkOverlayPermission()) return@setOnClickListener
@@ -109,6 +116,58 @@ class MainActivity : AppCompatActivity() {
             }
             startOverlayService(testIntent)
         }
+
+        // Restore the billing connection whenever the TV client is opened after boot.
+        if (prefs.getBoolean("configured", false)) {
+            val unitId = prefs.getInt("unit_id", 1)
+            val serverIp = prefs.getString("server_ip", null)
+            if (!serverIp.isNullOrBlank() && checkOverlayPermission()) {
+                startConnectionService(unitId, serverIp)
+            }
+        }
+
+        enterKioskMode()
+    }
+
+    private fun startConnectionService(unitId: Int, serverIp: String) {
+        val serviceIntent = Intent(this, BillingOverlayService::class.java).apply {
+            action = "CONNECT"
+            putExtra("unit_id", unitId)
+            putExtra("server_ip", serverIp)
+        }
+        startOverlayService(serviceIntent)
+    }
+
+    private fun applyImmersiveMode() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
+    }
+
+    private fun enterKioskMode() {
+        try {
+            // Fully locked task mode requires this app to be allowlisted by a Device Owner.
+            // On ordinary TVs Android falls back to user screen-pinning behavior.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) startLockTask()
+        } catch (_: Exception) {
+            // Keep immersive fullscreen even when the TV firmware disallows task pinning.
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyImmersiveMode()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveMode()
     }
 
     private fun checkOverlayPermission(): Boolean {
