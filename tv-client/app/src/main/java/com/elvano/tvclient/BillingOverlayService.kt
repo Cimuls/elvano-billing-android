@@ -283,6 +283,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     // This runs independently from the billing timer so a switch failure
                     // never blocks or cancels the rental session.
                     sendBroadcast(Intent(ElvanoStandbyActivity.ACTION_CLOSE_STANDBY).setPackage(packageName))
+                    if (overlayView == null) createOverlayView()
                     TclHdmiSwitcher.switchToConfiguredInput(this)
                     currentLabel = json.optString("customerName", "Player")
                     sessionTotalSec = json.optLong("seconds", 3600L).coerceAtLeast(0L)
@@ -582,6 +583,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun returnToElvanoStandby() {
+        // Remove billing overlays so the full-screen standby/promotional activity
+        // is visible and the expired console cannot remain playable underneath.
+        removeLock()
+        overlayView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) { }
+        }
+        overlayView = null
         try {
             val intent = Intent(this, ElvanoStandbyActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
