@@ -129,6 +129,11 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ElvanoTheme.LimeGreen)
             letterSpacing = 0.05f
         })
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.elvano_logo_header)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Maskot rubah Elvano Station"
+        }, LinearLayout.LayoutParams(dp(72), dp(48)).apply { rightMargin = dp(8) })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(statusPill("SERVER ON", ElvanoTheme.LimeGreen, Color.rgb(24, 42, 29)))
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
