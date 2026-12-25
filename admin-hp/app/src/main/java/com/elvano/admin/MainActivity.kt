@@ -7,6 +7,12 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -28,6 +34,85 @@ import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.ceil
+
+/**
+ * Lightweight HUD frame used by the native dashboard. Drawn in code so it
+ * scales cleanly across phone densities without adding image assets.
+ */
+private class HudPanelDrawable(
+    private val fill: Int,
+    private val stroke: Int,
+    private val accent: Int,
+    private val density: Float,
+    private val showHex: Boolean = false
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val path = Path()
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) return
+        val d = density
+        val cut = 12f * d
+        rect.set(b.left + d, b.top + d, b.right - d, b.bottom - d)
+        path.reset()
+        path.moveTo(rect.left + cut, rect.top)
+        path.lineTo(rect.right - cut, rect.top)
+        path.lineTo(rect.right, rect.top + cut)
+        path.lineTo(rect.right, rect.bottom - cut)
+        path.lineTo(rect.right - cut, rect.bottom)
+        path.lineTo(rect.left + cut, rect.bottom)
+        path.lineTo(rect.left, rect.bottom - cut)
+        path.lineTo(rect.left, rect.top + cut)
+        path.close()
+
+        paint.style = Paint.Style.FILL
+        paint.color = fill
+        canvas.drawPath(path, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.15f * d
+        paint.color = stroke
+        canvas.drawPath(path, paint)
+
+        // Broken neon rails at the upper and lower edges.
+        paint.strokeWidth = 2.2f * d
+        paint.color = accent
+        canvas.drawLine(rect.left + 15f*d, rect.top + 2f*d, rect.left + 43f*d, rect.top + 2f*d, paint)
+        canvas.drawLine(rect.right - 48f*d, rect.bottom - 2f*d, rect.right - 17f*d, rect.bottom - 2f*d, paint)
+        paint.strokeWidth = 1f * d
+        paint.color = 0x665C7897
+        canvas.drawLine(rect.left + 3f*d, rect.top + 20f*d, rect.left + 3f*d, rect.bottom - 20f*d, paint)
+        canvas.drawLine(rect.right - 3f*d, rect.top + 20f*d, rect.right - 3f*d, rect.bottom - 20f*d, paint)
+
+        if (showHex) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 0.8f * d
+            paint.color = 0x244D7197
+            val radius = 10f * d
+            val startX = rect.right - 58f*d
+            val startY = rect.top + 25f*d
+            for (row in 0..2) for (col in 0..2) {
+                val cx = startX + col * radius * 1.72f + (row % 2) * radius * 0.86f
+                val cy = startY + row * radius * 1.5f
+                val hex = Path()
+                for (i in 0..5) {
+                    val angle = Math.toRadians((60.0 * i) - 30.0)
+                    val x = cx + radius * kotlin.math.cos(angle).toFloat()
+                    val y = cy + radius * kotlin.math.sin(angle).toFloat()
+                    if (i == 0) hex.moveTo(x, y) else hex.lineTo(x, y)
+                }
+                hex.close()
+                canvas.drawPath(hex, paint)
+            }
+        }
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
 
 data class UnitState(
     val id: Int,
@@ -112,7 +197,7 @@ class MainActivity : AppCompatActivity() {
             letterSpacing = 0.04f
         })
         brand.addView(TextView(this).apply {
-            text = "STATION  •  PLAY · CONNECT · REPEAT"
+            text = "PLAY  •  CONNECT  •  REPEAT"
             textSize = 8f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.LimeGreen)
@@ -129,21 +214,21 @@ class MainActivity : AppCompatActivity() {
 
         val metrics = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = rounded(Color.rgb(13, 23, 37), 12, Color.rgb(35, 54, 76))
+            background = HudPanelDrawable(Color.rgb(13, 23, 37), Color.rgb(54, 83, 112), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         metrics.addView(TextView(this).apply {
-            text = "▣  AKTIF: ${activeUnitCountText()} UNIT"
+            text = "${activeUnitCountText()}"
             tag = "active_summary"
-            textSize = 11f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.ElectricBlueGlow)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         metrics.addView(TextView(this).apply {
-            text = "▤  OMZET: ${rupiah(db.todayIncome())}"
+            text = "${rupiah(db.todayIncome())}"
             tag = "income_summary"
-            textSize = 11f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.LimeGreen)
             gravity = Gravity.END
@@ -180,18 +265,18 @@ class MainActivity : AppCompatActivity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(10, 16, 27), 13, Color.rgb(35, 48, 67))
+            background = HudPanelDrawable(Color.rgb(10, 16, 27), Color.rgb(48, 70, 94), ElvanoTheme.LimeGreen, resources.displayMetrics.density)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        nav.addView(actionButton("▦  UNIT", Color.rgb(16, 65, 112)) {
+        nav.addView(actionButton("▦  UNIT", Color.rgb(8, 91, 190)) {
             scroll.smoothScrollTo(0, 0)
-        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(3) })
+        }.apply { background = HudPanelDrawable(Color.rgb(8, 72, 145), ElvanoTheme.ElectricBlueGlow, ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(3) })
         nav.addView(actionButton("◷  RIWAYAT", Color.rgb(24, 34, 49)) {
             showHistoryDialog()
-        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) })
+        }.apply { background = HudPanelDrawable(Color.rgb(22, 34, 50), Color.rgb(67, 88, 111), Color.rgb(67, 88, 111), resources.displayMetrics.density) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) })
         nav.addView(actionButton("⚙  SETTING", Color.rgb(24, 34, 49)) {
             showSettingsMenu()
-        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(3) })
+        }.apply { background = HudPanelDrawable(Color.rgb(22, 34, 50), Color.rgb(67, 88, 111), ElvanoTheme.LimeGreen, resources.displayMetrics.density) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(3) })
         root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         setContentView(root)
     }
@@ -350,9 +435,9 @@ class MainActivity : AppCompatActivity() {
     private fun buildUnitCard(unit: UnitState): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            minimumHeight = dp(132)
-            background = rounded(ElvanoTheme.BgSecondary, 13, ElvanoTheme.BgAlternative)
-            setPadding(dp(9), dp(9), dp(9), dp(8))
+            minimumHeight = dp(146)
+            background = HudPanelDrawable(Color.rgb(15, 25, 41), Color.rgb(57, 83, 111), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density, showHex = true)
+            setPadding(dp(10), dp(10), dp(10), dp(9))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -360,9 +445,10 @@ class MainActivity : AppCompatActivity() {
         }
         header.addView(TextView(this).apply {
             text = "UNIT ${unit.id.toString().padStart(2, '0')}"
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 11f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
+            setPadding(dp(2), dp(5), 0, dp(5))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val status = TextView(this).apply {
             textSize = 8f
@@ -376,31 +462,35 @@ class MainActivity : AppCompatActivity() {
 
         val timer = TextView(this).apply {
             text = "00:00:00"
-            textSize = 20f
-            typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
+            textSize = 21f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
-            setPadding(0, dp(9), 0, dp(3))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(3))
             includeFontPadding = false
             maxLines = 1
         }
         val info = TextView(this).apply {
             textSize = 9f
+            gravity = Gravity.CENTER
             setTextColor(ElvanoTheme.TextSecondary)
+            setPadding(0, dp(2), 0, dp(2))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val price = TextView(this).apply {
-            textSize = 11f
+            textSize = 10f
+            gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.TextPrimary)
-            setPadding(0, dp(5), 0, dp(7))
+            setPadding(0, dp(3), 0, dp(8))
         }
         val control = actionButton("＋ MULAI", ElvanoTheme.ElectricBlue) {
             if (!unit.isRunning) showStartDialog(unit)
         }.apply {
-            textSize = 9f
-            minHeight = dp(32)
-            minimumHeight = dp(32)
+            textSize = 11f
+            minHeight = dp(36)
+            minimumHeight = dp(36)
             setPadding(dp(3), 0, dp(3), 0)
         }
         control.setOnClickListener {
@@ -429,7 +519,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(timer)
         card.addView(info)
         card.addView(price)
-        card.addView(control, LinearLayout.LayoutParams(-1, dp(32)))
+        card.addView(control, LinearLayout.LayoutParams(-1, dp(36)))
         unitViews[unit.id] = UnitCardViews(status, timer, info, price, card, control)
         updateUnitUI(unit)
         return card
@@ -791,7 +881,7 @@ class MainActivity : AppCompatActivity() {
         }
         v.status.setTextColor(statusColor)
         v.status.background = rounded(Color.rgb(9, 16, 26), 30, statusColor)
-        v.card.background = rounded(ElvanoTheme.BgSecondary, 13, borderColor)
+        v.card.background = HudPanelDrawable(Color.rgb(15, 25, 41), borderColor, statusColor, resources.displayMetrics.density, showHex = true)
         v.timer.text = when {
             unit.hasExpired -> "HABIS"
             unit.isRunning -> String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
