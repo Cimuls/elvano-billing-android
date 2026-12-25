@@ -503,7 +503,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Durasi menit"; setText("60"); inputType = InputType.TYPE_CLASS_NUMBER
         }
         layout.addView(name); layout.addView(minutes)
-        AlertDialog.Builder(this).setTitle("Mulai ${unit.label}").setView(layout)
+        val dialog = AlertDialog.Builder(this).setTitle("MULAI • ${unit.label}").setView(layout)
             .setPositiveButton("MULAI") { _, _ ->
                 val mins = minutes.text.toString().toLongOrNull()
                 if (mins == null || mins <= 0L || mins > 1440L) {
@@ -526,7 +526,9 @@ class MainActivity : AppCompatActivity() {
                     sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
                 }
                 updateUnitUI(unit)
-            }.setNegativeButton("BATAL", null).show()
+            }.setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.show()
     }
 
     private fun togglePause(unit: UnitState) {
@@ -557,11 +559,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopUnit(unit: UnitState) {
         if (!unit.isRunning) return
-        AlertDialog.Builder(this).setTitle("Akhiri sesi?")
-            .setMessage("Transaksi ${unit.customerName} akan dicatat.")
+        val dialog = AlertDialog.Builder(this).setTitle("Akhiri sesi?")
+            .setMessage("Transaksi ${unit.customerName} akan dicatat dan TV menerima perintah STOP.")
             .setNegativeButton("BATAL", null)
-            .setPositiveButton("STOP") { _, _ -> finishSession(unit, "Stop kasir") }
-            .show()
+            .setPositiveButton("AKHIRI SESI") { _, _ -> finishSession(unit, "Stop kasir") }
+            .create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(ElvanoTheme.FoxOrange)
+        }
+        dialog.show()
     }
 
     private fun finishSession(unit: UnitState, reason: String) {
