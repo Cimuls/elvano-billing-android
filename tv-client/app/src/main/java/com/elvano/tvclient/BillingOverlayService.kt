@@ -36,6 +36,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var timer: CountDownTimer? = null
     private var tts: TextToSpeech? = null
     private var wsClient: WebSocketClient? = null
+    private var serverUrl: String? = null
+    private var reconnectAttempt = 0
+    private var reconnectEnabled = false
+    private val reconnectRunnable = Runnable {
+        val url = serverUrl
+        if (reconnectEnabled && !url.isNullOrBlank() && wsClient?.isOpen != true) {
+            connectWebSocket(url)
+        }
+    }
     private var tone: ToneGenerator? = null
 
     private lateinit var tvHeader: TextView
@@ -72,11 +81,23 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         when (intent?.action) {
             "CONNECT" -> {
                 val ip = intent.getStringExtra("server_ip")
-                if (!ip.isNullOrBlank()) connectWebSocket("ws://$ip:8080")
+                    ?: getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("server_ip", null)
+                if (!ip.isNullOrBlank()) {
+                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                        .putInt("unit_id", currentUnitId).putString("server_ip", ip).apply()
+                    connectWebSocket("ws://$ip:8080")
+                }
             }
             "TEST" -> {
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
                 startCountdown("Test User", seconds)
+            }
+            null -> {
+                // START_STICKY may recreate the service with a null Intent.
+                val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                currentUnitId = prefs.getInt("unit_id", currentUnitId)
+                val ip = prefs.getString("server_ip", null)
+                if (!ip.isNullOrBlank()) connectWebSocket("ws://$ip:8080")
             }
         }
         return START_STICKY
@@ -148,12 +169,23 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun connectWebSocket(url: String) {
-        wsClient?.close()
+        serverUrl = url
+        reconnectEnabled = true
+        mainHandler.removeCallbacks(reconnectRunnable)
+        try { wsClient?.close() } catch (_: Exception) {}
+        wsClient = null
+
         try {
-            wsClient = object : WebSocketClient(URI(url)) {
+            val client = object : WebSocketClient(URI(url)) {
                 override fun onOpen(handshakedata: ServerHandshake?) {
-                    send("REGISTER:$currentUnitId")
-                    mainHandler.post { tvHeader.text = "UNIT $currentUnitId • ONLINE" }
+                    reconnectAttempt = 0
+                    mainHandler.removeCallbacks(reconnectRunnable)
+                    try {
+                        send("REGISTER:$currentUnitId")
+                        mainHandler.post { tvHeader.text = "UNIT $currentUnitId • ONLINE" }
+                    } catch (_: Exception) {
+                        scheduleReconnect()
+                    }
                 }
 
                 override fun onMessage(message: String?) {
@@ -163,17 +195,34 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onClose(code: Int, reason: String?, remote: Boolean) {
-                    mainHandler.post { tvHeader.text = "UNIT $currentUnitId • OFFLINE" }
+                    mainHandler.post {
+                        tvHeader.text = "UNIT $currentUnitId • OFFLINE • MENYAMBUNG ULANG"
+                        scheduleReconnect()
+                    }
                 }
 
                 override fun onError(ex: Exception?) {
-                    mainHandler.post { tvHeader.text = "UNIT $currentUnitId • ERROR KONEKSI" }
+                    mainHandler.post {
+                        tvHeader.text = "UNIT $currentUnitId • KONEKSI TERGANGGU"
+                        scheduleReconnect()
+                    }
                 }
             }
-            wsClient?.connect()
+            wsClient = client
+            client.connect()
         } catch (_: Exception) {
-            tvHeader.text = "UNIT $currentUnitId • ERROR KONEKSI"
+            tvHeader.text = "UNIT $currentUnitId • MENCOBA KONEKSI"
+            scheduleReconnect()
         }
+    }
+
+    private fun scheduleReconnect() {
+        if (!reconnectEnabled || serverUrl.isNullOrBlank()) return
+        mainHandler.removeCallbacks(reconnectRunnable)
+        // Exponential backoff: 2, 4, 8, 16, then max 30 seconds.
+        val delaySeconds = (2L shl reconnectAttempt.coerceAtMost(4)).coerceAtMost(30L)
+        reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(5)
+        mainHandler.postDelayed(reconnectRunnable, delaySeconds * 1000L)
     }
 
     private fun handleCommand(rawJson: String) {
@@ -318,7 +367,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         timer?.cancel()
         stopAlarm()
+        reconnectEnabled = false
+        mainHandler.removeCallbacks(reconnectRunnable)
         wsClient?.close()
+        wsClient = null
         tts?.shutdown()
         tone?.release()
         overlayView?.let {
