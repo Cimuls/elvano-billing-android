@@ -660,8 +660,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun showMessageOverlay(json: JSONObject) {
         dismissMessageOverlay()
-        val text = json.optString("text", "").trim()
-        if (text.isBlank()) return
+        val messageText = json.optString("text", "").trim()
+        if (messageText.isBlank()) return
 
         val isAlert = json.optString("action") == "ALERT"
         val backgroundColor = safeColor(json.optString("backgroundColor", "#172033"), ElvanoTheme.BgSecondary)
@@ -691,7 +691,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             })
         }
         card.addView(TextView(this).apply {
-            this.text = text
+            this.text = messageText
             textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 20f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER_VERTICAL
