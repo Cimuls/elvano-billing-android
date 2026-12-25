@@ -124,6 +124,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
+        if (intent == null) {
+            currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                .getInt("unit_id", currentUnitId)
+        }
         if (!sessionRestoreStarted) {
             sessionRestoreStarted = true
             restorePersistedSession()
