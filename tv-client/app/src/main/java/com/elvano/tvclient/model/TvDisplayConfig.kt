@@ -33,7 +33,15 @@ data class TvDisplayConfig(
     val offlineBehavior: String = "CONTINUE_LOCAL",
     val ratePs3PerHour: Int = 5000,
     val ratePs4PerHour: Int = 7000,
-    val rateSteamDeckPerHour: Int = 7000
+    val rateSteamDeckPerHour: Int = 7000,
+    val brandLogoBase64: String = "",
+    val standbyMascotBase64: String = "",
+    val expiredMascotBase64: String = "",
+    val standbyBackgroundBase64: String = "",
+    val expiredBackgroundBase64: String = "",
+    val standbyMessage: String = "SIAP DIMAINKAN",
+    val expiredTitle: String = "WAKTU HABIS",
+    val expiredMessage: String = "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
 ) {
     companion object {
         private const val PREF_NAME = "elvano_tv_config"
@@ -67,7 +75,15 @@ data class TvDisplayConfig(
                 offlineBehavior = json.optString("offlineBehavior", "CONTINUE_LOCAL"),
                 ratePs3PerHour = json.optInt("ratePs3PerHour", 5000),
                 ratePs4PerHour = json.optInt("ratePs4PerHour", 7000),
-                rateSteamDeckPerHour = json.optInt("rateSteamDeckPerHour", 7000)
+                rateSteamDeckPerHour = json.optInt("rateSteamDeckPerHour", 7000),
+                brandLogoBase64 = json.optString("brandLogoBase64", ""),
+                standbyMascotBase64 = json.optString("standbyMascotBase64", ""),
+                expiredMascotBase64 = json.optString("expiredMascotBase64", ""),
+                standbyBackgroundBase64 = json.optString("standbyBackgroundBase64", ""),
+                expiredBackgroundBase64 = json.optString("expiredBackgroundBase64", ""),
+                standbyMessage = json.optString("standbyMessage", "SIAP DIMAINKAN"),
+                expiredTitle = json.optString("expiredTitle", "WAKTU HABIS"),
+                expiredMessage = json.optString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.")
             )
         }
 
