@@ -498,15 +498,15 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { action() }
         }
 
-    private fun brandedButtonBackground(accent: Int): android.graphics.drawable.StateListDrawable {
+    private fun brandedButtonBackground(baseColor: Int): android.graphics.drawable.StateListDrawable {
         fun shape(fill: Int, stroke: Int, width: Int = 1) =
             rounded(fill, 10).apply { setStroke(dp(width), stroke) }
         return android.graphics.drawable.StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), shape(Color.rgb(7, 22, 42), ElvanoTheme.LimeGreen, 2))
             addState(intArrayOf(android.R.attr.state_focused), shape(Color.rgb(12, 38, 65), ElvanoTheme.ElectricBlueGlow, 2))
-            addState(intArrayOf(android.R.attr.state_hovered), shape(Color.rgb(17, 43, 69), accent, 2))
+            addState(intArrayOf(android.R.attr.state_hovered), shape(Color.rgb(17, 43, 69), ElvanoTheme.ElectricBlueGlow, 2))
             addState(intArrayOf(-android.R.attr.state_enabled), shape(Color.rgb(30, 41, 59), ElvanoTheme.TextMuted))
-            addState(intArrayOf(), shape(color, accent))
+            addState(intArrayOf(), shape(baseColor, ElvanoTheme.BgAlternative))
         }
     }
 
@@ -1066,7 +1066,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAlertComposer(){
         val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
-        val target=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))}
+        val target=Spinner(this).apply{
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))
+            background=rounded(ElvanoTheme.BgSecondary,9,Color.rgb(43,67,94))
+            setPadding(dp(10),dp(7),dp(10),dp(7))
+        }
         panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
         val bg=settingsField(panel,"WARNA LATAR","#172033","#172033");val fg=settingsField(panel,"WARNA TULISAN","#D4FF66","#D4FF66")
         val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
