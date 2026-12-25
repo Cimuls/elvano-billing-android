@@ -34,7 +34,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val etUnit = EditText(this).apply {
-            hint = "Unit ID (1 - 6)"
+            hint = "Nomor Unit (1 - 6)"
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(prefs.getInt("unit_id", 1).toString())
             setTextColor(Color.WHITE)
