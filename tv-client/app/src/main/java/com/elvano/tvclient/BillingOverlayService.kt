@@ -149,13 +149,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = 24
-            y = 24
+            // Anchor directly to the top-right edge; avoid unnecessary inset.
+            x = 0
+            y = 0
         }
 
         overlayView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 16, 28, 16)
+            // Compact inner spacing keeps the HUD close to the screen edge.
+            setPadding(12, 8, 12, 8)
             setBackgroundColor(Color.parseColor("#CC0F172A"))
         }
         tvHeader = TextView(this).apply {
@@ -204,14 +206,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
                 override fun onClose(code: Int, reason: String?, remote: Boolean) {
                     mainHandler.post {
-                        updateHeader("OFFLINE • MENYAMBUNG ULANG")
+                        updateHeader("OFFLINE")
                         scheduleReconnect()
                     }
                 }
 
                 override fun onError(ex: Exception?) {
                     mainHandler.post {
-                        updateHeader("KONEKSI TERGANGGU")
+                        updateHeader("OFFLINE")
                         scheduleReconnect()
                     }
                 }
@@ -219,7 +221,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             wsClient = client
             client.connect()
         } catch (_: Exception) {
-            updateHeader("MENCOBA KONEKSI")
+            updateHeader("OFFLINE")
             scheduleReconnect()
         }
     }
