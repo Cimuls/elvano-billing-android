@@ -2,6 +2,8 @@ package com.elvano.admin
 
 import android.content.Context
 import android.content.Intent
+import org.json.JSONArray
+import kotlin.math.ceil
 
 /**
  * Process-wide socket owner. The foreground service starts it; Activities only observe
@@ -19,7 +21,9 @@ object BillingRuntime {
         if (server != null) return true
         return try {
             val app = context.applicationContext
-            val instance = BillingServer(8080) { unitId, online ->
+            lateinit var instance: BillingServer
+            instance = BillingServer(8080) { unitId, online ->
+                if (online) syncUnitSnapshot(app, instance, unitId)
                 app.sendBroadcast(Intent(ACTION_TV_CONNECTION).apply {
                     setPackage(app.packageName)
                     putExtra(EXTRA_UNIT_ID, unitId)
@@ -31,6 +35,33 @@ object BillingRuntime {
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun syncUnitSnapshot(context: Context, socket: BillingServer, unitId: Int) {
+        try {
+            val raw = context.getSharedPreferences("sessions", Context.MODE_PRIVATE)
+                .getString("data", null) ?: run {
+                    socket.sendAction(unitId, "STOP")
+                    return
+                }
+            val array = JSONArray(raw)
+            val item = (0 until array.length()).asSequence()
+                .map { array.getJSONObject(it) }
+                .firstOrNull { it.optInt("id") == unitId }
+            if (item == null || !item.optBoolean("running")) {
+                socket.sendAction(unitId, "STOP")
+                return
+            }
+            val paused = item.optBoolean("paused")
+            val remaining = if (paused) item.optLong("remaining") else {
+                val millis = (item.optLong("end") - System.currentTimeMillis()).coerceAtLeast(0L)
+                ceil(millis / 1000.0).toLong()
+            }
+            socket.sendAction(unitId, "START", item.optString("name", "Player"), remaining)
+            if (paused) socket.sendAction(unitId, "PAUSE")
+        } catch (_: Exception) {
+            // A malformed local snapshot must not take down the LAN server.
         }
     }
 
