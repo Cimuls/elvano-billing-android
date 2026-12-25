@@ -383,7 +383,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun showStandbyScreen() {
         if (standbyView != null) return
         removeOverlayCard()
-        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, hostServer != null)
+        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, hostServer != null, TvDisplayConfig.load(this))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
@@ -472,6 +472,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "CONFIG_UPDATE" -> {
                     TvDisplayConfig.save(this, rawJson)
                     refreshConfiguredOverlay()
+                    if (sessionStatus == "IDLE") {
+                        removeStandbyScreen()
+                        showStandbyScreen()
+                    } else if (sessionStatus == "EXPIRED") {
+                        removeLock()
+                        showLockScreen()
+                    }
                     applyOverlayStyle(json, true)
                 }
                 "START" -> startPersistedSession(
@@ -760,98 +767,19 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun showLockScreen() {
         if (lockView != null) return
-
+        val totalHours = sessionTotalSec / 3600L
+        val totalMinutes = (sessionTotalSec % 3600L) / 60L
+        val durationText = if (totalHours > 0L) totalHours.toString() + " Jam" + (if (totalMinutes > 0L) " " + totalMinutes + " Menit" else "") else totalMinutes.toString() + " Menit"
+        val summary = if (sessionTotalSec > 0L) "Total: " + durationText + " • " + currentCostText() else ""
+        val view = TvUiComponents.createLockScreen(this, currentUnitId, summary, TvDisplayConfig.load(this))
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.CENTER
-        }
-
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(5, 10, 19))
-            setPadding(32, 24, 32, 24)
-        }
-        val accentTop = View(this).apply {
-            setBackgroundColor(ElvanoTheme.ElectricBlue)
-        }
-        root.addView(accentTop, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 4, Gravity.TOP
-        ))
-        val accentBottom = View(this).apply {
-            setBackgroundColor(ElvanoTheme.LimeGreen)
-        }
-        root.addView(accentBottom, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 3, Gravity.BOTTOM
-        ))
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(36, 30, 36, 30)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(14, 23, 38))
-                setStroke(2, ElvanoTheme.ElectricBlue)
-                cornerRadius = 24f
-            }
-        }
-        card.addView(ImageView(this).apply {
-            setImageResource(R.drawable.elvano_logo_header)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            contentDescription = "Maskot rubah Elvano Station"
-            setPadding(0, 0, 0, 10)
-        }, LinearLayout.LayoutParams(dp(210), dp(140)))
-        card.addView(TextView(this).apply {
-            text = "WAKTU HABIS"
-            textSize = 30f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(ElvanoTheme.FoxOrange)
-            letterSpacing = 0.04f
-        })
-        val platform = when (currentUnitId) {
-            in 1..4 -> "PLAYSTATION 3"
-            5 -> "PLAYSTATION 4"
-            else -> "STEAM DECK"
-        }
-        card.addView(TextView(this).apply {
-            text = "UNIT ${currentUnitId.toString().padStart(2, '0')}  •  $platform"
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(0, 8, 0, 8)
-        })
-        card.addView(TextView(this).apply {
-            text = "Silakan hubungi kasir untuk menambah waktu bermain."
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(173, 188, 208))
-            setPadding(0, 4, 0, 18)
-        })
-        card.addView(TextView(this).apply {
-            text = "ELVANO STATION  •  PLAY  •  CONNECT  •  REPEAT"
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(ElvanoTheme.ElectricBlueGlow)
-            letterSpacing = 0.06f
-        })
-
-        val cardParams = FrameLayout.LayoutParams(
-            dp(760), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
-        )
-        root.addView(card, cardParams)
-        lockView = root
-        windowManager.addView(lockView, params)
+        ).apply { gravity = Gravity.CENTER }
+        lockView = view
+        try { windowManager.addView(view, params) } catch (_: Exception) { lockView = null }
     }
 
     private fun removeLock() {
