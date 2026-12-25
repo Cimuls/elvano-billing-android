@@ -436,35 +436,71 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (text.isBlank()) return
 
         val background = safeColor(json.optString("backgroundColor", "#080B12"), Color.rgb(8, 11, 18))
-        val foreground = safeColor(json.optString("textColor", "#FFFFFF"), Color.WHITE)
-
-        // Pesan dibuat seperti notifikasi kecil, bukan layer yang menutupi permainan.
+        val foreground = safeColor(json.optString("textColor", "#F8FAFC"), Color.rgb(248, 250, 252))
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 12, 18, 12)
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(14), dp(22), dp(14))
             this.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(242, Color.red(background), Color.green(background), Color.blue(background)))
-                cornerRadius = 14f
+                setColor(Color.argb(246, Color.red(background), Color.green(background), Color.blue(background)))
+                cornerRadius = dp(16).toFloat()
                 setStroke(dp(2), ElvanoTheme.ElectricBlue)
             }
         }
         card.addView(TextView(this).apply {
+            text = "ELVANO STATION"
+            gravity = Gravity.CENTER
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            letterSpacing = 0.10f
+            setTextColor(ElvanoTheme.LimeGreen)
+        })
+        card.addView(View(this).apply {
+            setBackgroundColor(ElvanoTheme.ElectricBlue)
+        }, LinearLayout.LayoutParams(dp(48), dp(3)).apply {
+            topMargin = dp(8); bottomMargin = dp(10)
+        })
+        val imageData = json.optString("imageBase64", "")
+        if (imageData.isNotBlank()) {
+            try {
+                val bytes = Base64.decode(imageData, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bitmap != null) {
+                    card.addView(ImageView(this).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        adjustViewBounds = true
+                    }, LinearLayout.LayoutParams(dp(260), dp(130)).apply {
+                        bottomMargin = dp(10)
+                    })
+                }
+            } catch (_: Exception) { }
+        }
+        card.addView(TextView(this).apply {
             this.text = text
-            textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 22f)
+            textSize = json.optDouble("textSize", 20.0).toFloat().coerceIn(16f, 28f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             setTextColor(foreground)
             maxLines = 3
-            setPadding(4, 2, 4, 2)
+            setPadding(dp(4), dp(2), dp(4), dp(2))
             setShadowLayer(2f, 1f, 1f, Color.BLACK)
         }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
+        card.addView(TextView(this).apply {
+            text = "PLAY  •  CONNECT  •  REPEAT"
+            gravity = Gravity.CENTER
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setTextColor(ElvanoTheme.ElectricBlueGlow)
+            setPadding(0, dp(10), 0, 0)
+        })
 
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.78f).toInt(),
+            (resources.displayMetrics.widthPixels * 0.62f).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -475,7 +511,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 76
+            y = dp(42)
         }
         messageView = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
