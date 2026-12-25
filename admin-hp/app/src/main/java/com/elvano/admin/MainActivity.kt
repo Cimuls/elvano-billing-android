@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingImageBase64 = ""
     private var pendingBrandingKey = ""
     private var pendingAlertImageBase64 = ""
+    private var dashboardLogoView: ImageView? = null
 
     private data class UnitCardViews(
         val status: TextView,
@@ -205,12 +206,13 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ElvanoTheme.LimeGreen)
             letterSpacing = 0.05f
         })
-        header.addView(ImageView(this).apply {
+        dashboardLogoView = ImageView(this).apply {
             val custom = decodeBrandingBitmap(getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", ""))
             if (custom != null) setImageBitmap(custom) else setImageResource(R.drawable.elvano_logo_header)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Logo Elvano Station"
-        }, LinearLayout.LayoutParams(dp(72), dp(48)).apply { rightMargin = dp(8) })
+        }
+        header.addView(dashboardLogoView, LinearLayout.LayoutParams(dp(72), dp(48)).apply { rightMargin = dp(8) })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(statusPill("TV DIRECT", ElvanoTheme.LimeGreen, Color.rgb(24, 42, 29)))
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
@@ -434,6 +436,8 @@ class MainActivity : AppCompatActivity() {
     private fun syncBrandingAssets(): Int {
         val assets = getSharedPreferences("branding_assets", MODE_PRIVATE)
         val style = try { JSONObject(getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val customLogo = decodeBrandingBitmap(assets.getString("brandLogoBase64", ""))
+        dashboardLogoView?.let { if (customLogo != null) it.setImageBitmap(customLogo) else it.setImageResource(R.drawable.elvano_logo_header) }
         val config = TvDisplayConfig(
             brandName = style.optString("headerText", "ELVANO STATION"),
             accentColorHex = style.optString("headerTextColor", "#0866FF"),
