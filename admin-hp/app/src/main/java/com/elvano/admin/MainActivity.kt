@@ -343,6 +343,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showUnitControlDialog(unit: UnitState) {
         val panel = settingsPanel()
+        var controlDialog: AlertDialog? = null
         val actions = listOf(
             Triple(if (unit.isPaused) "LANJUTKAN SESI" else "JEDA SESI",
                 if (unit.isPaused) "Lanjutkan hitung mundur unit" else "Hentikan timer sementara", ElvanoTheme.ElectricBlue),
@@ -351,6 +352,7 @@ class MainActivity : AppCompatActivity() {
         )
         actions.forEachIndexed { index, item ->
             val button = actionButton(item.first, item.third) {
+                controlDialog?.dismiss()
                 when (index) {
                     0 -> togglePause(unit)
                     1 -> addTime(unit, 900L)
@@ -372,8 +374,9 @@ class MainActivity : AppCompatActivity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle("KONTROL • UNIT " + unit.id.toString().padStart(2, '0'))
             .setView(panel)
-.setNegativeButton("TUTUP", null)
-.create()
+            .setNegativeButton("TUTUP", null)
+            .create()
+        controlDialog = dialog
         dialog.setOnShowListener { styleDialog(dialog) }
         dialog.show()
     }
