@@ -55,6 +55,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var tone: ToneGenerator? = null
 
     private lateinit var tvHeader: TextView
+    private lateinit var tvStatus: TextView
     private lateinit var tvTimer: TextView
     private val mainHandler = Handler(Looper.getMainLooper())
     private var currentUnitId = 1
@@ -149,13 +150,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = 24
-            y = 24
+            x = 6
+            y = 18
         }
 
         overlayView = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(28, 16, 28, 16)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(16, 9, 16, 9)
             setBackgroundColor(Color.parseColor("#CC0F172A"))
         }
         tvHeader = TextView(this).apply {
@@ -163,14 +165,23 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
         }
+        tvStatus = TextView(this).apply {
+            text = "●"
+            textSize = 10f
+            setPadding(0, 0, 7, 0)
+        }
         tvTimer = TextView(this).apply {
             text = "--:--:--"
             setTextColor(Color.WHITE)
-            textSize = 24f
+            textSize = 23f
             typeface = Typeface.MONOSPACE
         }
+        overlayView?.addView(tvStatus)
         overlayView?.addView(tvHeader)
-        overlayView?.addView(tvTimer)
+        overlayView?.addView(tvTimer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { leftMargin = 12 })
         windowManager.addView(overlayView, params)
         applyOverlayStyle(loadOverlayStyle(), false)
         updateHeader("STANDBY")
@@ -327,7 +338,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (!::tvHeader.isInitialized) return
         val style = loadOverlayStyle()
         val prefix = style.optString("headerText", "ELVANO STATION").trim()
-        tvHeader.text = listOf(prefix, "UNIT $currentUnitId", status).filter { it.isNotBlank() }.joinToString(" • ")
+        tvHeader.text = "UNIT $currentUnitId"
+        if (::tvStatus.isInitialized) {
+            val statusColor = when {
+                status == "ONLINE" -> Color.parseColor("#A3E635")
+                status.contains("HABIS") -> Color.parseColor("#EF4444")
+                status == "STANDBY" || status == "PAUSED" -> Color.parseColor("#94A3B8")
+                else -> Color.parseColor("#F59E0B")
+            }
+            tvStatus.setTextColor(statusColor)
+        }
     }
 
     private fun styledBackgroundColor(): Int {
