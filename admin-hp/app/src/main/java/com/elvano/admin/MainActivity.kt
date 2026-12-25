@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Maskot rubah Elvano Station"
         }, LinearLayout.LayoutParams(dp(72), dp(48)).apply { rightMargin = dp(8) })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(statusPill("SERVER ON", ElvanoTheme.LimeGreen, Color.rgb(24, 42, 29)))
+        header.addView(statusPill("TV DIRECT", ElvanoTheme.LimeGreen, Color.rgb(24, 42, 29)))
         root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
         val metrics = LinearLayout(this).apply {
