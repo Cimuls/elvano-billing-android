@@ -669,7 +669,7 @@ class MainActivity : AppCompatActivity() {
                 backgroundTintList = android.content.res.ColorStateList.valueOf(ElvanoTheme.ElectricBlue)
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
                 setPadding(0, dp(3), 0, dp(3))
-                singleLine = true
+                setSingleLine(true)
             }
             wrap.addView(edit)
             panel.addView(wrap, LinearLayout.LayoutParams(-1, -2).apply {
