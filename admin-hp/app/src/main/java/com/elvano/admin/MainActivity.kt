@@ -580,6 +580,7 @@ class MainActivity : AppCompatActivity() {
                         finishSession(unit, "Waktu habis")
                         return
                     }
+                    tvConnections.sendAction(unitId, "STOP")
                     unit.isRunning = false
                     unit.isPaused = false
                     unit.hasExpired = true
@@ -723,6 +724,9 @@ class MainActivity : AppCompatActivity() {
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
+        if (reason == "Waktu habis" && tvConnections.isUnitOnline(unit.id)) {
+            tvConnections.sendAction(unit.id, "STOP")
+        }
         sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
