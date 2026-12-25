@@ -34,7 +34,15 @@ data class TvDisplayConfig(
     val themeMode: String = "DARK",
     val adminPin: String = "1234",
     val reconnectIntervalSec: Int = 5,
-    val offlineBehavior: String = "CONTINUE_LOCAL"
+    val offlineBehavior: String = "CONTINUE_LOCAL",
+    val brandLogoBase64: String = "",
+    val standbyMascotBase64: String = "",
+    val expiredMascotBase64: String = "",
+    val standbyBackgroundBase64: String = "",
+    val expiredBackgroundBase64: String = "",
+    val standbyMessage: String = "SIAP DIMAINKAN",
+    val expiredTitle: String = "WAKTU HABIS",
+    val expiredMessage: String = "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
 ) {
     fun toJson(): String = JSONObject().apply {
         put("type", "CONFIG_UPDATE")
@@ -68,5 +76,13 @@ data class TvDisplayConfig(
         put("adminPin", adminPin)
         put("reconnectIntervalSec", reconnectIntervalSec)
         put("offlineBehavior", offlineBehavior)
+        put("brandLogoBase64", brandLogoBase64)
+        put("standbyMascotBase64", standbyMascotBase64)
+        put("expiredMascotBase64", expiredMascotBase64)
+        put("standbyBackgroundBase64", standbyBackgroundBase64)
+        put("expiredBackgroundBase64", expiredBackgroundBase64)
+        put("standbyMessage", standbyMessage)
+        put("expiredTitle", expiredTitle)
+        put("expiredMessage", expiredMessage)
     }.toString()
 }
