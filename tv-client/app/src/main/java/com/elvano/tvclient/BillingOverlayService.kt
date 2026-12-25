@@ -32,10 +32,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import org.java_websocket.WebSocket
-import org.java_websocket.client.WebSocketClient
-import org.java_websocket.handshake.ServerHandshake
 import org.json.JSONObject
-import java.net.URI
 import java.util.Locale
 import com.elvano.tvclient.data.ElvanoSessionDatabase
 import com.elvano.tvclient.data.SessionEntity
@@ -55,17 +52,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
-    private var wsClient: WebSocketClient? = null
     private var hostServer: TvHostWebSocketServer? = null
-    private var serverUrl: String? = null
-    private var reconnectAttempt = 0
-    private var reconnectEnabled = false
-    private val reconnectRunnable = Runnable {
-        val url = serverUrl
-        if (reconnectEnabled && !url.isNullOrBlank() && wsClient?.isOpen != true) {
-            connectWebSocket(url)
-        }
-    }
     private var tone: ToneGenerator? = null
 
     private lateinit var tvHeader: TextView
@@ -122,7 +109,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
         startForegroundNotification()
         createOverlayView()
-        startTvHostServer()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -131,7 +117,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
                 .getInt("unit_id", currentUnitId)
         }
-        if (hostServer == null) startTvHostServer()\n        if (!sessionRestoreStarted) {
+        if (hostServer == null) startTvHostServer()
+        if (!sessionRestoreStarted) {
             sessionRestoreStarted = true
             restorePersistedSession()
         }
@@ -360,14 +347,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try {
             val json = JSONObject(rawJson)
             when (json.optString("action").ifBlank { json.optString("type") }) {
-                "HOST_AUTH" -> {
-                    val token = json.optString("token")
-                    if (token.length >= 32) {
-                        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                            .putString("host_auth_token", token).apply()
-                    }
-                }
-                "REQUEST_SYNC" -> sendSessionSync(wsClient, json.optString("requestId"))
                 "CONFIG_UPDATE" -> {
                     TvDisplayConfig.save(this, rawJson)
                     refreshConfiguredOverlay()
@@ -510,7 +489,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     status.contains("MENCOBA") || status.contains("ULANG") ->
                     Color.parseColor("#F59E0B")
                 status == "STANDBY" || status == "PAUSED" ||
-                    status == "ONLINE" || wsClient?.isOpen == true ->
+                    status == "ONLINE" ->
                     Color.parseColor("#A3E635")
                 else -> Color.parseColor("#94A3B8")
             }
@@ -780,10 +759,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         dismissMessageOverlay()
-        reconnectEnabled = false
-        mainHandler.removeCallbacks(reconnectRunnable)
-        wsClient?.close()
-        wsClient = null
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
         tts?.shutdown()
