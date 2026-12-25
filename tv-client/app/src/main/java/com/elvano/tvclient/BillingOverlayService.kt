@@ -482,6 +482,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         overlayView?.setBackgroundColor(styledBackgroundColor())
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun showLockScreen() {
         if (lockView != null) return
 
