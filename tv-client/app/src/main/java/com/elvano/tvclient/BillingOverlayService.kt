@@ -391,7 +391,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(18, 12, 18, 12)
-            background = android.graphics.drawable.GradientDrawable().apply {
+            this.background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.argb(190, Color.red(background), Color.green(background), Color.blue(background)))
                 cornerRadius = 14f
                 setStroke(1, Color.argb(90, 255, 255, 255))
@@ -400,7 +400,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         card.addView(TextView(this).apply {
             this.text = text
             textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 22f)
-            typeface = Typeface.DEFAULT_MEDIUM
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             setTextColor(foreground)
             maxLines = 3
