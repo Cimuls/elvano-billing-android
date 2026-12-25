@@ -428,7 +428,7 @@ class MainActivity : AppCompatActivity() {
         val pickImage = Button(this).apply {
             text = "PILIH / GANTI GAMBAR"
             setOnClickListener {
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+                val intent = Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
                 startActivityForResult(Intent.createChooser(intent, "Pilih gambar pesan"), 7101)
             }
         }
