@@ -14,9 +14,9 @@ class BillingForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        startForeground(NOTIFICATION_ID, notification("Menyiapkan server TV…"))
         sessionRecovery = BillingSessionRecovery(this)
         sessionRecovery.start()
-        startForeground(NOTIFICATION_ID, notification("Menyiapkan server TV…"))
         val started = BillingRuntime.start(applicationContext)
         val manager = getSystemService(NotificationManager::class.java)
         manager.notify(NOTIFICATION_ID, notification(
