@@ -13,11 +13,14 @@ class PricingCalculatorTest {
         assertEquals(2L, PricingCalculator.billedBlocks(60L * 60L))
         assertEquals(3L, PricingCalculator.billedBlocks(90L * 60L))
         assertEquals(0L, PricingCalculator.billedBlocks(0L))
+        assertEquals(1_800L, PricingCalculator.roundedDurationSeconds(1L))
+        assertEquals(3_600L, PricingCalculator.roundedDurationSeconds(31L * 60L))
+        assertEquals(5_400L, PricingCalculator.roundedDurationSeconds(61L * 60L))
     }
 
     @Test fun calculatesPs3AndPs4RatesWithoutFloatingPointCurrency() {
         assertEquals(5_000L, PricingCalculator.calculate(5_000L, 60L * 60L))
-        assertEquals(2_500L, PricingCalculator.calculate(5_000L, 31L * 60L))
+        assertEquals(5_000L, PricingCalculator.calculate(5_000L, 31L * 60L))
         assertEquals(7_000L, PricingCalculator.calculate(7_000L, 60L * 60L))
         assertEquals(3_500L, PricingCalculator.calculate(7_000L, 1L))
     }
