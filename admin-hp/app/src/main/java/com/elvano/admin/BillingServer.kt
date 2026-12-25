@@ -12,7 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 class BillingServer(
     port: Int = 8080,
     private val onConnectionChanged: (unitId: Int, isOnline: Boolean) -> Unit,
-    private val onSessionSync: (unitId: Int, payload: JSONObject) -> Unit = { _, _ -> }
+    private val onSessionSync: (unitId: Int, payload: JSONObject) -> Unit = { _, _ -> },
+    private val hostAuthToken: String = ""
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
 
     private val connectedTvs = ConcurrentHashMap<Int, WebSocket>()
@@ -31,6 +32,14 @@ class BillingServer(
                 previous.close(1000, "Replaced by a newer connection")
             }
             onConnectionChanged(unitId, true)
+            if (hostAuthToken.isNotBlank()) {
+                try {
+                    conn.send(JSONObject().apply {
+                        put("action", "HOST_AUTH")
+                        put("token", hostAuthToken)
+                    }.toString())
+                } catch (_: Exception) { }
+            }
             requestSync(unitId)
             return
         }
