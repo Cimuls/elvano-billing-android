@@ -378,53 +378,59 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun showMessageOverlay(json: JSONObject) {
         dismissMessageOverlay()
         val text = json.optString("text", "").trim()
-        val background = safeColor(json.optString("backgroundColor", "#0F172A"), Color.rgb(15, 23, 42))
+        if (text.isBlank()) return
+
+        val background = safeColor(json.optString("backgroundColor", "#172033"), Color.rgb(23, 32, 51))
         val foreground = safeColor(json.optString("textColor", "#FFFFFF"), Color.WHITE)
-        val imageData = json.optString("imageBase64", "")
-        val root = FrameLayout(this).apply { setBackgroundColor(background) }
-        if (imageData.isNotBlank()) {
-            try {
-                val bytes = Base64.decode(imageData, Base64.DEFAULT)
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                if (bitmap != null) {
-                    root.addView(ImageView(this).apply {
-                        setImageBitmap(bitmap)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        adjustViewBounds = true
-                    }, FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    ))
-                }
-            } catch (_: Exception) { }
+
+        // Pesan dibuat seperti notifikasi kecil, bukan layer yang menutupi permainan.
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(18, 12, 18, 12)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(190, Color.red(background), Color.green(background), Color.blue(background)))
+                cornerRadius = 14f
+                setStroke(1, Color.argb(90, 255, 255, 255))
+            }
         }
-        if (text.isNotBlank()) {
-            root.addView(TextView(this).apply {
-                this.text = text
-                textSize = json.optDouble("textSize", 34.0).toFloat().coerceIn(18f, 64f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setTextColor(foreground)
-                setPadding(48, 36, 48, 36)
-                setShadowLayer(8f, 2f, 2f, Color.BLACK)
-            }, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-        }
+        card.addView(TextView(this).apply {
+            this.text = text
+            textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 22f)
+            typeface = Typeface.DEFAULT_MEDIUM
+            gravity = Gravity.CENTER
+            setTextColor(foreground)
+            maxLines = 3
+            setPadding(4, 2, 4, 2)
+            setShadowLayer(2f, 1f, 1f, Color.BLACK)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+            (resources.displayMetrics.widthPixels * 0.78f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        )
-        messageView = root
-        try { windowManager.addView(root, params) } catch (_: Exception) { messageView = null; return }
-        val duration = json.optLong("durationMs", 8000L).coerceIn(2000L, 60000L)
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = 76
+        }
+        messageView = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(card, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        try { windowManager.addView(messageView, params) } catch (_: Exception) { messageView = null; return }
+        val duration = json.optLong("durationMs", 5000L).coerceIn(2000L, 15000L)
         val dismiss = Runnable { dismissMessageOverlay() }
         messageDismissRunnable = dismiss
         mainHandler.postDelayed(dismiss, duration)
@@ -476,20 +482,30 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun showLockScreen() {
         if (lockView != null) return
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.OPAQUE
-        )
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = 28
+        }
         lockView = TextView(this).apply {
-            text = "WAKTU HABIS\nUNIT $currentUnitId\n\nSilakan hubungi kasir Elvano Station."
-            textSize = 32f
+            text = "WAKTU HABIS  •  UNIT $currentUnitId"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.BLACK)
+            setPadding(18, 10, 18, 10)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(185, 20, 20, 20))
+                cornerRadius = 12f
+            }
         }
         windowManager.addView(lockView, params)
     }
