@@ -282,6 +282,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     // Switch the TV to the configured console HDMI input immediately.
                     // This runs independently from the billing timer so a switch failure
                     // never blocks or cancels the rental session.
+                    sendBroadcast(Intent(ElvanoStandbyActivity.ACTION_CLOSE_STANDBY).setPackage(packageName))
                     TclHdmiSwitcher.switchToConfiguredInput(this)
                     currentLabel = json.optString("customerName", "Player")
                     sessionTotalSec = json.optLong("seconds", 3600L).coerceAtLeast(0L)
@@ -364,7 +365,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 if (::tvTimer.isInitialized) tvTimer.text = "HABIS"
                 refreshConfiguredOverlay()
                 updateHeader("WAKTU HABIS")
+
+                // Lock the console immediately, then return the TV to Elvano's
+                // Android standby screen. The session remains expired until a
+                // new START command arrives.
                 showLockScreen()
+                returnToElvanoStandby()
                 startAlarm()
             }
         }.start()
@@ -572,6 +578,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         updateHeader("STANDBY")
         tvTimer.text = "--:--:--"
         overlayView?.setBackgroundColor(styledBackgroundColor())
+        returnToElvanoStandby()
+    }
+
+    private fun returnToElvanoStandby() {
+        try {
+            val intent = Intent(this, ElvanoStandbyActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(intent)
+        } catch (error: Exception) {
+            android.util.Log.e("ElvanoStandby", "Unable to open standby screen", error)
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
