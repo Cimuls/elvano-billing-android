@@ -224,6 +224,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try {
             val json = JSONObject(rawJson)
             when (json.optString("action")) {
+                "PING" -> {
+                    try {
+                        wsClient?.takeIf { it.isOpen }?.send(
+                            JSONObject().put("action", "PONG")
+                                .put("sentAt", json.optLong("sentAt"))
+                                .put("unitId", currentUnitId).toString()
+                        )
+                    } catch (_: Exception) { /* Next heartbeat retries naturally. */ }
+                }
+                "PONG" -> Unit
                 "START" -> {
                     currentCustomer = json.optString("customerName", "Player").ifBlank { "Player" }
                     startSession(currentCustomer, json.optLong("seconds", 3600L))
