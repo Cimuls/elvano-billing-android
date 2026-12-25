@@ -23,7 +23,7 @@ import kotlin.math.ceil
 data class UnitState(
     val id: Int,
     val label: String,
-    val hourlyRate: Int,
+    val hourlyRate: Long,
     var isOnline: Boolean = false,
     var isRunning: Boolean = false,
     var isPaused: Boolean = false,
@@ -34,29 +34,43 @@ data class UnitState(
 )
 
 class MainActivity : AppCompatActivity() {
-    private val units = listOf(
-        UnitState(1, "Unit 1 • PS3", 5000),
-        UnitState(2, "Unit 2 • PS3", 5000),
-        UnitState(3, "Unit 3 • PS3", 5000),
-        UnitState(4, "Unit 4 • PS4", 7000),
-        UnitState(5, "Unit 5 • PS4", 7000),
-        UnitState(6, "Unit 6 • Steam Deck", 7000)
-    )
+    // Unit definitions live in UnitCatalog so device labels and tariffs cannot drift apart.
+    private val units = UnitCatalog.defaults.map { definition ->
+        UnitState(
+            id = definition.id,
+            label = definition.displayLabel,
+            hourlyRate = definition.hourlyRate
+        )
+    }
+
     private lateinit var server: BillingServer
     private lateinit var db: BillingDb
+    private lateinit var contentContainer: FrameLayout
+    private lateinit var incomeSummaryView: TextView
+    private lateinit var serverStatusView: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val unitViews = mutableMapOf<Int, UnitCardViews>()
     private var serverStarted = false
-    private var totalIncome = 0L
+    private var selectedTab = AdminTab.DASHBOARD
+
+    private enum class AdminTab(val title: String) {
+        DASHBOARD("Dashboard"),
+        TRANSACTIONS("Transaksi"),
+        CUSTOMERS("Pelanggan"),
+        REPORTS("Laporan"),
+        SETTINGS("Pengaturan")
+    }
 
     private data class UnitCardViews(
-        val status: TextView, val timer: TextView, val info: TextView, val price: TextView
+        val status: TextView,
+        val timer: TextView,
+        val info: TextView,
+        val price: TextView
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = BillingDb(this)
-        totalIncome = db.totalIncome()
         restoreSessions()
         showPinDialog()
     }
@@ -84,96 +98,370 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    /** Root shell: persistent top bar, page container, and five-item bottom navigation. */
     private fun initDashboard() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(10, 15, 28))
-            setPadding(16, 16, 16, 12)
+            setBackgroundColor(ElvanoDesign.background)
         }
-        val header = TextView(this).apply {
-            text = "ELVANO STATION • KASIR\nWebSocket: ${getLocalIpAddress()}:8080"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(56, 189, 248))
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 8)
-        }
-        root.addView(header)
-        val summary = TextView(this).apply {
-            text = "PENDAPATAN HARI INI: ${rupiah(db.todayIncome())}"
-            tag = "income_summary"
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(74, 222, 128))
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 12)
-        }
-        root.addView(summary)
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply {
-            text = "RIWAYAT"; setOnClickListener { showHistoryDialog() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "UBAH PIN"; setOnClickListener { changePinDialog() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(actions)
 
-        val scroll = ScrollView(this)
-        val grid = GridLayout(this).apply { columnCount = 2 }
-        units.forEach { unit ->
-            val card = buildUnitCard(unit)
-            val params = GridLayout.LayoutParams().apply {
-                width = 0
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(5, 5, 5, 5)
-            }
-            grid.addView(card, params)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(12))
+            setBackgroundColor(ElvanoDesign.surface)
         }
-        scroll.addView(grid)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brand = TextView(this).apply {
+            text = "ELVANO STATION"
+            ElvanoDesign.styleText(this, 18f, ElvanoDesign.textPrimary, true)
+            letterSpacing = 0.06f
+        }
+        val serverState = TextView(this).apply {
+            text = "● MENYIAPKAN"
+            ElvanoDesign.styleText(this, 10f, ElvanoDesign.textSecondary, true)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        serverStatusView = serverState
+        brandRow.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        brandRow.addView(serverState)
+        val subtitle = TextView(this).apply {
+            text = "PLAY  •  CONNECT  •  REPEAT"
+            ElvanoDesign.styleText(this, 10f, ElvanoDesign.accent, true)
+            letterSpacing = 0.12f
+            setPadding(0, dp(5), 0, 0)
+        }
+        header.addView(brandRow)
+        header.addView(subtitle)
+        root.addView(header)
+
+        contentContainer = FrameLayout(this).apply {
+            setPadding(dp(16), dp(14), dp(16), dp(8))
+        }
+        root.addView(contentContainer, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(5), dp(7), dp(5), dp(7))
+            setBackgroundColor(ElvanoDesign.surface)
+        }
+        AdminTab.values().forEach { tab ->
+            val item = TextView(this).apply {
+                text = tab.title
+                gravity = Gravity.CENTER
+                textSize = 10f
+                setPadding(dp(2), dp(12), dp(2), dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { selectTab(tab) }
+                tag = "nav_${tab.name}"
+            }
+            bottomNav.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(bottomNav)
         setContentView(root)
+        selectTab(AdminTab.DASHBOARD)
+        updateBottomNavigation()
+    }
+
+    private fun selectTab(tab: AdminTab) {
+        selectedTab = tab
+        unitViews.clear()
+        when (tab) {
+            AdminTab.DASHBOARD -> renderDashboard()
+            AdminTab.TRANSACTIONS -> renderTransactions()
+            AdminTab.CUSTOMERS -> renderCustomers()
+            AdminTab.REPORTS -> renderReports()
+            AdminTab.SETTINGS -> renderSettings()
+        }
+        updateBottomNavigation()
+    }
+
+    private fun updateBottomNavigation() {
+        val root = findViewById<View>(android.R.id.content) as? LinearLayout ?: return
+        val nav = root.getChildAt(root.childCount - 1) as? LinearLayout ?: return
+        AdminTab.values().forEach { tab ->
+            val item = nav.findViewWithTag<TextView>("nav_${tab.name}") ?: return@forEach
+            val active = selectedTab == tab
+            item.setTextColor(if (active) ElvanoDesign.primary else ElvanoDesign.textSecondary)
+            item.typeface = Typeface.create("sans-serif", if (active) Typeface.BOLD else Typeface.NORMAL)
+            item.background = if (active) ElvanoDesign.rounded(this, ElvanoDesign.elevated, 12)
+                else ElvanoDesign.rounded(this, Color.TRANSPARENT, 12)
+        }
+    }
+
+    private fun renderDashboard() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val title = TextView(this).apply {
+            text = "Dashboard"
+            ElvanoDesign.styleText(this, 23f, ElvanoDesign.textPrimary, true)
+        }
+        val ip = TextView(this).apply {
+            text = "SERVER  ${getLocalIpAddress()}:8080"
+            ElvanoDesign.styleText(this, 10f, ElvanoDesign.textSecondary, true)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        titleRow.addView(ip)
+        page.addView(titleRow)
+
+        val summaryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        val incomeCard = summaryCard("PENDAPATAN HARI INI", rupiah(db.todayIncome()), ElvanoDesign.success)
+        incomeSummaryView = incomeCard.second
+        summaryRow.addView(incomeCard.first, LinearLayout.LayoutParams(0, dp(76), 1f))
+        val activeCount = units.count { it.isRunning }
+        val activeCard = summaryCard("UNIT BERMAIN", "$activeCount / 6", ElvanoDesign.primary)
+        summaryRow.addView(activeCard.first, LinearLayout.LayoutParams(0, dp(76), 1f).apply {
+            marginStart = dp(8)
+        })
+        page.addView(summaryRow)
+
+        val section = TextView(this).apply {
+            text = "STASIUN RENTAL"
+            ElvanoDesign.styleText(this, 12f, ElvanoDesign.textSecondary, true)
+            letterSpacing = 0.08f
+            setPadding(0, dp(3), 0, dp(8))
+        }
+        page.addView(section)
+
+        val scroll = ScrollView(this).apply { isFillViewport = false }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        units.forEach { unit ->
+            list.addView(buildUnitCard(unit), LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(10)
+            })
+        }
+        scroll.addView(list)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        contentContainer.removeAllViews()
+        contentContainer.addView(page)
+    }
+
+    private fun summaryCard(label: String, value: String, valueColor: Int): Pair<View, TextView> {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = ElvanoDesign.outlined(this@MainActivity, ElvanoDesign.surface, ElvanoDesign.divider, 14)
+        }
+        val caption = TextView(this).apply {
+            text = label
+            ElvanoDesign.styleText(this, 9f, ElvanoDesign.textSecondary, true)
+        }
+        val amount = TextView(this).apply {
+            text = value
+            ElvanoDesign.styleText(this, 17f, valueColor, true)
+            setPadding(0, dp(5), 0, 0)
+        }
+        card.addView(caption)
+        card.addView(amount)
+        return card to amount
     }
 
     private fun buildUnitCard(unit: UnitState): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(30, 41, 59))
-            setPadding(10, 10, 10, 10)
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            ElvanoDesign.applyCard(this@MainActivity, this)
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = unit.label; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            text = unit.label
+            ElvanoDesign.styleText(this, 16f, ElvanoDesign.textPrimary, true)
         }
-        val status = TextView(this).apply { textSize = 11f }
+        val status = TextView(this).apply {
+            textSize = 10f
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(status)
         val timer = TextView(this).apply {
-            text = "00:00:00"; textSize = 21f; typeface = Typeface.MONOSPACE
-            setTextColor(Color.rgb(56, 189, 248))
+            text = "00:00:00"
+            textSize = 29f
+            typeface = Typeface.MONOSPACE
+            setTextColor(ElvanoDesign.primary)
+            setPadding(0, dp(7), 0, dp(2))
         }
-        val info = TextView(this).apply { textSize = 12f; setTextColor(Color.LTGRAY) }
+        val info = TextView(this).apply {
+            textSize = 12f
+            setTextColor(ElvanoDesign.textSecondary)
+        }
         val price = TextView(this).apply {
-            textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(74, 222, 128))
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoDesign.success)
+            setPadding(0, dp(5), 0, dp(9))
         }
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row1.addView(Button(this).apply {
-            text = "START"; setOnClickListener { showStartDialog(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row1.addView(Button(this).apply {
-            text = "PAUSE / LANJUT"; setOnClickListener { togglePause(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(Button(this).apply {
-            text = "+15 MENIT"; setOnClickListener { addTime(unit, 900L) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(Button(this).apply {
-            text = "STOP"; setOnClickListener { stopUnit(unit) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(title); card.addView(status); card.addView(timer)
-        card.addView(info); card.addView(price); card.addView(row1); card.addView(row2)
+        card.addView(top)
+        card.addView(timer)
+        card.addView(info)
+        card.addView(price)
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(actionButton(if (unit.isRunning) "KELOLA" else "MULAI", ElvanoDesign.primary) {
+            if (unit.isRunning) showManageDialog(unit) else showStartDialog(unit)
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        actions.addView(actionButton(if (unit.isPaused) "LANJUT" else "PAUSE", ElvanoDesign.textSecondary) {
+            togglePause(unit)
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
+        actions.addView(actionButton("+30 MNT", ElvanoDesign.success) {
+            addTime(unit, 1_800L)
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
+        card.addView(actions)
+
         unitViews[unit.id] = UnitCardViews(status, timer, info, price)
         updateUnitUI(unit)
         return card
     }
+
+    private fun actionButton(label: String, color: Int, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(color)
+            background = ElvanoDesign.rounded(this@MainActivity, ElvanoDesign.elevated, 10)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+    private fun renderTransactions() {
+        val page = pageColumn("Transaksi")
+        val rows = db.latestTransactions(100)
+        if (rows.isEmpty()) {
+            page.addView(emptyState("Belum ada transaksi", "Transaksi rental yang selesai akan muncul di sini."))
+        } else {
+            rows.forEach { row ->
+                val card = simpleInfoCard(row.first, "${row.second} • ${row.third}", rupiah(row.fourth))
+                page.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+        }
+        contentContainer.removeAllViews()
+        val scroll = ScrollView(this)
+        scroll.addView(page)
+        contentContainer.addView(scroll)
+    }
+
+    private fun renderCustomers() {
+        val page = pageColumn("Pelanggan")
+        val rows = db.latestTransactions(200)
+        val customers = rows.map { it.second }.filter { it.isNotBlank() && it != "Player" }.distinct()
+        if (customers.isEmpty()) {
+            page.addView(emptyState("Belum ada data pelanggan", "Nama pelanggan akan tercatat dari transaksi rental."))
+        } else {
+            customers.forEach { name ->
+                val visits = rows.count { it.second == name }
+                page.addView(simpleInfoCard(name, "$visits transaksi tercatat", ""), LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+        }
+        contentContainer.removeAllViews()
+        val scroll = ScrollView(this)
+        scroll.addView(page)
+        contentContainer.addView(scroll)
+    }
+
+    private fun renderReports() {
+        val page = pageColumn("Laporan")
+        val today = db.todayIncome()
+        val all = db.totalIncome()
+        val sessions = db.latestTransactions(10000).size
+        page.addView(simpleInfoCard("Pendapatan hari ini", "Akumulasi transaksi tanggal ini", rupiah(today)))
+        page.addView(simpleInfoCard("Total pendapatan tersimpan", "Seluruh transaksi dalam database lokal", rupiah(all)),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        page.addView(simpleInfoCard("Transaksi tercatat", "Jumlah transaksi yang tersimpan", sessions.toString()),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        page.addView(TextView(this).apply {
+            text = "Laporan berdasarkan database lokal perangkat. Sinkronisasi cloud belum diaktifkan."
+            ElvanoDesign.styleText(this, 11f, ElvanoDesign.textSecondary)
+            setPadding(0, dp(12), 0, 0)
+        })
+        contentContainer.removeAllViews()
+        val scroll = ScrollView(this)
+        scroll.addView(page)
+        contentContainer.addView(scroll)
+    }
+
+    private fun renderSettings() {
+        val page = pageColumn("Pengaturan")
+        page.addView(simpleInfoCard("Server WebSocket", "Port 8080 • IP ${getLocalIpAddress()}", if (serverStarted) "AKTIF" else "TIDAK AKTIF"))
+        page.addView(simpleInfoCard("Inventaris unit", "PS1–PS4: PS3 • PS5: PS4 • PS6: Steam Deck", "6 UNIT"))
+        page.addView(simpleInfoCard("Tarif rental", "PS3 Rp5.000/jam • PS4 & Steam Deck Rp7.000/jam", "Pembulatan 30 menit"))
+        val pinButton = actionButton("UBAH PIN KASIR", ElvanoDesign.primary) { changePinDialog() }
+        page.addView(pinButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        contentContainer.removeAllViews()
+        val scroll = ScrollView(this)
+        scroll.addView(page)
+        contentContainer.addView(scroll)
+    }
+
+    private fun pageColumn(titleText: String): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        val title = TextView(this@MainActivity).apply {
+            text = titleText
+            ElvanoDesign.styleText(this, 23f, ElvanoDesign.textPrimary, true)
+            setPadding(0, 0, 0, dp(14))
+        }
+        addView(title)
+    }
+
+    private fun emptyState(title: String, message: String): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(28), dp(18), dp(28))
+            background = ElvanoDesign.rounded(this@MainActivity, ElvanoDesign.surface, 14)
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                gravity = Gravity.CENTER
+                ElvanoDesign.styleText(this, 15f, ElvanoDesign.textPrimary, true)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = message
+                gravity = Gravity.CENTER
+                ElvanoDesign.styleText(this, 12f, ElvanoDesign.textSecondary)
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
+
+    private fun simpleInfoCard(title: String, subtitle: String, value: String): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            ElvanoDesign.applyCard(this@MainActivity, this)
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                ElvanoDesign.styleText(this, 14f, ElvanoDesign.textPrimary, true)
+            })
+            if (subtitle.isNotBlank()) addView(TextView(this@MainActivity).apply {
+                text = subtitle
+                ElvanoDesign.styleText(this, 11f, ElvanoDesign.textSecondary)
+                setPadding(0, dp(4), 0, 0)
+            })
+            if (value.isNotBlank()) addView(TextView(this@MainActivity).apply {
+                text = value
+                ElvanoDesign.styleText(this, 15f, ElvanoDesign.success, true)
+                setPadding(0, dp(7), 0, 0)
+            })
+        }
+
+    private fun dp(value: Int): Int = ElvanoDesign.dp(this, value)
 
     private fun startBillingServer() {
         if (serverStarted) return
@@ -182,15 +470,26 @@ class MainActivity : AppCompatActivity() {
                 val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                 unit.isOnline = online
                 updateUnitUI(unit)
+                updateServerStatus()
             }
         }
         try {
             server.start()
             serverStarted = true
+            updateServerStatus()
             Toast.makeText(this, "Server TV aktif di port 8080", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
+            serverStarted = false
+            updateServerStatus()
             Toast.makeText(this, "Server gagal aktif: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun updateServerStatus() {
+        if (!::serverStatusView.isInitialized) return
+        val online = units.count { it.isOnline }
+        serverStatusView.text = if (serverStarted) "● SERVER AKTIF  $online/6 TV" else "● SERVER OFFLINE"
+        serverStatusView.setTextColor(if (serverStarted) ElvanoDesign.success else ElvanoDesign.danger)
     }
 
     private fun startTicker() {
@@ -204,9 +503,9 @@ class MainActivity : AppCompatActivity() {
                         updateUnitUI(unit)
                     }
                 }
-                (findViewById<View>(android.R.id.content) as? LinearLayout)
-                    ?.findViewWithTag<TextView>("income_summary")
-                    ?.text = "PENDAPATAN HARI INI: ${rupiah(db.todayIncome())}"
+                if (::incomeSummaryView.isInitialized) {
+                    incomeSummaryView.text = rupiah(db.todayIncome())
+                }
                 handler.postDelayed(this, 1000L)
             }
         })
@@ -218,13 +517,17 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(28, 12, 28, 8)
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
         }
-        val name = EditText(this).apply { hint = "Nama pelanggan" }
+        val name = EditText(this).apply { hint = "Nama pelanggan (opsional)" }
         val minutes = EditText(this).apply {
-            hint = "Durasi menit"; setText("60"); inputType = InputType.TYPE_CLASS_NUMBER
+            hint = "Durasi menit"
+            setText("60")
+            inputType = InputType.TYPE_CLASS_NUMBER
         }
-        layout.addView(name); layout.addView(minutes)
+        layout.addView(name)
+        layout.addView(minutes)
         AlertDialog.Builder(this).setTitle("Mulai ${unit.label}").setView(layout)
             .setPositiveButton("MULAI") { _, _ ->
                 val mins = minutes.text.toString().toLongOrNull()
@@ -238,20 +541,44 @@ class MainActivity : AppCompatActivity() {
                 unit.billedSec = seconds
                 unit.remainingSec = seconds
                 unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
-                unit.isRunning = true; unit.isPaused = false
+                unit.isRunning = true
+                unit.isPaused = false
                 persistSessions()
                 if (!server.sendAction(unit.id, "START", customer, seconds)) {
                     Toast.makeText(this, "TV Unit ${unit.id} offline. Timer kasir tetap berjalan.", Toast.LENGTH_LONG).show()
                 }
                 updateUnitUI(unit)
+                selectTab(AdminTab.DASHBOARD)
             }.setNegativeButton("BATAL", null).show()
+    }
+
+    private fun showManageDialog(unit: UnitState) {
+        val options = arrayOf(
+            if (unit.isPaused) "Lanjutkan sesi" else "Pause sesi",
+            "Tambah 30 menit",
+            "Akhiri sesi"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("${unit.label} • ${unit.customerName}")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> togglePause(unit)
+                    1 -> addTime(unit, 1_800L)
+                    2 -> stopUnit(unit)
+                }
+            }
+            .setNegativeButton("TUTUP", null)
+            .show()
     }
 
     private fun togglePause(unit: UnitState) {
         if (!unit.isRunning) return
         if (!unit.isPaused) {
             unit.remainingSec = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            if (unit.remainingSec == 0L) { finishSession(unit, "Waktu habis"); return }
+            if (unit.remainingSec == 0L) {
+                finishSession(unit, "Waktu habis")
+                return
+            }
             unit.isPaused = true
             server.sendAction(unit.id, "PAUSE")
         } else {
@@ -259,18 +586,21 @@ class MainActivity : AppCompatActivity() {
             unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
             server.sendAction(unit.id, "RESUME")
         }
-        persistSessions(); updateUnitUI(unit)
+        persistSessions()
+        updateUnitUI(unit)
     }
 
     private fun addTime(unit: UnitState, seconds: Long) {
         if (!unit.isRunning) return
-        if (!unit.isPaused) unit.remainingSec =
-            ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+        if (!unit.isPaused) {
+            unit.remainingSec = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+        }
         unit.remainingSec += seconds
         unit.billedSec += seconds
         if (!unit.isPaused) unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
         server.sendAction(unit.id, "ADD_TIME", seconds = seconds)
-        persistSessions(); updateUnitUI(unit)
+        persistSessions()
+        updateUnitUI(unit)
     }
 
     private fun stopUnit(unit: UnitState) {
@@ -286,42 +616,46 @@ class MainActivity : AppCompatActivity() {
         if (!unit.isRunning) return
         val price = calculatePrice(unit)
         db.insertTransaction(unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
-        totalIncome = db.totalIncome()
         server.sendAction(unit.id, "STOP")
-        unit.isRunning = false; unit.isPaused = false
-        unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
-        persistSessions(); updateUnitUI(unit)
+        unit.isRunning = false
+        unit.isPaused = false
+        unit.customerName = ""
+        unit.remainingSec = 0L
+        unit.billedSec = 0L
+        unit.endAtMillis = 0L
+        persistSessions()
+        updateUnitUI(unit)
         Toast.makeText(this, "Transaksi tersimpan: ${rupiah(price)}", Toast.LENGTH_SHORT).show()
+        if (selectedTab == AdminTab.DASHBOARD) renderDashboard()
     }
 
-    private fun calculatePrice(unit: UnitState): Long {
-        if (unit.billedSec <= 0L) return 0L
-        val halfHours = ceil(unit.billedSec / 1800.0).toLong()
-        return halfHours * (unit.hourlyRate / 2L)
-    }
+    private fun calculatePrice(unit: UnitState): Long =
+        PricingCalculator.calculate(unit.hourlyRate, unit.billedSec)
 
     private fun updateUnitUI(unit: UnitState) {
-        val v = unitViews[unit.id] ?: return
-        v.status.text = if (unit.isOnline) "● ONLINE" else "● OFFLINE"
-        v.status.setTextColor(if (unit.isOnline) Color.rgb(74, 222, 128) else Color.rgb(248, 113, 113))
+        val views = unitViews[unit.id] ?: return
+        val connection = if (unit.isOnline) "TV ONLINE" else "TV OFFLINE"
+        val session = when {
+            !unit.isRunning -> "TERSEDIA"
+            unit.isPaused -> "PAUSE"
+            else -> "BERMAIN"
+        }
+        views.status.text = "● $session  •  $connection"
+        views.status.setTextColor(
+            when {
+                !unit.isOnline -> ElvanoDesign.textSecondary
+                unit.isRunning && !unit.isPaused -> ElvanoDesign.primary
+                else -> ElvanoDesign.success
+            }
+        )
         val sec = unit.remainingSec.coerceAtLeast(0L)
-        v.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
-        v.info.text = when {
-            !unit.isRunning -> "Standby"
-            unit.isPaused -> "${unit.customerName} • PAUSE"
-            else -> unit.customerName
+        views.timer.text = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600L, (sec % 3600L) / 60L, sec % 60L)
+        views.info.text = when {
+            !unit.isRunning -> "Siap menerima pelanggan"
+            unit.isPaused -> "${unit.customerName}  •  TIMER DIJEDA"
+            else -> "Pelanggan: ${unit.customerName}"
         }
-        v.price.text = "Biaya: ${rupiah(calculatePrice(unit))}"
-    }
-
-    private fun showHistoryDialog() {
-        val rows = db.latestTransactions(100)
-        val content = if (rows.isEmpty()) "Belum ada transaksi." else rows.joinToString("\n\n") {
-            "${it.first}\n${it.second} • ${it.third}\n${rupiah(it.fourth)}"
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Riwayat • Total pendapatan: ${rupiah(db.totalIncome())}")
-            .setMessage(content).setPositiveButton("TUTUP", null).show()
+        views.price.text = "Biaya berjalan: ${rupiah(calculatePrice(unit))}"
     }
 
     private fun changePinDialog() {
@@ -332,8 +666,9 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle("Ubah PIN kasir").setView(input)
             .setPositiveButton("SIMPAN") { _, _ ->
                 val pin = input.text.toString()
-                if (pin.length < 4) Toast.makeText(this, "PIN minimal 4 angka", Toast.LENGTH_SHORT).show()
-                else {
+                if (pin.length < 4) {
+                    Toast.makeText(this, "PIN minimal 4 angka", Toast.LENGTH_SHORT).show()
+                } else {
                     getSharedPreferences("admin", MODE_PRIVATE).edit().putString("pin", pin).apply()
                     Toast.makeText(this, "PIN berhasil diperbarui", Toast.LENGTH_SHORT).show()
                 }
@@ -342,11 +677,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun persistSessions() {
         val array = JSONArray()
-        units.forEach { u ->
+        units.forEach { unit ->
             array.put(JSONObject().apply {
-                put("id", u.id); put("running", u.isRunning); put("paused", u.isPaused)
-                put("name", u.customerName); put("remaining", u.remainingSec)
-                put("billed", u.billedSec); put("end", u.endAtMillis)
+                put("id", unit.id)
+                put("running", unit.isRunning)
+                put("paused", unit.isPaused)
+                put("name", unit.customerName)
+                put("remaining", unit.remainingSec)
+                put("billed", unit.billedSec)
+                put("end", unit.endAtMillis)
             })
         }
         getSharedPreferences("sessions", MODE_PRIVATE).edit().putString("data", array.toString()).apply()
@@ -355,45 +694,47 @@ class MainActivity : AppCompatActivity() {
     private fun restoreSessions() {
         val raw = getSharedPreferences("sessions", MODE_PRIVATE).getString("data", null) ?: return
         try {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) {
-                val item = arr.getJSONObject(i)
-                val u = units.firstOrNull { it.id == item.optInt("id") } ?: continue
-                u.isRunning = item.optBoolean("running")
-                u.isPaused = item.optBoolean("paused")
-                u.customerName = item.optString("name")
-                u.remainingSec = item.optLong("remaining")
-                u.billedSec = item.optLong("billed")
-                u.endAtMillis = item.optLong("end")
-                if (u.isRunning && !u.isPaused) {
-                    u.remainingSec = ((u.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-                    if (u.remainingSec == 0L) {
-                        // Expired while app was closed: record once after login.
-                        // Keep it active here; ticker finalizes it after the dashboard appears.
-                        u.endAtMillis = System.currentTimeMillis()
-                    }
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val unit = units.firstOrNull { it.id == item.optInt("id") } ?: continue
+                unit.isRunning = item.optBoolean("running")
+                unit.isPaused = item.optBoolean("paused")
+                unit.customerName = item.optString("name")
+                unit.remainingSec = item.optLong("remaining")
+                unit.billedSec = item.optLong("billed")
+                unit.endAtMillis = item.optLong("end")
+                if (unit.isRunning && !unit.isPaused) {
+                    unit.remainingSec = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+                    if (unit.remainingSec == 0L) unit.endAtMillis = System.currentTimeMillis()
                 }
             }
-        } catch (_: Exception) { }
+        } catch (_: Exception) {
+            // Keep the app usable if an old/corrupt session snapshot cannot be parsed.
+        }
     }
 
     private fun getLocalIpAddress(): String {
         return try {
             @Suppress("DEPRECATION")
-            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             @Suppress("DEPRECATION")
-            val ip = wm.connectionInfo.ipAddress
+            val ip = wifiManager.connectionInfo.ipAddress
             Formatter.formatIpAddress(ip).takeIf { it != "0.0.0.0" } ?: "Periksa Wi-Fi"
-        } catch (_: Exception) { "Periksa Wi-Fi" }
+        } catch (_: Exception) {
+            "Periksa Wi-Fi"
+        }
     }
 
     private fun rupiah(value: Long): String =
-        NumberFormat.getCurrencyInstance(Locale("in", "ID")).apply { maximumFractionDigits = 0 }.format(value)
+        NumberFormat.getCurrencyInstance(Locale("in", "ID"))
+            .apply { maximumFractionDigits = 0 }
+            .format(value)
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (serverStarted) {
-            try { server.closeServer() } catch (_: Exception) {}
+            try { server.closeServer() } catch (_: Exception) { }
             serverStarted = false
         }
         super.onDestroy()
@@ -401,6 +742,7 @@ class MainActivity : AppCompatActivity() {
 
     private inner class BillingDb(context: Context) :
         android.database.sqlite.SQLiteOpenHelper(context, "elvano_billing.db", null, 1) {
+
         override fun onCreate(db: android.database.sqlite.SQLiteDatabase) {
             db.execSQL("""CREATE TABLE transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -409,32 +751,44 @@ class MainActivity : AppCompatActivity() {
                 amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL
             )""")
         }
+
         override fun onUpgrade(db: android.database.sqlite.SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
         fun insertTransaction(id: Int, label: String, customer: String, seconds: Long, amount: Long, reason: String) {
             val values = android.content.ContentValues().apply {
-                put("unit_id", id); put("unit_label", label); put("customer", customer)
-                put("billed_seconds", seconds); put("amount", amount); put("reason", reason)
+                put("unit_id", id)
+                put("unit_label", label)
+                put("customer", customer)
+                put("billed_seconds", seconds)
+                put("amount", amount)
+                put("reason", reason)
                 put("created_at", System.currentTimeMillis())
             }
             writableDatabase.insert("transactions", null, values)
         }
-        fun totalIncome(): Long = readableDatabase.rawQuery("SELECT COALESCE(SUM(amount),0) FROM transactions", null).use {
-            if (it.moveToFirst()) it.getLong(0) else 0L
-        }
-        fun todayIncome(): Long = readableDatabase.rawQuery(
-            "SELECT COALESCE(SUM(amount),0) FROM transactions WHERE date(created_at/1000,'unixepoch','localtime')=date('now','localtime')", null
+
+        fun totalIncome(): Long = readableDatabase.rawQuery(
+            "SELECT COALESCE(SUM(amount),0) FROM transactions", null
         ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+
+        fun todayIncome(): Long = readableDatabase.rawQuery(
+            "SELECT COALESCE(SUM(amount),0) FROM transactions WHERE date(created_at/1000,'unixepoch','localtime')=date('now','localtime')",
+            null
+        ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+
         fun latestTransactions(limit: Int): List<Quad<String, String, String, Long>> {
             val result = mutableListOf<Quad<String, String, String, Long>>()
             readableDatabase.rawQuery(
                 "SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount FROM transactions ORDER BY id DESC LIMIT ?",
                 arrayOf(limit.toString())
-            ).use { c ->
-                while (c.moveToNext()) result.add(Quad(c.getString(0), c.getString(1), c.getString(2), c.getLong(3)))
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    result.add(Quad(cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getLong(3)))
+                }
             }
             return result
         }
     }
+
     private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 }
