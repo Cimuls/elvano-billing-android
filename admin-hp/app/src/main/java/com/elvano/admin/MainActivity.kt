@@ -277,12 +277,13 @@ class MainActivity : AppCompatActivity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
+            setBackgroundColor(ElvanoTheme.BgPrimary)
         }
         units.forEach { unit ->
             val block = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = rounded(Color.rgb(15, 25, 40), 9, Color.rgb(42, 64, 88))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = rounded(ElvanoTheme.BgSecondary, 11, Color.rgb(43, 67, 94))
             }
             block.addView(TextView(this).apply {
                 text = "UNIT ${unit.id} • ${unit.label}"
@@ -295,8 +296,14 @@ class MainActivity : AppCompatActivity() {
                 setSingleLine(true)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 setText(prefs.getString("unit_${unit.id}_ip", ""))
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
+                setTextColor(ElvanoTheme.TextPrimary)
+                setHintTextColor(ElvanoTheme.TextMuted)
+                background = rounded(Color.rgb(8, 14, 24), 8, Color.rgb(39, 61, 86))
+                backgroundTintList = null
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                textSize = 13f
+                isFocusable = true
+                isFocusableInTouchMode = true
             }
             fields[unit.id] = ip
             block.addView(ip)
@@ -313,6 +320,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("SIMPAN & HUBUNGKAN", null)
             .create()
         dialog.setOnShowListener {
+            styleDialog(dialog)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val values = fields.mapValues { it.value.text.toString().trim() }
                 val invalid = values.entries.firstOrNull { (_, ip) ->
@@ -477,7 +485,7 @@ class MainActivity : AppCompatActivity() {
             isAllCaps = false
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
-            background = rounded(color, 10)
+            background = brandedButtonBackground(color)
             backgroundTintList = null
             gravity = Gravity.CENTER
             maxLines = 1
@@ -485,8 +493,22 @@ class MainActivity : AppCompatActivity() {
             minimumHeight = dp(40)
             setPadding(dp(4), 0, dp(4), 0)
             stateListAnimator = null
+            isFocusable = true
+            isFocusableInTouchMode = true
             setOnClickListener { action() }
         }
+
+    private fun brandedButtonBackground(accent: Int): android.graphics.drawable.StateListDrawable {
+        fun shape(fill: Int, stroke: Int, width: Int = 1) =
+            rounded(fill, 10).apply { setStroke(dp(width), stroke) }
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), shape(Color.rgb(7, 22, 42), ElvanoTheme.LimeGreen, 2))
+            addState(intArrayOf(android.R.attr.state_focused), shape(Color.rgb(12, 38, 65), ElvanoTheme.ElectricBlueGlow, 2))
+            addState(intArrayOf(android.R.attr.state_hovered), shape(Color.rgb(17, 43, 69), accent, 2))
+            addState(intArrayOf(-android.R.attr.state_enabled), shape(Color.rgb(30, 41, 59), ElvanoTheme.TextMuted))
+            addState(intArrayOf(), shape(color, accent))
+        }
+    }
 
     private fun rounded(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
         GradientDrawable().apply {
@@ -633,15 +655,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Unit sedang digunakan", Toast.LENGTH_SHORT).show()
             return
         }
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(28, 12, 28, 8)
-        }
-        val name = EditText(this).apply { hint = "Nama pelanggan" }
-        val minutes = EditText(this).apply {
-            hint = "Durasi menit"; setText("60"); inputType = InputType.TYPE_CLASS_NUMBER
-        }
-        layout.addView(name); layout.addView(minutes)
-        AlertDialog.Builder(this).setTitle("Mulai ${unit.label}").setView(layout)
+        val layout = settingsPanel()
+        val name = settingsField(layout, "NAMA PELANGGAN", "Masukkan nama pelanggan", "")
+        val minutes = settingsField(layout, "DURASI BERMAIN", "Dalam menit", "60", numeric = true)
+        val dialog = AlertDialog.Builder(this).setTitle("MULAI • ${unit.label}").setView(layout)
             .setPositiveButton("MULAI") { _, _ ->
                 val mins = minutes.text.toString().toLongOrNull()
                 if (mins == null || mins <= 0L || mins > 1440L) {
@@ -668,7 +685,9 @@ class MainActivity : AppCompatActivity() {
                 persistSessions()
                 sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
                 updateUnitUI(unit)
-            }.setNegativeButton("BATAL", null).show()
+            }.setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.show()
     }
 
     private fun togglePause(unit: UnitState) {
@@ -924,14 +943,72 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { }
     }
 
-    private fun settingsPanel()=LinearLayout(this).apply{orientation=1;setPadding(dp(18),dp(8),dp(18),dp(8));setBackgroundColor(Color.rgb(8,14,24))}
-    private fun settingsField(panel:LinearLayout,label:String,hint:String,value:String,numeric:Boolean=false,multiline:Boolean=false):EditText{
-        val box=LinearLayout(this).apply{orientation=1;setPadding(dp(11),dp(7),dp(11),dp(5));background=rounded(Color.rgb(15,25,40),10,Color.rgb(42,64,88))}
-        box.addView(TextView(this).apply{text=label;textSize=9f;typeface=Typeface.DEFAULT_BOLD;setTextColor(ElvanoTheme.TextSecondary)})
-        val e=EditText(this).apply{this.hint=hint;setText(value);textSize=13f;setTextColor(Color.WHITE);setHintTextColor(Color.GRAY);backgroundTintList=android.content.res.ColorStateList.valueOf(ElvanoTheme.ElectricBlue);inputType=if(numeric)InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT;if(multiline){minLines=2;maxLines=4;gravity=Gravity.TOP}else setSingleLine(true)}
-        box.addView(e);panel.addView(box,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(4);bottomMargin=dp(4)});return e
+    private fun settingsPanel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(18), dp(10), dp(18), dp(10))
+        setBackgroundColor(ElvanoTheme.BgPrimary)
     }
-    private fun styleDialog(d:AlertDialog){d.window?.setBackgroundDrawable(rounded(Color.rgb(8,14,24),16,Color.rgb(35,58,82)));d.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(Color.WHITE);d.getButton(-1)?.setTextColor(ElvanoTheme.LimeGreen);d.getButton(-2)?.setTextColor(ElvanoTheme.ElectricBlueGlow)}
+
+    private fun settingsField(
+        panel: LinearLayout, label: String, hint: String, value: String,
+        numeric: Boolean = false, multiline: Boolean = false
+    ): EditText {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(9), dp(12), dp(8))
+            background = rounded(ElvanoTheme.BgSecondary, 11, Color.rgb(43, 67, 94))
+        }
+        box.addView(TextView(this).apply {
+            text = label
+            textSize = 9f
+            letterSpacing = 0.06f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.LimeGreen)
+        })
+        val edit = EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            textSize = 13f
+            setTextColor(ElvanoTheme.TextPrimary)
+            setHintTextColor(ElvanoTheme.TextMuted)
+            background = rounded(Color.rgb(8, 14, 24), 8, Color.rgb(39, 61, 86))
+            backgroundTintList = null
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            inputType = if (numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
+            if (multiline) { minLines = 2; maxLines = 4; gravity = Gravity.TOP }
+            else setSingleLine(true)
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        box.addView(edit)
+        panel.addView(box, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(5); bottomMargin = dp(5)
+        })
+        return edit
+    }
+
+    private fun styleDialog(dialog: AlertDialog) {
+        dialog.window?.setBackgroundDrawable(rounded(ElvanoTheme.BgPrimary, 16, Color.rgb(39, 61, 86)))
+        dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
+            setTextColor(ElvanoTheme.TextPrimary)
+            textSize = 16f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+        }
+        dialog.findViewById<TextView>(androidx.appcompat.R.id.message)?.apply {
+            setTextColor(ElvanoTheme.TextSecondary)
+            textSize = 12f
+        }
+        dialog.getButton(-1)?.apply {
+            setTextColor(ElvanoTheme.LimeGreen)
+            background = brandedButtonBackground(Color.rgb(20, 55, 42))
+            backgroundTintList = null
+        }
+        dialog.getButton(-2)?.apply {
+            setTextColor(ElvanoTheme.ElectricBlueGlow)
+            background = brandedButtonBackground(Color.rgb(18, 35, 56))
+            backgroundTintList = null
+        }
+    }
 
     private fun showMessageEditor(type:String){
         pendingMessageType=type;val prefs=getSharedPreferences("display_messages",MODE_PRIVATE)
@@ -991,7 +1068,7 @@ class MainActivity : AppCompatActivity() {
         val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
         val target=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))}
         panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
-        val bg=settingsField(panel,"WARNA LATAR","#B91C1C","#B91C1C");val fg=settingsField(panel,"WARNA TULISAN","#FFFFFF","#FFFFFF")
+        val bg=settingsField(panel,"WARNA LATAR","#172033","#172033");val fg=settingsField(panel,"WARNA TULISAN","#D4FF66","#D4FF66")
         val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
             if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
