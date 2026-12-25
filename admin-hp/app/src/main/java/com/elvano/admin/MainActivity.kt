@@ -474,6 +474,7 @@ class MainActivity : AppCompatActivity() {
                 unit.isOnline = online
                 updateUnitUI(unit)
                 updateServerStatus()
+                if (online) syncTvState(unit)
             }
         }
         try {
@@ -493,6 +494,25 @@ class MainActivity : AppCompatActivity() {
         val online = units.count { it.isOnline }
         serverStatusView.text = if (serverStarted) "● SERVER AKTIF  $online/6 TV" else "● SERVER OFFLINE"
         serverStatusView.setTextColor(if (serverStarted) ElvanoDesign.success else ElvanoDesign.danger)
+    }
+
+    /**
+     * Re-send the authoritative Admin session after a TV reconnects.
+     * TV clients are displays only; Admin HP owns session and billing state.
+     */
+    private fun syncTvState(unit: UnitState) {
+        if (!unit.isRunning) {
+            server.sendAction(unit.id, "STOP")
+            return
+        }
+        val remaining = if (unit.isPaused) unit.remainingSec else
+            ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+        if (remaining <= 0L) {
+            finishSession(unit, "Waktu habis")
+            return
+        }
+        server.sendAction(unit.id, "START", unit.customerName, remaining)
+        if (unit.isPaused) server.sendAction(unit.id, "PAUSE")
     }
 
     private fun startTicker() {
