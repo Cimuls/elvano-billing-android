@@ -3,6 +3,8 @@ package com.elvano.tvclient
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
@@ -14,6 +16,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
 import android.util.TypedValue
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +30,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.elvano.tvclient.ui.ElvanoTheme
+import com.elvano.tvclient.model.TvDisplayConfig
 
 class MainActivity : AppCompatActivity() {
 
@@ -66,7 +70,15 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
-        left.addView(FoxMascotView(this), LinearLayout.LayoutParams(
+        val setupConfig = TvDisplayConfig.load(this)
+        val setupMascotBytes = try { Base64.decode(setupConfig.standbyMascotBase64, Base64.DEFAULT) } catch (_: Exception) { null }
+        val setupMascotBitmap = setupMascotBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val mascotView: View = if (setupMascotBitmap != null) ImageView(this).apply {
+            setImageBitmap(setupMascotBitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Maskot Elvano"
+        } else FoxMascotView(this)
+        left.addView(mascotView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         left.addView(label("GAMING • CONNECT • PLAY", 12f, ElvanoTheme.TextSecondary).apply {
@@ -83,8 +95,10 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val setupLogoBytes = try { Base64.decode(setupConfig.brandLogoBase64, Base64.DEFAULT) } catch (_: Exception) { null }
+        val setupLogoBitmap = setupLogoBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         val logo = ImageView(this).apply {
-            setImageResource(R.drawable.elvano_logo_header)
+            if (setupLogoBitmap != null) setImageBitmap(setupLogoBitmap) else setImageResource(R.drawable.elvano_logo_header)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             contentDescription = "Elvano Station"
