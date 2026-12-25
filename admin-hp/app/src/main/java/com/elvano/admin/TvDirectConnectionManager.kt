@@ -1,5 +1,9 @@
 package com.elvano.admin
 
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -9,28 +13,102 @@ import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Direct Admin -> TV WebSocket connections.
- * Each TV is the authoritative host for its own persisted session on port 8080.
- */
+/** Discovers Elvano TV hosts via NSD/mDNS and keeps one direct socket per unit. */
 class TvDirectConnectionManager(
+    context: Context,
     private val authToken: String,
-    private val onConnectionChanged: (unitId: Int, online: Boolean) -> Unit,
-    private val onSessionSync: (unitId: Int, payload: JSONObject) -> Unit
+    private val onConnectionChanged: (Int, Boolean) -> Unit,
+    private val onSessionSync: (Int, JSONObject) -> Unit,
+    private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> }
 ) {
+    private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val clients = ConcurrentHashMap<Int, WebSocketClient>()
     private val addresses = ConcurrentHashMap<Int, String>()
+    private val discoveredAddresses = ConcurrentHashMap<Int, String>()
     private val retryJobs = ConcurrentHashMap<Int, Runnable>()
+    private val resolving = ConcurrentHashMap.newKeySet<String>()
+    private val nsdManager = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    private var multicastLock: WifiManager.MulticastLock? = null
+    @Volatile private var discoveryStarted = false
     @Volatile private var closed = false
+
+    private val discoveryListener = object : NsdManager.DiscoveryListener {
+        override fun onDiscoveryStarted(type: String) { discoveryStarted = true }
+        override fun onServiceFound(service: NsdServiceInfo) {
+            if (!service.serviceType.trimEnd('.').equals(SERVICE_TYPE.trimEnd('.'), true)) return
+            if (!resolving.add(service.serviceName)) return
+            try {
+                nsdManager.resolveService(service, object : NsdManager.ResolveListener {
+                    override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
+                        resolving.remove(info.serviceName)
+                        Log.w(TAG, "Resolve failed: $errorCode")
+                    }
+                    override fun onServiceResolved(info: NsdServiceInfo) {
+                        resolving.remove(info.serviceName)
+                        val id = info.attributes["unitId"]?.toString(Charsets.UTF_8)?.toIntOrNull()
+                        val ip = info.host?.hostAddress?.substringBefore('%')
+                        if (id == null || id !in 1..6 || ip.isNullOrBlank()) return
+                        discoveredAddresses[id] = ip
+                        handler.post {
+                            if (!closed) {
+                                onTvDiscovered(id, ip)
+                                connect(id, ip)
+                            }
+                        }
+                    }
+                })
+            } catch (error: Exception) {
+                resolving.remove(service.serviceName)
+                Log.w(TAG, "Unable to resolve service", error)
+            }
+        }
+        override fun onServiceLost(service: NsdServiceInfo) {
+            resolving.remove(service.serviceName)
+            val id = service.attributes["unitId"]?.toString(Charsets.UTF_8)?.toIntOrNull()
+            if (id != null && id in 1..6) {
+                val lostIp = discoveredAddresses.remove(id)
+                if (lostIp != null && addresses[id] == lostIp) {
+                    handler.post { if (!closed) disconnect(id) }
+                }
+            }
+        }
+        override fun onStartDiscoveryFailed(type: String, errorCode: Int) {
+            discoveryStarted = false
+            Log.w(TAG, "NSD start failed: $errorCode")
+            try { nsdManager.stopServiceDiscovery(this) } catch (_: Exception) { }
+            scheduleDiscoveryRetry()
+        }
+        override fun onStopDiscoveryFailed(type: String, errorCode: Int) {
+            discoveryStarted = false
+            Log.w(TAG, "NSD stop failed: $errorCode")
+        }
+        override fun onDiscoveryStopped(type: String) { discoveryStarted = false }
+    }
+
+    fun startDiscovery() {
+        if (closed || discoveryStarted) return
+        try {
+            if (multicastLock == null) multicastLock = wifiManager.createMulticastLock("ElvanoAdminNsd").apply {
+                setReferenceCounted(false)
+            }
+            if (multicastLock?.isHeld != true) multicastLock?.acquire()
+            nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, discoveryListener)
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to start NSD discovery", error)
+            scheduleDiscoveryRetry()
+        }
+    }
+
+    private fun scheduleDiscoveryRetry() {
+        if (!closed) handler.postDelayed({ if (!closed && !discoveryStarted) startDiscovery() }, 5000L)
+    }
 
     fun connect(unitId: Int, ipAddress: String) {
         if (closed || unitId !in 1..6) return
         val ip = ipAddress.trim()
-        if (ip.isBlank()) {
-            disconnect(unitId)
-            return
-        }
+        if (ip.isBlank()) { disconnect(unitId); return }
         addresses[unitId] = ip
         retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         try { clients.remove(unitId)?.close() } catch (_: Exception) { }
@@ -40,44 +118,26 @@ class TvDirectConnectionManager(
 
     private fun openSocket(unitId: Int, ip: String) {
         if (closed || addresses[unitId] != ip) return
-        val uriHost = if (ip.contains(":") && !ip.startsWith("[")) "[$ip]" else ip
-        val client = object : WebSocketClient(URI("ws://$uriHost:8080")) {
-            override fun onOpen(handshakedata: ServerHandshake?) {
-                if (closed || clients[unitId] !== this) {
-                    close()
-                    return
-                }
+        val host = if (ip.contains(":") && !ip.startsWith("[")) "[$ip]" else ip
+        val client = object : WebSocketClient(URI("ws://$host:8080")) {
+            override fun onOpen(handshake: ServerHandshake?) {
+                if (closed || clients[unitId] !== this) { close(); return }
                 onConnectionChanged(unitId, true)
-                // First connection pairs the TV host. Subsequent handshakes verify the same token.
                 send(JSONObject().apply {
-                    put("action", "PAIR")
-                    put("unitId", unitId)
-                    put("token", authToken)
+                    put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
                 }.toString())
                 requestSync(unitId)
             }
-
             override fun onMessage(message: String?) {
                 if (message.isNullOrBlank()) return
                 try {
                     val payload = JSONObject(message)
                     when (payload.optString("action")) {
-                        "SESSION_SYNC" -> {
-                            if (payload.optInt("unitId", unitId) == unitId) {
-                                onSessionSync(unitId, payload)
-                            }
-                        }
-                        "PAIR_ACK" -> {
-                            if (payload.optString("status") != "PAIRED") {
-                                Log.w(TAG, "TV $unitId pairing was not accepted")
-                            }
-                        }
+                        "SESSION_SYNC" -> if (payload.optInt("unitId", unitId) == unitId) onSessionSync(unitId, payload)
+                        "PAIR_ACK" -> if (payload.optString("status") != "PAIRED") Log.w(TAG, "Pairing rejected for unit $unitId")
                     }
-                } catch (error: Exception) {
-                    Log.w(TAG, "Invalid message from TV $unitId", error)
-                }
+                } catch (error: Exception) { Log.w(TAG, "Invalid TV message", error) }
             }
-
             override fun onClose(code: Int, reason: String?, remote: Boolean) {
                 if (clients[unitId] === this) {
                     clients.remove(unitId, this)
@@ -85,93 +145,76 @@ class TvDirectConnectionManager(
                     scheduleReconnect(unitId, ip)
                 }
             }
-
-            override fun onError(ex: Exception?) {
-                Log.w(TAG, "TV $unitId WebSocket error", ex)
-            }
+            override fun onError(error: Exception?) { Log.w(TAG, "TV $unitId socket error", error) }
         }
         clients[unitId] = client
-        try {
-            client.connect()
-        } catch (error: Exception) {
+        try { client.connect() } catch (error: Exception) {
             clients.remove(unitId, client)
             onConnectionChanged(unitId, false)
             scheduleReconnect(unitId, ip)
         }
     }
 
-    private fun scheduleReconnect(unitId: Int, ip: String) {
-        if (closed || addresses[unitId] != ip) return
-        retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
-        val retry = Runnable {
-            retryJobs.remove(unitId)
-            if (!closed && addresses[unitId] == ip && clients[unitId] == null) {
-                openSocket(unitId, ip)
-            }
+    private fun scheduleReconnect(id: Int, ip: String) {
+        if (closed || addresses[id] != ip) return
+        retryJobs.remove(id)?.let { handler.removeCallbacks(it) }
+        val job = Runnable {
+            retryJobs.remove(id)
+            if (!closed && addresses[id] == ip && clients[id] == null) openSocket(id, ip)
         }
-        retryJobs[unitId] = retry
-        handler.postDelayed(retry, 3000L)
+        retryJobs[id] = job
+        handler.postDelayed(job, 3000L)
     }
 
-    fun disconnect(unitId: Int) {
-        addresses.remove(unitId)
-        retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
-        try { clients.remove(unitId)?.close() } catch (_: Exception) { }
-        onConnectionChanged(unitId, false)
+    fun disconnect(id: Int) {
+        addresses.remove(id)
+        retryJobs.remove(id)?.let { handler.removeCallbacks(it) }
+        try { clients.remove(id)?.close() } catch (_: Exception) { }
+        onConnectionChanged(id, false)
     }
 
-    fun sendAction(unitId: Int, action: String, customerName: String = "", seconds: Long = 0L): Boolean {
-        return send(unitId, JSONObject().apply {
-            put("action", action)
-            put("unitId", unitId)
-            put("customerName", customerName)
-            put("seconds", seconds)
+    fun sendAction(id: Int, action: String, customerName: String = "", seconds: Long = 0L): Boolean =
+        send(id, JSONObject().apply {
+            put("action", action); put("unitId", id); put("customerName", customerName); put("seconds", seconds)
         })
+
+    fun sendDisplayMessage(id: Int?, payload: JSONObject): Int {
+        val targets = if (id == null) clients.keys.toList() else listOf(id)
+        var count = 0
+        targets.forEach { if (send(it, JSONObject(payload.toString()))) count++ }
+        return count
     }
 
-    fun sendDisplayMessage(unitId: Int?, payload: JSONObject): Int {
-        val targets = if (unitId == null) clients.keys.toList() else listOf(unitId)
-        var sent = 0
-        targets.forEach { id ->
-            if (send(id, JSONObject(payload.toString()))) sent++
-        }
-        return sent
-    }
+    fun sendConfigUpdate(id: Int?, payload: JSONObject): Int = sendDisplayMessage(id, payload)
 
-    fun sendConfigUpdate(unitId: Int?, payload: JSONObject): Int =
-        sendDisplayMessage(unitId, payload)
-
-    fun requestSync(unitId: Int): Boolean = send(unitId, JSONObject().apply {
-        put("action", "REQUEST_SYNC")
-        put("unitId", unitId)
-        put("requestId", "direct-sync-$unitId-${System.currentTimeMillis()}")
+    fun requestSync(id: Int): Boolean = send(id, JSONObject().apply {
+        put("action", "REQUEST_SYNC"); put("unitId", id)
+        put("requestId", "direct-sync-" + id + "-" + System.currentTimeMillis())
     })
 
-    private fun send(unitId: Int, payload: JSONObject): Boolean {
-        val socket = clients[unitId] ?: return false
+    private fun send(id: Int, payload: JSONObject): Boolean {
+        val socket = clients[id] ?: return false
         if (!socket.isOpen) return false
-        return try {
-            payload.put("token", authToken)
-            socket.send(payload.toString())
-            true
-        } catch (error: Exception) {
-            Log.w(TAG, "Unable to send command to TV $unitId", error)
-            false
-        }
+        return try { payload.put("token", authToken); socket.send(payload.toString()); true }
+        catch (error: Exception) { Log.w(TAG, "Send failed for unit $id", error); false }
     }
 
-    fun isUnitOnline(unitId: Int): Boolean = clients[unitId]?.isOpen == true
+    fun isUnitOnline(id: Int): Boolean = clients[id]?.isOpen == true
 
     fun close() {
         closed = true
         handler.removeCallbacksAndMessages(null)
+        if (discoveryStarted) try { nsdManager.stopServiceDiscovery(discoveryListener) } catch (_: Exception) { }
+        discoveryStarted = false
         retryJobs.clear()
         clients.values.forEach { try { it.close() } catch (_: Exception) { } }
-        clients.clear()
-        addresses.clear()
+        clients.clear(); addresses.clear(); discoveredAddresses.clear(); resolving.clear()
+        try { if (multicastLock?.isHeld == true) multicastLock?.release() } catch (_: Exception) { }
+        multicastLock = null
     }
 
     companion object {
         private const val TAG = "ElvanoDirectTV"
+        const val SERVICE_TYPE = "_elvano-tv._tcp."
     }
 }
