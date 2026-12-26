@@ -471,7 +471,7 @@ class MainActivity : AppCompatActivity() {
         val label = TextView(this).apply {
             tag = "nav_label"
             text = tab.label
-            textSize = 10f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             includeFontPadding = false
@@ -1099,7 +1099,7 @@ class MainActivity : AppCompatActivity() {
     private fun statusPill(label: String, textColor: Int, backgroundColor: Int): TextView =
         TextView(this).apply {
             text = label
-            textSize = 9f
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(textColor)
             background = rounded(backgroundColor, 30)
@@ -1109,7 +1109,7 @@ class MainActivity : AppCompatActivity() {
     private fun actionButton(label: String, color: Int, action: () -> Unit): Button =
         Button(this).apply {
             text = label
-            textSize = 10f
+            textSize = 13f
             isAllCaps = false
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
