@@ -547,3 +547,52 @@ private class HudBackdrop(context: Context) : View(context) {
         canvas.drawPath(accents, glow)
     }
 }
+
+ 
+/** Lightweight fallback mascot retained for standby and expired screens. */
+class FoxMascotView(context: Context) : View(context) {
+    private val orange = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 119, 24) }
+    private val cream = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 229, 205) }
+    private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(14, 22, 34) }
+    private val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0, 126, 255); style = Paint.Style.STROKE; strokeWidth = 10f
+    }
+    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val size = kotlin.math.min(width * .82f, height * .82f)
+        canvas.save()
+        canvas.translate(width / 2f - size / 2f, height * .49f - size / 2f)
+        canvas.scale(size / 300f, size / 300f)
+        canvas.drawArc(35f, 25f, 265f, 270f, 180f, 180f, false, blue)
+        canvas.drawRoundRect(23f, 125f, 58f, 205f, 15f, 15f, dark)
+        canvas.drawRoundRect(242f, 125f, 277f, 205f, 15f, 15f, dark)
+        val ears = Path().apply {
+            moveTo(48f,130f); lineTo(34f,8f); lineTo(126f,70f); lineTo(174f,70f)
+            lineTo(266f,8f); lineTo(252f,130f); lineTo(230f,235f); lineTo(70f,235f); close()
+        }
+        canvas.drawPath(ears, orange)
+        val inner = Path().apply {
+            moveTo(57f,93f); lineTo(48f,30f); lineTo(105f,78f); close()
+            moveTo(243f,93f); lineTo(252f,30f); lineTo(195f,78f); close()
+        }
+        canvas.drawPath(inner, cream)
+        canvas.drawOval(48f,65f,252f,260f,orange)
+        canvas.drawOval(65f,164f,151f,242f,cream)
+        canvas.drawOval(149f,164f,235f,242f,cream)
+        canvas.drawOval(108f,185f,192f,249f,cream)
+        canvas.drawOval(84f,132f,126f,184f,white)
+        canvas.drawOval(174f,132f,216f,184f,white)
+        canvas.drawOval(99f,145f,118f,178f,dark)
+        canvas.drawOval(183f,145f,202f,178f,dark)
+        canvas.drawCircle(106f,154f,5f,white); canvas.drawCircle(190f,154f,5f,white)
+        canvas.drawOval(136f,190f,164f,211f,dark)
+        val smile = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dark.color; style = Paint.Style.STROKE; strokeWidth = 4f }
+        val mouth = Path().apply {
+            moveTo(150f,209f); cubicTo(143f,231f,125f,232f,116f,220f)
+            moveTo(150f,209f); cubicTo(157f,231f,175f,232f,184f,220f)
+        }
+        canvas.drawPath(mouth, smile)
+        canvas.restore()
+    }
+}
