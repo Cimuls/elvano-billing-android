@@ -40,6 +40,7 @@ class HdmiSettingsActivity : Activity() {
   pkg=field("Package OEM, contoh: com.vendor.livetv",c.fallbackPackage());root.addView(pkg,params(50))
   activityName=field("Activity opsional, contoh: .MainActivity",c.fallbackActivity());root.addView(activityName,params(50))
   root.addView(button("SIMPAN PENGATURAN"){save();show("Pengaturan HDMI disimpan.")},params(48))
+  root.addView(button("TES INTENT OEM (GLOBAL)"){save();val r=c.testOem(c.selectedInputId(),false);show(format(r));refreshLog()},params(48))
   root.addView(label("DIAGNOSTIK PERANGKAT",16f,ElvanoTheme.ElectricBlueGlow));status=body();root.addView(status)
   root.addView(button("REFRESH DIAGNOSTIK"){refresh()},params(48))
   root.addView(label("RAW TvInputManager.tvInputList"));raw=LinearLayout(this).apply{orientation=1};root.addView(raw)

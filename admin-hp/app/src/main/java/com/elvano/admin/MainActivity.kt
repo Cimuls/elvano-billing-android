@@ -1215,7 +1215,9 @@ class MainActivity : AppCompatActivity() {
                         "FAILED" -> "GAGAL • " + payload.optString("message")
                         else -> "HDMI " + status + " • " + payload.optString("message")
                     }
-                    Toast.makeText(this, "Unit " + unitId + " • " + detail, Toast.LENGTH_LONG).show()
+                    val exception = payload.optString("exception")
+                    val diagnostic = if (exception.isBlank()) detail else detail + "\n" + exception.take(500)
+                    Toast.makeText(this, "Unit " + unitId + " • " + diagnostic, Toast.LENGTH_LONG).show()
                 }
             },
             { unitId, payload ->
