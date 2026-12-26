@@ -1392,6 +1392,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showManualIpDialog(unit: UnitState) {
+        val dialogKey = "manual-ip-${unit.id}"
+        if (!openUnitDialogs.add(dialogKey)) return
         val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
         val field = EditText(this).apply {
             hint = "Contoh: 192.168.1.101"
@@ -1411,6 +1413,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("BATAL", null)
             .setPositiveButton("SIMPAN & HUBUNGKAN", null)
             .create()
+        dialog.setOnDismissListener { openUnitDialogs.remove(dialogKey) }
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -1946,6 +1949,8 @@ class MainActivity : AppCompatActivity() {
             else -> actionLabel
         }
         v.more.text = if (unit.isRunning) "•••" else "⋯"
+        // OPEN billing's primary action is already "Kelola Sesi"; hide the duplicate menu entry.
+        v.more.visibility = if (unit.isRunning && unit.mode == "OPEN") View.GONE else View.VISIBLE
         v.control.setTextColor(when (actionFill) {
             ElvanoTheme.LimeGreen, ElvanoTheme.FoxOrange -> ElvanoTheme.OnAccent
             else -> Color.WHITE
