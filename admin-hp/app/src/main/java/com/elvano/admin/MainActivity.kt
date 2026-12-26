@@ -1146,6 +1146,11 @@ class MainActivity : AppCompatActivity() {
                     val console = info.optString("consoleType", "").trim()
                     if (console in listOf("PS3", "PS4", "Steam Deck")) unit.label = console
                     unit.configVersion = info.optInt("configVersion", 0)
+                    val localVersionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
+                    val localVersion = localVersionPrefs.getInt("version", 0)
+                    if (unit.configVersion > localVersion) {
+                        localVersionPrefs.edit().putInt("version", unit.configVersion).apply()
+                    }
                     updateUnitUI(unit)
                 }
             }
