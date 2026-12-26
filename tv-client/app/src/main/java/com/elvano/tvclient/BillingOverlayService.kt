@@ -466,8 +466,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             if (action == "START") {
                 uiState = TvUiState.SESSION_ACTIVE
                 mainHandler.removeCallbacks(timerRunnable)
-                removeStandbyScreen()
-                removeLock()
+                removeExistingStandbyIfAny()
                 removeOverlayCard()
                 sessionStatus = "IDLE"
                 remainingSec = 0L
@@ -478,7 +477,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 stopHudBlink()
                 stopAlarm()
                 removeOverlayCard()
-                removeLock()
+                removeExistingStandbyIfAny()
                 sessionStatus = "IDLE"
                 remainingSec = 0L
                 android.util.Log.i("ElvanoSession", "STOP accepted: timer callbacks cancelled and HUD removed")
@@ -648,18 +647,23 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun detachOverlaySafely(view: View?, surface: String) {
         if (view == null) return
         try {
-            if (view.isAttachedToWindow) windowManager.removeView(view)
+            if (view.isAttachedToWindow) windowManager.removeViewImmediate(view)
         } catch (error: IllegalArgumentException) {
             android.util.Log.w("ElvanoOverlay", "$surface was already detached", error)
         } catch (error: RuntimeException) {
             android.util.Log.e("ElvanoOverlay", "Unable to remove $surface", error)
+            // Best-effort fallback for OEM WindowManager implementations.
+            try {
+                if (view.isAttachedToWindow) windowManager.removeView(view)
+            } catch (_: Exception) { }
         }
     }
 
     private fun showStandbyScreen() {
-        // A START command reserves the active state before persistence completes. Ignore
-        // delayed reconnect/config/service callbacks until the authoritative session result arrives.
-        if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP) return
+        // Both the UI state and persisted session status protect against delayed
+        // reconnect/config callbacks re-adding standby after START has been accepted.
+        if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
+            sessionStatus == "RUNNING" || sessionStatus == "PAUSED" || sessionStatus == "EXPIRED") return
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
             .getBoolean("admin_connected", false)
         uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
@@ -692,7 +696,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun removeStandbyScreen() {
-        if (fullScreenSurface == FullScreenSurface.STANDBY) removeExistingStandbyIfAny()
+        // START/PAUSE/HDMI/config transitions must clear any full-screen surface,
+        // even if a stale surface-kind marker no longer matches the attached view.
+        removeExistingStandbyIfAny()
     }
 
     private fun removeOverlayCard() {
