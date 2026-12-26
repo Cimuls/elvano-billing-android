@@ -1116,39 +1116,152 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Unit sedang digunakan", Toast.LENGTH_SHORT).show()
             return
         }
-        val layout = settingsPanel()
-        val name = settingsField(layout, "NAMA PELANGGAN", "Masukkan nama pelanggan", "")
-        val minutes = settingsField(layout, "DURASI BERMAIN", "Dalam menit", "60", numeric = true)
-        val dialog = AlertDialog.Builder(this).setTitle("MULAI • ${unit.label}").setView(layout)
-            .setPositiveButton("MULAI") { _, _ ->
-                val mins = minutes.text.toString().toLongOrNull()
-                if (mins == null || mins <= 0L || mins > 1440L) {
-                    Toast.makeText(this, "Durasi harus 1–1440 menit", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
+        val sheet = android.app.Dialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(20))
+            background = rounded(ElvanoTheme.BgSecondary, 20, ElvanoTheme.Border)
+        }
+        root.addView(TextView(this).apply {
+            text = "MULAI SESI • U${unit.id}"
+            textSize = 20f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(ElvanoTheme.TextPrimary)
+        })
+        root.addView(TextView(this).apply {
+            text = unit.label + " • " + rupiah(unit.hourlyRate) + "/jam"
+            textSize = 14f
+            setTextColor(ElvanoTheme.TextSecondary)
+            setPadding(0, dp(4), 0, dp(14))
+        })
+        val customer = EditText(this).apply {
+            hint = "Nama pelanggan (opsional)"
+            textSize = 15f
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setTextColor(ElvanoTheme.TextPrimary)
+            setHintTextColor(ElvanoTheme.TextMuted)
+            setPadding(dp(14), 0, dp(14), 0)
+            background = rounded(ElvanoTheme.BgAlternative, 12, ElvanoTheme.Border)
+        }
+        root.addView(customer, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(14) })
+        root.addView(TextView(this).apply {
+            text = "PILIH DURASI"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.TextSecondary)
+        })
+        var durationMinutes = 60L
+        var openTime = false
+        val durationLabel = TextView(this).apply {
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.LimeGreen)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        val priceLabel = TextView(this).apply {
+            textSize = 18f
+            typeface = Typeface.create("monospace", Typeface.BOLD)
+            if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
+            setTextColor(ElvanoTheme.TextPrimary)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(12))
+        }
+        fun refreshEstimate() {
+            durationLabel.text = if (openTime) "OPEN TIME • 24 JAM" else "${durationMinutes} MENIT"
+            val estimate = if (openTime) unit.hourlyRate * 24L else ceil(durationMinutes / 30.0).toLong() * (unit.hourlyRate / 2L)
+            priceLabel.text = "ESTIMASI  ${rupiah(estimate)}"
+        }
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val presets = listOf(30L to "30m", 60L to "1 Jam", 120L to "2 Jam", 180L to "3 Jam")
+        presets.forEach { (mins, label) ->
+            val chip = Button(this).apply {
+                text = label
+                textSize = 12f
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
+                setPadding(dp(2), 0, dp(2), 0)
+                minHeight = dp(46)
+                setOnClickListener { openTime = false; durationMinutes = mins; refreshEstimate() }
+            }
+            chips.addView(chip, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) })
+        }
+        root.addView(chips)
+        val openButton = Button(this).apply {
+            text = "OPEN TIME"
+            textSize = 13f
+            isAllCaps = false
+            setTextColor(ElvanoTheme.OnAccent)
+            background = rounded(ElvanoTheme.LimeGreen, 10)
+            minHeight = dp(46)
+            setOnClickListener { openTime = true; refreshEstimate() }
+        }
+        root.addView(openButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        val stepper = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val minus = Button(this).apply {
+            text = "−15m"; isAllCaps = false; textSize = 14f
+            setOnClickListener { openTime = false; durationMinutes = (durationMinutes - 15L).coerceAtLeast(15L); refreshEstimate() }
+        }
+        val plus = Button(this).apply {
+            text = "+15m"; isAllCaps = false; textSize = 14f
+            setOnClickListener { openTime = false; durationMinutes = (durationMinutes + 15L).coerceAtMost(1440L); refreshEstimate() }
+        }
+        listOf(minus, plus).forEach { stepper.addView(it, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) }) }
+        root.addView(stepper, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        root.addView(durationLabel)
+        root.addView(priceLabel)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val cancel = Button(this).apply {
+            text = "BATAL"; isAllCaps = false; textSize = 14f
+            setTextColor(ElvanoTheme.TextPrimary); background = rounded(ElvanoTheme.BgAlternative, 12)
+            setOnClickListener { sheet.dismiss() }
+        }
+        val start = Button(this).apply {
+            text = "MULAI SEKARANG"; isAllCaps = false; textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); background = rounded(ElvanoTheme.ElectricBlue, 12)
+            setOnClickListener {
                 if (!tvConnections.isUnitOnline(unit.id)) {
-                    Toast.makeText(this, "TV Unit ${unit.id} offline. Periksa IP dan koneksi TV.", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
+                    Toast.makeText(this@MainActivity, "TV Unit ${unit.id} offline. Hubungkan dulu.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
                 }
-                val customer = name.text.toString().trim().ifBlank { "Player" }
-                val seconds = mins * 60L
-                if (!tvConnections.sendAction(unit.id, "START", customer, seconds)) {
-                    Toast.makeText(this, "Perintah START gagal dikirim ke TV.", Toast.LENGTH_LONG).show()
-                    return@setPositiveButton
+                val minutes = if (openTime) 1440L else durationMinutes
+                val seconds = minutes * 60L
+                val customerName = customer.text.toString().trim().ifBlank { "Player" }
+                if (!tvConnections.sendAction(unit.id, "START", customerName, seconds)) {
+                    Toast.makeText(this@MainActivity, "Perintah MULAI gagal dikirim.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
                 }
-                unit.customerName = customer
+                unit.customerName = customerName
                 unit.hasExpired = false
                 unit.lastPrice = 0L
                 unit.billedSec = seconds
                 unit.remainingSec = seconds
                 unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
-                unit.isRunning = true; unit.isPaused = false
+                unit.isRunning = true
+                unit.isPaused = false
                 persistSessions()
                 sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
                 updateUnitUI(unit)
-            }.setNegativeButton("BATAL", null).create()
-        dialog.setOnShowListener { styleDialog(dialog) }
-        dialog.show()
+                sheet.dismiss()
+            }
+        }
+        actions.addView(cancel, LinearLayout.LayoutParams(0, dp(54), 0.8f).apply { rightMargin = dp(8) })
+        actions.addView(start, LinearLayout.LayoutParams(0, dp(54), 1.2f))
+        root.addView(actions)
+        refreshEstimate()
+        sheet.setContentView(root)
+        sheet.window?.let { window ->
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            window.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+            window.setGravity(Gravity.BOTTOM)
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        sheet.show()
+        sheet.window?.setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
     private fun togglePause(unit: UnitState) {
