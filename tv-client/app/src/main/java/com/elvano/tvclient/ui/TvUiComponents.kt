@@ -98,14 +98,14 @@ object TvUiComponents {
             includeFontPadding = false
             setSingleLine(true)
             ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(dp(88), dp(13)))
+        }, LinearLayout.LayoutParams(dp(84), dp(13)))
         copy.addView(label(context, subtitle, 8.5f,
             if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
             tag = "tv_status"
             maxLines = 1
             includeFontPadding = false
-        }, LinearLayout.LayoutParams(dp(88), dp(12)))
-        panel.addView(copy, LinearLayout.LayoutParams(dp(88), -2).apply { rightMargin = dp(4) })
+        }, LinearLayout.LayoutParams(dp(84), dp(12)))
+        panel.addView(copy, LinearLayout.LayoutParams(dp(84), -2).apply { rightMargin = dp(4) })
         panel.addView(View(context).apply { setBackgroundColor(0xFF252D3A.toInt()) },
             LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(7) })
         val timer = label(context, timeText, 17f,
@@ -117,7 +117,7 @@ object TvUiComponents {
             gravity = Gravity.CENTER
             setSingleLine(true)
         }
-        panel.addView(timer, LinearLayout.LayoutParams(dp(78), dp(27)))
+        panel.addView(timer, LinearLayout.LayoutParams(dp(76), dp(27)))
         return FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
