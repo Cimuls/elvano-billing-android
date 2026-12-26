@@ -51,8 +51,8 @@ object AdminPinStore {
 
     @Synchronized
     fun setPin(context: Context, pin: String) {
-        require(pin.length >= 4 && pin.all(Char::isDigit)) { "PIN must contain at least four digits" }
-        val salt = ByteArray(16).also(SecureRandom()::nextBytes)
+        require(pin.length >= 4 && pin.all { it.isDigit() }) { "PIN must contain at least four digits" }
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = derive(pin, salt)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(SALT_KEY, Base64.encodeToString(salt, Base64.NO_WRAP))
