@@ -323,7 +323,11 @@ class MainActivity : AppCompatActivity() {
                     val row = item.row ?: return
                     @Suppress("UNCHECKED_CAST")
                     val views = holder.itemView.tag as Pair<TextView, TextView>
-                    views.first.text = "${row.third.substringAfterLast(" ")} • U${row.sixth} ${row.first} • ${row.fifth / 60} menit"
+                    val durationHours = row.fifth / 3600L
+                    val durationMinutes = (row.fifth % 3600L) / 60L
+                    val durationSeconds = row.fifth % 60L
+                    val durationText = String.format(Locale.US, "%02d:%02d:%02d", durationHours, durationMinutes, durationSeconds)
+                    views.first.text = "${row.third.substringAfterLast(" ")} • U${row.sixth} ${row.first} • $durationText"
                     views.second.text = rupiah(row.fourth)
                 }
             }
