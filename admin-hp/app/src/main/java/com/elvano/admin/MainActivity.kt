@@ -1169,6 +1169,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     unit.isOnline = online
+                    unit.configSynced = false
                     updateUnitUI(unit)
                     if (online) sendOverlayStyleToUnit(unitId)
                 }
@@ -1178,8 +1179,23 @@ class MainActivity : AppCompatActivity() {
             },
             { unitId, ip ->
                 prefs.edit().putString("unit_${unitId}_ip", ip).apply()
+                runOnUiThread { Toast.makeText(this, "TV Unit $unitId ditemukan • $ip", Toast.LENGTH_SHORT).show() }
+            },
+            { unitId, ack ->
                 runOnUiThread {
-                    Toast.makeText(this, "TV Unit $unitId ditemukan • $ip", Toast.LENGTH_SHORT).show()
+                    val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    unit.configVersion = ack.optInt("configVersion", 0)
+                    unit.configSynced = ack.optString("status") == "APPLIED"
+                    updateUnitUI(unit)
+                }
+            },
+            { unitId, info ->
+                runOnUiThread {
+                    val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    val console = info.optString("consoleType", "").trim()
+                    if (console in listOf("PS3", "PS4", "Steam Deck")) unit.label = console
+                    unit.configVersion = info.optInt("configVersion", 0)
+                    updateUnitUI(unit)
                 }
             }
         )
