@@ -287,6 +287,10 @@ class MainActivity : AppCompatActivity() {
         get() = CashierTab.values().filter { it != CashierTab.PACKAGE || ENABLE_FNB_TAB }
 
     private fun initDashboard() {
+        if (tts == null) tts = TextToSpeech(applicationContext) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = Locale("id", "ID")
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(8, 11, 18))
@@ -1198,6 +1202,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning) return
+        if (reason == "Waktu habis" && announcedExpiry.add(unit.id)) triggerExpiryFeedback(unit)
         if (reason != "Waktu habis" && !tvConnections.isUnitOnline(unit.id)) {
             Toast.makeText(this, "TV offline. Hubungkan kembali sebelum mengakhiri sesi.", Toast.LENGTH_LONG).show()
             return
@@ -1219,6 +1224,24 @@ class MainActivity : AppCompatActivity() {
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
         persistSessions(); updateUnitUI(unit)
         Toast.makeText(this, "Transaksi tersimpan: ${rupiah(price)}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun triggerExpiryFeedback(unit: UnitState) {
+        try {
+            val vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+            if (android.os.Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(220, VibrationEffect.DEFAULT_AMPLITUDE))
+            else vibrator.vibrate(220)
+        } catch (_: Exception) { }
+        try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80).apply { startTone(ToneGenerator.TONE_PROP_BEEP, 180); handler.postDelayed({ release() }, 300) } } catch (_: Exception) { }
+        try { Toast.makeText(this, "WAKTU HABIS • UNIT " + unit.id, Toast.LENGTH_LONG).show() } catch (_: Exception) { }
+        if (ttsReady) try { tts?.speak("Unit " + unit.id + " sudah habis", TextToSpeech.QUEUE_ADD, null, "expiry-unit-" + unit.id) } catch (_: Exception) { }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
+        tts = null
+        ttsReady = false
     }
 
     private fun calculatePrice(unit: UnitState): Long {
@@ -1291,7 +1314,7 @@ class MainActivity : AppCompatActivity() {
             else ElvanoTheme.TextPrimary
         )
         v.card.background = rounded(Color.rgb(16, 25, 40), 12, border)
-        v.control.text = actionLabel
+        v.control.text = if (unit.isOnline) actionLabel else "Coba Hubungkan"
         v.control.setTextColor(
             if (actionLabel == "Perpanjang") Color.rgb(28, 22, 12) else Color.WHITE
         )
