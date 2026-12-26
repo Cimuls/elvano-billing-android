@@ -35,6 +35,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.elvano.tvclient.model.TvDisplayConfig
+import com.elvano.tvclient.ui.TvFocusStyle
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 
@@ -169,9 +170,7 @@ class MainActivity : AppCompatActivity() {
             val state = label("●", 15f, C.ORANGE, true)
             row.addView(state)
             row.setOnClickListener { openReadinessSetting(index) }
-            row.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
-                v.background = rounded(C.PANEL, if (focused) C.LIME else C.BORDER, 6)
-            }
+            TvFocusStyle.apply(row, this@MainActivity, C.PANEL, 6)
             readinessRows.add(name to state)
             readiness.addView(row, LinearLayout.LayoutParams(-1, 0, 1f).apply {
                 topMargin = if (index == 0) 0 else dp(5)
@@ -217,9 +216,7 @@ class MainActivity : AppCompatActivity() {
             background = rounded(C.OBSIDIAN, C.BORDER, 7)
             isFocusable = true
             isFocusableInTouchMode = false
-            onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
-                v.background = rounded(C.OBSIDIAN, if (focused) C.LIME else C.BORDER, 7)
-            }
+            TvFocusStyle.apply(this, this@MainActivity, C.OBSIDIAN, 7)
         }
         box.addView(consoleSpinner, LinearLayout.LayoutParams(-1, dp(44)))
         box.addView(fieldLabel("IP TV CLIENT • HOST OTOMATIS"))
@@ -232,7 +229,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(label("Port WebSocket 8080", 11f, C.MUTED).apply {
             setPadding(dp(3), dp(5), 0, dp(7))
         })
-        val save = actionButton("SIMPAN & HUBUNGKAN", C.LIME, C.OBSIDIAN, C.LIME).apply {
+        val save = actionButton("SIMPAN & HUBUNGKAN", C.PANEL, Color.WHITE, C.LIME).apply {
             setOnClickListener { saveAndConnect() }
         }
         val test = actionButton("TEST TIMER 15 DETIK", C.PANEL, Color.WHITE, C.BLUE).apply {
@@ -314,21 +311,13 @@ class MainActivity : AppCompatActivity() {
         id = View.generateViewId()
         this.text = text; textSize = 13f; setTextColor(textColor)
         typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-        isAllCaps = false; isFocusable = true; isFocusableInTouchMode = false
-        background = android.graphics.drawable.StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), rounded(
-                if (focusColor == C.LIME) C.LIME else C.PANEL,
-                if (focusColor == C.LIME) C.LIME_RING else focusColor, 8))
-            addState(intArrayOf(android.R.attr.state_pressed), rounded(C.OBSIDIAN, C.LIME, 8))
-            addState(intArrayOf(), rounded(fill, focusColor, 8))
-        }
+        isAllCaps = false
+        TvFocusStyle.apply(this, this@MainActivity, fill, 8, focusColor)
         setPadding(dp(10), 0, dp(10), 0)
     }
 
     private fun attachFieldFocus(view: View) {
-        view.onFocusChangeListener = View.OnFocusChangeListener { v, focused ->
-            v.background = rounded(C.OBSIDIAN, if (focused) C.LIME else C.BORDER, 7)
-        }
+        TvFocusStyle.apply(view, this, C.OBSIDIAN, 7)
     }
 
     private fun rounded(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
