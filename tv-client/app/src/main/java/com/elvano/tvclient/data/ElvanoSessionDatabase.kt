@@ -5,11 +5,18 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [SessionEntity::class], version = 1, exportSchema = true)
+@Database(entities = [SessionEntity::class], version = 2, exportSchema = true)
 abstract class ElvanoSessionDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
 
     companion object {
+        private val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(database: androidx.sqlite.db.SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE billing_sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'PAKET'")
+                database.execSQL("ALTER TABLE billing_sessions ADD COLUMN accumulatedPausedMillis INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE billing_sessions ADD COLUMN pausedAtEpoch INTEGER NOT NULL DEFAULT 0")
+            }
+        }
         @Volatile private var INSTANCE: ElvanoSessionDatabase? = null
 
         fun get(context: Context): ElvanoSessionDatabase =
@@ -18,7 +25,7 @@ abstract class ElvanoSessionDatabase : RoomDatabase() {
                     context.applicationContext,
                     ElvanoSessionDatabase::class.java,
                     "elvano_sessions.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
