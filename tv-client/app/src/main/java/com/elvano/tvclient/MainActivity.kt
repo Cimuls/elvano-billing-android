@@ -83,7 +83,7 @@ class MainActivity : AppCompatActivity() {
         left.addView(mascotView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        left.addView(label("GAMING • CONNECT • PLAY", 12f, ElvanoTheme.TextSecondary).apply {
+        left.addView(label("GAMING • CONNECT • PLAY", 16f, ElvanoTheme.TextSecondary).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.16f
         })
@@ -115,80 +115,120 @@ class MainActivity : AppCompatActivity() {
         ).apply { bottomMargin = dp(12) })
 
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(26), dp(24), dp(26), dp(24))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(28), dp(24), dp(28), dp(24))
             background = hudPanel()
         }
-
-        panel.addView(label("KONFIGURASI PERANGKAT", 13f, ElvanoTheme.ElectricBlueGlow).apply {
+        val leftColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, dp(20), 0)
+        }
+        leftColumn.addView(label("KONFIGURASI PERANGKAT", 18f, ElvanoTheme.ElectricBlueGlow).apply {
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.12f
-            gravity = Gravity.START
+            isFocusable = false
         })
-        panel.addView(label("NOMOR UNIT", 11f, ElvanoTheme.TextSecondary).apply {
+        leftColumn.addView(label("UNIT ID", 16f, ElvanoTheme.TextSecondary).apply {
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(4), dp(14), 0, dp(5))
+            setPadding(dp(4), dp(16), 0, dp(6))
+            isFocusable = false
         })
         unitInput = EditText(this).apply {
+            id = View.generateViewId()
             setText(prefs.getInt("unit_id", 1).toString())
             inputType = InputType.TYPE_CLASS_NUMBER
-            textSize = 20f
+            textSize = 22f
             setTextColor(Color.WHITE)
             setHintTextColor(ElvanoTheme.TextMuted)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             maxLines = 1
             setSelectAllOnFocus(true)
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             background = fieldBackground()
             isFocusable = true
-            isFocusableInTouchMode = true
+            isFocusableInTouchMode = false
+            attachRemoteFocus(this)
         }
-        panel.addView(unitInput, fieldParams())
-
-        panel.addView(label("IP TV CLIENT  •  WEBSOCKET HOST", 11f, ElvanoTheme.TextSecondary).apply {
+        leftColumn.addView(unitInput, fieldParams())
+        leftColumn.addView(label("IP TV CLIENT • HOST OTOMATIS", 16f, ElvanoTheme.TextSecondary).apply {
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(4), dp(12), 0, dp(5))
+            setPadding(dp(4), dp(16), 0, dp(6))
+            isFocusable = false
         })
-        tvIpValue = label(getLocalIpv4(), 19f, Color.WHITE).apply {
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        tvIpValue = label(getLocalIpv4(), 18f, Color.WHITE).apply {
+            typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(11), dp(16), dp(11))
+            setPadding(dp(16), dp(13), dp(16), dp(13))
             background = fieldBackground()
             isSingleLine = true
+            isFocusable = false
         }
-        panel.addView(tvIpValue, fieldParams())
+        leftColumn.addView(tvIpValue, fieldParams())
+        leftColumn.addView(label("IP dibuat otomatis oleh TV • Port WebSocket 8080", 16f, ElvanoTheme.TextSecondary).apply {
+            setPadding(dp(4), dp(10), 0, 0)
+            isFocusable = false
+        })
+        val rightColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), 0, 0, 0)
+        }
+        val saveButton = actionButton("SIMPAN & HUBUNGKAN", ElvanoTheme.LimeGreen, Color.rgb(20, 30, 4)).apply { id = View.generateViewId() }
+        val testButton = actionButton("TEST TIMER 15 DETIK", Color.rgb(28, 23, 24), ElvanoTheme.FoxOrangeLight).apply {
+            id = View.generateViewId()
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(28, 23, 24))
+                setStroke(dp(2), ElvanoTheme.FoxOrange)
+                cornerRadius = dp(10).toFloat()
+            }
+        }
+        val closeButton = actionButton("TUTUP", Color.rgb(25, 37, 53), Color.WHITE).apply { id = View.generateViewId() }
+        listOf(saveButton, testButton, closeButton).forEachIndexed { index, button ->
+            button.isFocusable = true
+            button.isFocusableInTouchMode = false
+            rightColumn.addView(button, buttonParams(if (index == 0) 0 else dp(14)))
+            attachRemoteFocus(button)
+        }
+        saveButton.setOnClickListener { saveAndConnect() }
+        testButton.setOnClickListener { runTimerTest() }
+        unitInput.nextFocusUpId = unitInput.id
+        unitInput.nextFocusDownId = saveButton.id
+        unitInput.nextFocusLeftId = unitInput.id
+        unitInput.nextFocusRightId = saveButton.id
+        saveButton.nextFocusUpId = unitInput.id
+        saveButton.nextFocusDownId = testButton.id
+        saveButton.nextFocusLeftId = unitInput.id
+        saveButton.nextFocusRightId = saveButton.id
+        testButton.nextFocusUpId = saveButton.id
+        testButton.nextFocusDownId = closeButton.id
+        testButton.nextFocusLeftId = unitInput.id
+        testButton.nextFocusRightId = testButton.id
+        closeButton.nextFocusUpId = testButton.id
+        closeButton.nextFocusDownId = closeButton.id
+        closeButton.nextFocusLeftId = unitInput.id
+        closeButton.nextFocusRightId = closeButton.id
+        closeButton.setOnClickListener { finish() }
         val pairingQr = ImageView(this).apply {
             contentDescription = "QR Pairing Elvano TV"
             scaleType = ImageView.ScaleType.FIT_CENTER
             setImageBitmap(createPairingQr())
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        panel.addView(pairingQr, LinearLayout.LayoutParams(dp(116), dp(116)).apply {
+        rightColumn.addView(pairingQr, LinearLayout.LayoutParams(dp(92), dp(92)).apply {
             gravity = Gravity.CENTER
-            topMargin = dp(8)
+            topMargin = dp(10)
         })
-        panel.addView(label("SCAN DARI ADMIN HP • PORT 8080", 10f, ElvanoTheme.TextSecondary).apply {
+        rightColumn.addView(label("SCAN DARI ADMIN HP", 16f, ElvanoTheme.TextSecondary).apply {
             gravity = Gravity.CENTER
+            isFocusable = false
         })
+        panel.addView(leftColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+        panel.addView(rightColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
+        right.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val saveButton = actionButton("SIMPAN & HUBUNGKAN", ElvanoTheme.LimeGreen, Color.rgb(20, 30, 4))
-        panel.addView(saveButton, buttonParams(dp(17)))
-        saveButton.setOnClickListener { saveAndConnect() }
-
-        val testButton = actionButton("TEST TIMER 15 DETIK", Color.TRANSPARENT, ElvanoTheme.FoxOrangeLight)
-        testButton.background = GradientDrawable().apply {
-            setColor(Color.rgb(28, 23, 24))
-            setStroke(dp(2), ElvanoTheme.FoxOrange)
-            cornerRadius = dp(7).toFloat()
-        }
-        panel.addView(testButton, buttonParams(dp(10)))
-        testButton.setOnClickListener { runTimerTest() }
-
-        right.addView(panel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-
-        statusText = label("MODE KIOSK AKTIF • KONEKSI AKAN DICOBA OTOMATIS", 13f, ElvanoTheme.TextSecondary).apply {
+        statusText = label("MODE KIOSK AKTIF • KONEKSI AKAN DICOBA OTOMATIS", 16f, ElvanoTheme.TextSecondary).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, 0)
         }
@@ -277,6 +317,21 @@ class MainActivity : AppCompatActivity() {
         setPadding(dp(16), 0, dp(16), 0)
     }
 
+    private fun attachRemoteFocus(view: View) {
+        view.isFocusable = true
+        view.isFocusableInTouchMode = false
+        view.setOnFocusChangeListener { target, focused ->
+            target.animate().scaleX(if (focused) 1.05f else 1f)
+                .scaleY(if (focused) 1.05f else 1f).setDuration(135L).start()
+            target.elevation = dp(if (focused) 14 else 2).toFloat()
+            target.background = GradientDrawable().apply {
+                setColor(if (focused) Color.rgb(24, 48, 62) else Color.rgb(25, 37, 53))
+                setStroke(dp(if (focused) 4 else 2), if (focused) ElvanoTheme.LimeGreen else ElvanoTheme.ElectricBlue)
+                cornerRadius = dp(10).toFloat()
+            }
+        }
+    }
+
     private fun fieldBackground() = GradientDrawable().apply {
         setColor(Color.rgb(25, 37, 53))
         setStroke(dp(2), ElvanoTheme.ElectricBlue)
@@ -331,6 +386,11 @@ class MainActivity : AppCompatActivity() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) startLockTask()
         } catch (_: Exception) { }
+    }
+
+    override fun onBackPressed() {
+        if (!prefs.getBoolean("configured", false)) super.onBackPressed()
+        // Saat TV standby/kiosk, tombol Back ditahan agar tidak kembali ke launcher.
     }
 
     override fun onResume() {
