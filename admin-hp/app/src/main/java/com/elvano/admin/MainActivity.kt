@@ -868,6 +868,12 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
             isFocusableInTouchMode = true
             setOnClickListener {
+                if (!unit.isOnline) {
+                    val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE).getString("unit_" + unit.id + "_ip", "").orEmpty()
+                    if (savedIp.isNotBlank()) tvConnections.connect(unit.id, savedIp)
+                    Toast.makeText(this, "Mencoba menghubungkan Unit " + unit.id, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 when {
                     unit.hasExpired -> {
                         unit.hasExpired = false
@@ -1296,7 +1302,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        v.title.text = "${unit.id.toString().padStart(2, '0')} · ${unit.label}"
+        v.title.text = (if (unit.isOnline) "● " else "● ") + unit.id.toString().padStart(2, '0') + " · " + unit.label
+        v.title.setTextColor(if (unit.isOnline) ElvanoTheme.TextPrimary else ElvanoTheme.FoxOrange)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
         v.status.background = rounded(statusFill, 7)
