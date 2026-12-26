@@ -86,6 +86,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sessionStartedAtEpoch = 0L
     private var sessionEndAtEpoch = 0L
+    private var sessionAccumulatedPausedMillis = 0L
     private var pausedRemainingMs = 0L
     private var sessionStatus = "IDLE"
     private var sessionRestoreStarted = false
@@ -94,14 +95,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         override fun run() {
             if (sessionStatus != "RUNNING") return
             if (sessionMode == "OPEN") {
-                serviceScope.launch {
-                    val state = sessionRepository.current(currentUnitId)
-                    withContext(Dispatchers.Main) {
-                        remainingSec = (state?.elapsedMs() ?: (System.currentTimeMillis() - sessionStartedAtEpoch)).coerceAtLeast(0L) / 1000L
-                        renderTimerValue()
-                        if (sessionStatus == "RUNNING") mainHandler.postDelayed(timerRunnable, 1000L)
-                    }
-                }
+                remainingSec = ((System.currentTimeMillis() - sessionStartedAtEpoch - sessionAccumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+                renderTimerValue()
+                mainHandler.postDelayed(this, 1000L)
                 return
             }
             val remainingMs = (sessionEndAtEpoch - System.currentTimeMillis()).coerceAtLeast(0L)
@@ -728,6 +724,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         sessionStartedAtEpoch = state.startedAtEpoch
         sessionEndAtEpoch = state.endAtEpoch
         sessionMode = if (state.mode.equals("OPEN", true)) "OPEN" else "PAKET"
+        sessionAccumulatedPausedMillis = state.accumulatedPausedMillis
         pausedRemainingMs = state.pausedRemainingMs
         sessionStatus = state.status
         currentLabel = state.customerName
