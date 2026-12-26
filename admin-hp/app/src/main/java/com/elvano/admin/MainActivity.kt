@@ -1689,13 +1689,18 @@ class MainActivity : AppCompatActivity() {
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning || pendingStopReasons.containsKey(unit.id)) return
         if (reason == "Waktu habis" && announcedExpiry.add(unit.id)) triggerExpiryFeedback(unit)
-        if (!tvConnections.isUnitOnline(unit.id)) {
-            Toast.makeText(this, "TV offline. Sesi belum dapat dihentikan di TV.", Toast.LENGTH_LONG).show()
-            return
-        }
         if (unit.mode == "OPEN") {
             val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else System.currentTimeMillis()
             unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+        }
+        if (!tvConnections.isUnitOnline(unit.id)) {
+            if (reason == "Waktu habis") {
+                // Expiry is already determined by the local deadline; preserve the existing offline finalization path.
+                completeSessionStop(unit, reason)
+            } else {
+                Toast.makeText(this, "TV offline. Sesi belum dapat dihentikan di TV.", Toast.LENGTH_LONG).show()
+            }
+            return
         }
         pendingStopReasons[unit.id] = reason
         Toast.makeText(this, "STOP terkirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
