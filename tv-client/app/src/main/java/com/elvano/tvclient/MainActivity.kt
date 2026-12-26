@@ -83,7 +83,7 @@ class MainActivity : AppCompatActivity() {
         left.addView(mascotView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        left.addView(label("GAMING • CONNECT • PLAY", 12f, ElvanoTheme.TextSecondary).apply {
+        left.addView(label("GAMING • CONNECT • PLAY", 16f, ElvanoTheme.TextSecondary).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.16f
         })
@@ -192,6 +192,22 @@ class MainActivity : AppCompatActivity() {
         }
         saveButton.setOnClickListener { saveAndConnect() }
         testButton.setOnClickListener { runTimerTest() }
+        unitInput.nextFocusUpId = unitInput.id
+        unitInput.nextFocusDownId = saveButton.id
+        unitInput.nextFocusLeftId = unitInput.id
+        unitInput.nextFocusRightId = saveButton.id
+        saveButton.nextFocusUpId = unitInput.id
+        saveButton.nextFocusDownId = testButton.id
+        saveButton.nextFocusLeftId = unitInput.id
+        saveButton.nextFocusRightId = saveButton.id
+        testButton.nextFocusUpId = saveButton.id
+        testButton.nextFocusDownId = closeButton.id
+        testButton.nextFocusLeftId = unitInput.id
+        testButton.nextFocusRightId = testButton.id
+        closeButton.nextFocusUpId = testButton.id
+        closeButton.nextFocusDownId = closeButton.id
+        closeButton.nextFocusLeftId = unitInput.id
+        closeButton.nextFocusRightId = closeButton.id
         closeButton.setOnClickListener { finish() }
         val pairingQr = ImageView(this).apply {
             contentDescription = "QR Pairing Elvano TV"
@@ -212,7 +228,7 @@ class MainActivity : AppCompatActivity() {
         panel.addView(rightColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
         right.addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        statusText = label("MODE KIOSK AKTIF • KONEKSI AKAN DICOBA OTOMATIS", 13f, ElvanoTheme.TextSecondary).apply {
+        statusText = label("MODE KIOSK AKTIF • KONEKSI AKAN DICOBA OTOMATIS", 16f, ElvanoTheme.TextSecondary).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, 0)
         }
