@@ -1024,7 +1024,11 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(5), 0, dp(5), 0)
         }
         val more = actionButton("⋯", ElvanoTheme.BgAlternative) {
-            if (unit.isRunning) showSessionActions(unit) else showUnitOptions(unit)
+            when {
+                unit.isRunning && unit.mode != "OPEN" -> showSessionActions(unit)
+                !unit.isRunning -> showUnitOptions(unit)
+                // OPEN billing uses Kelola Sesi as its only primary action; no duplicate sheet.
+            }
         }.apply {
             textSize = 13f
             minHeight = dp(44); minimumHeight = dp(44)
@@ -1433,10 +1437,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showUnitOptions(unit: UnitState) {
-        if (unit.isRunning) {
-            showSessionActions(unit)
-            return
-        }
+        if (unit.isRunning) return
         val key = "options-${unit.id}"
         if (!openUnitDialogs.add(key)) return
         val choices = if (!unit.isOnline) {
