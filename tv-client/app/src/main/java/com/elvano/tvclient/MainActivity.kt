@@ -435,8 +435,16 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         isActivityResumed = false
         readinessHandler.removeCallbacks(readinessRefresh)
-        setConfigOverlaySuppressed(false)
+        // onPause can happen while this configuration screen is still visible
+        // (system dialogs, kiosk transitions, or temporary focus changes).
+        // Keep overlays hidden until the Activity is actually no longer visible.
         super.onPause()
+    }
+
+    override fun onStop() {
+        // Restore the TV surface only after configuration has left the screen.
+        setConfigOverlaySuppressed(false)
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
