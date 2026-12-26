@@ -218,6 +218,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val host = TvHostWebSocketServer(
                 port = 8080,
                 unitIdProvider = { currentUnitId },
+                consoleTypeProvider = { getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("console_type", "").orEmpty() },
+                configVersionProvider = { getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE).getInt("config_version", 0) },
                 onCommand = { connection, message ->
                     mainHandler.post { handleHostCommand(connection, message) }
                 },
