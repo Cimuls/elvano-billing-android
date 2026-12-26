@@ -361,8 +361,19 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
 
         if (action == "HDMI_SWITCH") {
-            val result = hdmiController.switchSelectedInput()
-            sendHdmiResult(connection, result, json.optString("requestId"))
+            // Clear only full-screen app-owned surfaces. Keep this ForegroundService,
+            // WebSocket host, Room session and timer runnable alive.
+            mainHandler.post {
+                removeStandbyScreen()
+                removeLock()
+                val result = try {
+                    hdmiController.switchSelectedInput(fromBackground = true)
+                } catch (error: Exception) {
+                    android.util.Log.e("ElvanoHDMI", "HDMI command failed unexpectedly", error)
+                    HdmiResult("FAILED", "Unhandled HDMI exception: ${error.message}", methodUsed = "SERVICE", exception = error.stackTraceToString())
+                }
+                sendHdmiResult(connection, result, json.optString("requestId"))
+            }
             return
         }
 
@@ -709,6 +720,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             put("status", result.status)
             put("message", result.message)
             put("inputId", result.inputId)
+            put("methodUsed", result.methodUsed)
+            put("exception", result.exception)
             put("unitId", currentUnitId)
             put("requestId", requestId)
             put("timestamp", System.currentTimeMillis())
