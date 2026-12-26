@@ -670,6 +670,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         } else {
             val value = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
             overlayView?.findViewWithTag<TextView>("tv_timer")?.text = value
+            if (warningNow && remainingSec <= 60L && lastWarningStage != 1) {
+                lastWarningStage = 1
+                overlayView?.let { pill ->
+                    android.animation.ObjectAnimator.ofFloat(pill, View.ALPHA, 1f, 0.68f, 1f).apply {
+                        duration = 850L
+                        repeatCount = 0
+                        start()
+                    }
+                }
+            }
         }
     }
 
@@ -710,7 +720,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
         val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
-        val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
+        val timerColor = if (lastOverlayState == "WARNING") Color.parseColor("#080B12") else
+            safeColor(json.optString("timerTextColor", "#F1F5F9"), Color.parseColor("#F1F5F9"))
         // Warna dan ukuran judul diterapkan ke brand, bukan label unit.
         overlayView?.findViewWithTag<TextView>("tv_brand")?.apply {
             setTextColor(headerColor)
