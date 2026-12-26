@@ -127,9 +127,25 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return START_STICKY
         }
         if (intent?.action == "SHOW_CUSTOMER_STANDBY") {
-            removeOverlayCard()
-            removeLock()
-            showStandbyScreen()
+            // The Activity may request standby after closing its admin screen while
+            // a rental is still active. Room is authoritative; never replace an
+            // active session overlay with the full-screen standby view.
+            serviceScope.launch {
+                val state = sessionRepository.current(currentUnitId)
+                withContext(Dispatchers.Main) {
+                    if (state != null) {
+                        applySessionState(state)
+                    } else {
+                        sessionStatus = "IDLE"
+                        remainingSec = 0L
+                        mainHandler.removeCallbacks(timerRunnable)
+                        stopAlarm()
+                        removeOverlayCard()
+                        removeLock()
+                        showStandbyScreen()
+                    }
+                }
+            }
             return START_STICKY
         }
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
@@ -413,6 +429,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun showStandbyScreen() {
+        // Standby is a full-screen layer and is valid only when no rental is active.
+        if (sessionStatus != "IDLE") {
+            removeStandbyScreen()
+            return
+        }
         if (standbyView != null) return
         removeOverlayCard()
         val waiting = !adminConnected && System.currentTimeMillis() - lastAdminDisconnectedAt >= 60_000L
@@ -845,8 +866,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isPaused = false
         removeLock()
         removeOverlayCard()
-        showStandbyScreen()
-        updateHeader("STANDBY")
+        // mutateSession() applies the persisted IDLE state on the main thread;
+        // applySessionState() then displays standby after the database confirms STOP.
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
