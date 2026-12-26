@@ -381,8 +381,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startHostService(unit: Int) {
+        // MainActivity is the device-configuration screen. Start the host while
+        // explicitly suppressing TV overlays; onPause sends SHOW when setup closes.
         val intent = Intent(this, BillingOverlayService::class.java).apply {
-            action = "HOST"; putExtra("unit_id", unit)
+            action = "HIDE_TIMER_OVERLAY"; putExtra("unit_id", unit)
         }
         startOverlayService(intent)
     }
