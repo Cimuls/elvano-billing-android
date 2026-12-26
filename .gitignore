@@ -1,0 +1,10 @@
+# Android signing material — never commit private keystores or encoded copies
+*.jks
+*.keystore
+*.b64
+*_b64.txt
+
+# Local Gradle/Android build output
+.gradle/
+**/build/
+local.properties
