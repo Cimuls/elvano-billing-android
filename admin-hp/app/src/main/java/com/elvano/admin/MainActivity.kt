@@ -1689,6 +1689,11 @@ class MainActivity : AppCompatActivity() {
             put("updatedAtEpoch", updatedAt)
             put("config", config)
         }
+        val targets = if (unitId == null) units else units.filter { it.id == unitId }
+        targets.filter { it.isOnline }.forEach { unit ->
+            unit.configSynced = false
+            updateUnitUI(unit)
+        }
         return tvConnections.sendConfigUpdate(unitId, payload)
     }
 
