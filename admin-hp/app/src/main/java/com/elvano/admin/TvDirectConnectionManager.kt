@@ -19,7 +19,9 @@ class TvDirectConnectionManager(
     private val authToken: String,
     private val onConnectionChanged: (Int, Boolean) -> Unit,
     private val onSessionSync: (Int, JSONObject) -> Unit,
-    private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> }
+    private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> },
+    private val onConfigAck: (Int, JSONObject) -> Unit = { _, _ -> },
+    private val onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -122,7 +124,6 @@ class TvDirectConnectionManager(
         val client = object : WebSocketClient(URI("ws://$host:8080")) {
             override fun onOpen(handshake: ServerHandshake?) {
                 if (closed || clients[unitId] !== this) { close(); return }
-                onConnectionChanged(unitId, true)
                 send(JSONObject().apply {
                     put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
                 }.toString())
@@ -134,7 +135,12 @@ class TvDirectConnectionManager(
                     val payload = JSONObject(message)
                     when (payload.optString("action")) {
                         "SESSION_SYNC" -> if (payload.optInt("unitId", unitId) == unitId) onSessionSync(unitId, payload)
-                        "PAIR_ACK" -> if (payload.optString("status") != "PAIRED") Log.w(TAG, "Pairing rejected for unit $unitId")
+                        "TV_HOST_READY" -> onDeviceInfo(unitId, payload)
+                        "CONFIG_ACK" -> onConfigAck(unitId, payload)
+                        "PAIR_ACK" -> {
+                            if (payload.optString("status") == "PAIRED") onConnectionChanged(unitId, true)
+                            else Log.w(TAG, "Pairing rejected for unit $unitId")
+                        }
                     }
                 } catch (error: Exception) { Log.w(TAG, "Invalid TV message", error) }
             }
