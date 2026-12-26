@@ -66,7 +66,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var tone: ToneGenerator? = null
 
     private lateinit var tvHeader: TextView
-    private lateinit var tvStatus: TextView
     private lateinit var tvTimer: TextView
     private val mainHandler = Handler(Looper.getMainLooper())
     private var currentUnitId = 1
@@ -486,9 +485,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         removeOverlayCard()
         overlayView = card
         tvHeader = card.findViewWithTag("tv_header")
-        tvStatus = card.findViewWithTag("tv_status")
         tvTimer = card.findViewWithTag("tv_timer")
-        try { windowManager.addView(card, params) } catch (_: Exception) { overlayView = null }
+        try {
+            windowManager.addView(card, params)
+            card.visibility = View.VISIBLE
+            card.alpha = 1f
+        } catch (error: Exception) {
+            overlayView = null
+            android.util.Log.e("ElvanoTvOverlay", "Unable to attach gameplay timer pill to WindowManager", error)
+        }
         if (warning) {
             val stage = if (remainingSec <= 60L) 1 else 5
             if (stage != lastWarningStage) {
