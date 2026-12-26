@@ -90,6 +90,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var pausedRemainingMs = 0L
     private var sessionStatus = "IDLE"
     private var sessionRestoreStarted = false
+    // Invalidates timer/restore callbacks that started before a newer session command.
+    @Volatile private var sessionCommandGeneration = 0L
     private val hdmiController by lazy { HdmiController(this) }
     private val otaUpdater by lazy {
         TvOtaUpdater(this, isIdle = {
@@ -431,6 +433,28 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
         val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "STOP")
         if (sessionCommand) {
+            val commandGeneration = ++sessionCommandGeneration
+            android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString(\"requestId\")} generation=$commandGeneration")
+            // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
+            if (action == "START") {
+                mainHandler.removeCallbacks(timerRunnable)
+                removeStandbyScreen()
+                removeLock()
+                removeOverlayCard()
+                sessionStatus = "IDLE"
+                remainingSec = 0L
+                android.util.Log.i("ElvanoSession", "START accepted: standby/lock/timer overlays hidden before persistence/HDMI")
+            } else if (action == "STOP") {
+                mainHandler.removeCallbacks(timerRunnable)
+                mainHandler.removeCallbacksAndMessages(null)
+                stopHudBlink()
+                stopAlarm()
+                removeOverlayCard()
+                removeLock()
+                sessionStatus = "IDLE"
+                remainingSec = 0L
+                android.util.Log.i("ElvanoSession", "STOP accepted: timer callbacks cancelled and HUD removed")
+            }
             serviceScope.launch {
                 try {
                     val state = when (action) {
@@ -453,6 +477,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         else -> null
                     }
                     withContext(Dispatchers.Main) {
+                        if (commandGeneration != sessionCommandGeneration) {
+                            android.util.Log.w("ElvanoSession", "Discard stale $action result generation=$commandGeneration current=$sessionCommandGeneration")
+                            return@withContext
+                        }
                         if (state != null) {
                             if (action == "START") {
                                 isTimerTest = false
@@ -460,8 +488,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             }
                             applySessionState(state, showOpening = action == "START")
                             if (action == "START") {
-                                val hdmiResult = hdmiController.switchOnSessionStart()
-                                sendHdmiResult(connection, hdmiResult, json.optString("requestId"))
+                                // HDMI is best-effort and must never gate Standby removal or START acknowledgement.
+                                try {
+                                    val hdmiResult = hdmiController.switchOnSessionStart()
+                                    sendHdmiResult(connection, hdmiResult, json.optString("requestId"))
+                                } catch (error: Exception) {
+                                    android.util.Log.e("ElvanoHDMI", "Auto HDMI switch failed after START; session remains active", error)
+                                    sendHdmiFailure(connection, json.optString("requestId"), error)
+                                }
                             }
                         }
                         if (action == "STOP") {
@@ -474,8 +508,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         val ack = JSONObject().apply {
                             put("action", "COMMAND_ACK")
                             put("command", action)
-                            put("status", "SAVED")
+                            put("status", if (state != null) "SAVED" else "FAILED")
+                            put("state", state?.status ?: "UNKNOWN")
+                            put("remainingMs", state?.remainingMs() ?: 0L)
+                            put("endTimeEpoch", state?.endAtEpoch ?: 0L)
                             put("unitId", currentUnitId)
+                            put("requestId", json.optString("requestId"))
                             put("revision", state?.revision ?: 0L)
                             put("receivedAtEpoch", System.currentTimeMillis())
                         }
@@ -720,6 +758,22 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun sendHdmiFailure(connection: WebSocket, requestId: String, error: Exception) {
+        try {
+            if (connection.isOpen) connection.send(JSONObject().apply {
+                put("action", "HDMI_SWITCH_RESULT")
+                put("command", "HDMI_SWITCH")
+                put("status", "FAILED")
+                put("message", error.message ?: "HDMI switch failed")
+                put("unitId", currentUnitId)
+                put("requestId", requestId)
+                put("timestamp", System.currentTimeMillis())
+            }.toString())
+        } catch (sendError: Exception) {
+            android.util.Log.e("ElvanoHDMI", "Unable to send HDMI failure result", sendError)
+        }
+    }
+
     private fun sendSessionSnapshot(connection: WebSocket, requestId: String = "") {
         serviceScope.launch {
             val state = sessionRepository.current(currentUnitId)
@@ -843,6 +897,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         remainingSec = if (sessionMode == "OPEN") state.elapsedMs() / 1000L else (state.remainingMs() + 999L) / 1000L
 
         mainHandler.removeCallbacks(timerRunnable)
+        android.util.Log.i("ElvanoSession", "STATE ${sessionStatus} -> ${state.status} unit=$currentUnitId revision=${state.revision} remainingSec=$remainingSec")
         when (state.status) {
             "RUNNING" -> {
                 stopAlarm()
@@ -883,8 +938,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 removeLock()
                 removeOverlayCard()
                 updateHeader("STANDBY")
-                if (hdmiController.shouldReturnToStandby()) showStandbyScreen()
-                else removeStandbyScreen()
+                // HDMI policy is best-effort; it must not decide whether the idle surface is removed.
+                val shouldShowStandby = try { hdmiController.shouldReturnToStandby() } catch (error: Exception) {
+                    android.util.Log.e("ElvanoSession", "Standby HDMI policy failed; showing idle surface safely", error)
+                    true
+                }
+                if (shouldShowStandby) showStandbyScreen() else removeStandbyScreen()
             }
         }
         overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
