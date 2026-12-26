@@ -1618,6 +1618,21 @@ class MainActivity : AppCompatActivity() {
         syncTvConfig(unitId = unitId, bumpVersion = false)
     }
 
+    private fun compactDisplayMessage(key: String, action: String): String {
+        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(key, null) ?: return ""
+        return try {
+            val saved = JSONObject(raw)
+            JSONObject().apply {
+                put("action", action)
+                put("text", saved.optString("text", ""))
+                put("backgroundColor", saved.optString("backgroundColor", "#0F172A"))
+                put("textColor", saved.optString("textColor", "#FFFFFF"))
+                put("textSize", saved.optInt("textSize", 18).coerceIn(18, 20))
+                put("durationMs", saved.optLong("durationMs", 8000L).coerceIn(1000L, 30000L))
+            }.toString()
+        } catch (_: Exception) { "" }
+    }
+
     /** Only fields consumed by the real TV UI/services are sent over port 8080. */
     private fun syncTvConfig(unitId: Int? = null, bumpVersion: Boolean): Int {
         val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
@@ -1637,8 +1652,8 @@ class MainActivity : AppCompatActivity() {
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
             put("expiredTitle", assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
             put("expiredMessage", assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.")
-            put("openingMessageJson", getSharedPreferences("display_messages", MODE_PRIVATE).getString("opening", "") ?: "")
-            put("closingMessageJson", getSharedPreferences("display_messages", MODE_PRIVATE).getString("closing", "") ?: "")
+            put("openingMessageJson", compactDisplayMessage("opening", "OPENING_MESSAGE"))
+            put("closingMessageJson", compactDisplayMessage("closing", "CLOSING_MESSAGE"))
         }
         val payload = JSONObject().apply {
             put("action", "SYNC_CONFIG")
