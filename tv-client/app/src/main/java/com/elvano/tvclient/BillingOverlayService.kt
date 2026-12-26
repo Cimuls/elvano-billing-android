@@ -122,6 +122,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Resolve the configured unit even for UI-only actions that return early.
+        val configuredUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+            .getInt("unit_id", currentUnitId)
+        currentUnitId = intent?.getIntExtra("unit_id", configuredUnitId) ?: configuredUnitId
+
         if (intent?.action == "SHOW_ADMIN_SETTINGS") {
             removeStandbyScreen()
             return START_STICKY
