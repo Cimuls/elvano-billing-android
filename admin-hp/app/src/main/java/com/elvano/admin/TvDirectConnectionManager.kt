@@ -124,10 +124,8 @@ class TvDirectConnectionManager(
         val client = object : WebSocketClient(URI("ws://$host:8080")) {
             override fun onOpen(handshake: ServerHandshake?) {
                 if (closed || clients[unitId] !== this) { close(); return }
-                send(JSONObject().apply {
-                    put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
-                }.toString())
-                requestSync(unitId)
+                // Wait for TV_HOST_READY so a TV whose Unit ID changed can be re-mapped
+                // before sending PAIR with the old unit number.
             }
             override fun onMessage(message: String?) {
                 if (message.isNullOrBlank()) return
@@ -135,7 +133,24 @@ class TvDirectConnectionManager(
                     val payload = JSONObject(message)
                     when (payload.optString("action")) {
                         "SESSION_SYNC" -> if (payload.optInt("unitId", unitId) == unitId) onSessionSync(unitId, payload)
-                        "TV_HOST_READY" -> onDeviceInfo(unitId, payload)
+                        "TV_HOST_READY" -> {
+                            val advertisedUnit = payload.optInt("unitId", unitId)
+                            if (advertisedUnit !in 1..6) { close(1008, "Invalid TV unit ID"); return }
+                            if (advertisedUnit != unitId) {
+                                clients.remove(unitId, this)
+                                addresses.remove(unitId, ip)
+                                onConnectionChanged(unitId, false)
+                                close()
+                                onTvDiscovered(advertisedUnit, ip)
+                                connect(advertisedUnit, ip)
+                                return
+                            }
+                            onDeviceInfo(unitId, payload)
+                            send(JSONObject().apply {
+                                put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
+                            }.toString())
+                            requestSync(unitId)
+                        }
                         "CONFIG_ACK" -> onConfigAck(unitId, payload)
                         "PAIR_ACK" -> {
                             if (payload.optString("status") == "PAIRED") onConnectionChanged(unitId, true)
