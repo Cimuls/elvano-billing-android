@@ -99,7 +99,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     withContext(Dispatchers.Main) {
                         remainingSec = (state?.elapsedMs() ?: (System.currentTimeMillis() - sessionStartedAtEpoch)).coerceAtLeast(0L) / 1000L
                         renderTimerValue()
-                        if (sessionStatus == "RUNNING") mainHandler.postDelayed(this@object, 1000L)
+                        if (sessionStatus == "RUNNING") mainHandler.postDelayed(timerRunnable, 1000L)
                     }
                 }
                 return
