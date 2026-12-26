@@ -73,6 +73,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var tone: ToneGenerator? = null
     private var hudBlinkAnimator: android.animation.ValueAnimator? = null
     private var isTimerTest = false
+    private val localTimerTestLabel = "Test User"
     private var hudBlinkCritical = false
     private var sessionMode = "PAKET"
 
@@ -216,12 +217,29 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 timerOverlaySuppressed = false
                 if (sessionRestoreCompleted) renderCurrentFullScreenState()
             }
+            "CLOSE_CONFIG" -> {
+                timerOverlaySuppressed = false
+                // Check Room as well as the in-memory flag: the service may have been recreated
+                // while a preview session was still persisted.
+                serviceScope.launch {
+                    val persisted = sessionRepository.current(currentUnitId)
+                    withContext(Dispatchers.Main) {
+                        if (isTimerTest || persisted?.customerName == localTimerTestLabel) {
+                            isTimerTest = true
+                            android.util.Log.i("ElvanoSession", "Cancel stale local timer preview on configuration exit")
+                            stopSession()
+                        } else if (sessionRestoreCompleted) {
+                            renderCurrentFullScreenState()
+                        }
+                    }
+                }
+            }
             "TEST" -> {
                 // Keep setup clear during the preview; onPause() restores the HUD.
                 isTimerTest = true
                 sessionMode = "PAKET"
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
-                startPersistedSession("Test User", seconds)
+                startPersistedSession(localTimerTestLabel, seconds)
             }
             null -> {
                 // START_STICKY restores the TV host using the saved unit identity.
