@@ -1064,6 +1064,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(16)))
         card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
+        card.addView(cost, LinearLayout.LayoutParams(-1, dp(18)))
         card.addView(control, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost)
         updateUnitUI(unit)
