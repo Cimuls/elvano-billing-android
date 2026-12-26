@@ -43,6 +43,8 @@ import android.view.View
 import android.widget.*
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -257,6 +259,84 @@ class MainActivity : AppCompatActivity() {
         val card: LinearLayout,
         val control: Button
     )
+    private data class HistoryDisplayItem(
+        val header: String? = null,
+        val row: BillingDb.HistoryRow? = null,
+        val emptyMessage: String? = null
+    )
+    private lateinit var historyAdapter: HistoryAdapter
+
+    private inner class HistoryAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private val items = mutableListOf<HistoryDisplayItem>()
+        override fun getItemCount(): Int = items.size
+        override fun getItemViewType(position: Int): Int = when {
+            items[position].header != null -> 0
+            items[position].row != null -> 1
+            else -> 2
+        }
+        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            if (viewType == 0 || viewType == 2) {
+                val text = TextView(parent.context).apply {
+                    setPadding(dp(8), dp(12), dp(8), dp(8))
+                    textSize = if (viewType == 0) 12f else 15f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if (viewType == 0) ElvanoTheme.BlueText else ElvanoTheme.TextSecondary)
+                }
+                return object : RecyclerView.ViewHolder(text) {}
+            }
+            val row = LinearLayout(parent.context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = rounded(ElvanoTheme.BgSecondary, 10, ElvanoTheme.Border)
+            }
+            val detail = TextView(parent.context).apply {
+                textSize = 13f
+                setTextColor(ElvanoTheme.TextPrimary)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val amount = TextView(parent.context).apply {
+                textSize = 14f
+                typeface = Typeface.create("monospace", Typeface.BOLD)
+                if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
+                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                setTextColor(ElvanoTheme.LimeGreen)
+            }
+            row.addView(detail, LinearLayout.LayoutParams(0, dp(48), 1f))
+            row.addView(amount, LinearLayout.LayoutParams(dp(112), dp(48)))
+            row.tag = Pair(detail, amount)
+            return object : RecyclerView.ViewHolder(row) {}
+        }
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val item = items[position]
+            when (holder.itemViewType) {
+                0 -> (holder.itemView as TextView).text = item.header
+                2 -> (holder.itemView as TextView).text = item.emptyMessage
+                else -> {
+                    val row = item.row ?: return
+                    @Suppress("UNCHECKED_CAST")
+                    val views = holder.itemView.tag as Pair<TextView, TextView>
+                    views.first.text = "${row.third.substringAfterLast(" ")} • U${row.sixth} ${row.first} • ${row.fifth / 60} menit"
+                    views.second.text = rupiah(row.fourth)
+                }
+            }
+        }
+        fun clear(message: String? = null) {
+            items.clear()
+            if (message != null) items.add(HistoryDisplayItem(emptyMessage = message))
+            notifyDataSetChanged()
+        }
+        fun append(rows: List<BillingDb.HistoryRow>) {
+            rows.forEach { row ->
+                val date = row.third.substringBefore(" ")
+                val lastDate = items.lastOrNull { it.row != null }?.row?.third?.substringBefore(" ")
+                if (date != lastDate) items.add(HistoryDisplayItem(header = date))
+                items.add(HistoryDisplayItem(row = row))
+            }
+            notifyDataSetChanged()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -433,36 +513,107 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildHistoryTab(): View {
-        val panel = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(10),dp(12),dp(8)); setBackgroundColor(Color.rgb(8,11,18)) }
-        panel.addView(TextView(this).apply { tag="income_today"; textSize=18f; typeface=Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(183,255,0)); setPadding(dp(12),dp(10),dp(12),dp(10)); background=HudPanelDrawable(Color.rgb(21,27,39),Color.rgb(48,73,100),Color.rgb(8,102,255),resources.displayMetrics.density) },LinearLayout.LayoutParams(-1,-2))
-        val search=EditText(this).apply { tag="history_search"; hint="Cari nama, unit, konsol, nominal…"; setSingleLine(true); textSize=13f; setTextColor(Color.WHITE); setHintTextColor(0xFF8290A4.toInt()); setPadding(dp(12),0,dp(12),0); background=rounded(Color.rgb(21,27,39),9,Color.rgb(48,73,100)) }
-        panel.addView(search,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(8)})
-        val periodRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("Hari Ini","Kemarin","Semua").forEachIndexed{idx,label-> periodRow.addView(actionButton(label,if(historyPeriod==idx)Color.rgb(8,102,255) else Color.rgb(21,27,39)){historyPeriod=idx;resetHistoryList()},LinearLayout.LayoutParams(0,dp(42),1f).apply{rightMargin=dp(4)}) }
-        panel.addView(periodRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
-        val typeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        listOf("Semua","PS3","PS4","Steam Deck").forEach{type-> typeRow.addView(actionButton(type,if(historyType==type)Color.rgb(183,255,0) else Color.rgb(21,27,39)){historyType=type;resetHistoryList()}.apply{setTextColor(if(historyType==type)Color.rgb(8,11,18) else Color.WHITE);textSize=9f},LinearLayout.LayoutParams(0,dp(40),1f).apply{rightMargin=dp(3)}) }
-        panel.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
-        val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;tag="transaction_list"}
-        val scroll=ScrollView(this).apply{tag="history_scroll";isFillViewport=true;addView(list)}
-        panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=dp(8)})
-        search.addTextChangedListener(object:android.text.TextWatcher{ override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}; override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){historyQuery=s?.toString().orEmpty();panel.postDelayed({resetHistoryList()},250)}; override fun afterTextChanged(s:android.text.Editable?){} })
-        scroll.viewTreeObserver.addOnScrollChangedListener{if(scroll.getChildAt(0)!=null && scroll.scrollY+scroll.height>=scroll.getChildAt(0).height-dp(160)) loadHistoryPage()}
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(8))
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+        }
+        panel.addView(TextView(this).apply {
+            tag = "income_today"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.LimeGreen)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(ElvanoTheme.BgSecondary, 12, ElvanoTheme.Border)
+        }, LinearLayout.LayoutParams(-1, -2))
+        val search = EditText(this).apply {
+            tag = "history_search"
+            hint = "Cari nama, unit, konsol, nominal…"
+            setSingleLine(true)
+            textSize = 14f
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setTextColor(ElvanoTheme.TextPrimary)
+            setHintTextColor(ElvanoTheme.TextMuted)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(ElvanoTheme.BgSecondary, 12, ElvanoTheme.Border)
+        }
+        panel.addView(search, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        val periodRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Hari Ini", "Kemarin", "Semua").forEachIndexed { idx, label ->
+            periodRow.addView(actionButton(label, if (historyPeriod == idx) ElvanoTheme.ElectricBlue else ElvanoTheme.BgSecondary) {
+                historyPeriod = idx; resetHistoryList()
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
+        }
+        panel.addView(periodRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        val typeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Semua", "PS3", "PS4", "Steam Deck").forEach { type ->
+            typeRow.addView(actionButton(type, if (historyType == type) ElvanoTheme.LimeGreen else ElvanoTheme.BgSecondary) {
+                historyType = type; resetHistoryList()
+            }.apply {
+                setTextColor(if (historyType == type) ElvanoTheme.OnAccent else Color.WHITE)
+                textSize = 11f
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(3) })
+        }
+        panel.addView(typeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        historyAdapter = HistoryAdapter()
+        val recycler = RecyclerView(this).apply {
+            tag = "transaction_recycler"
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = historyAdapter
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        panel.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                historyQuery = s?.toString().orEmpty()
+                panel.removeCallbacks(historySearchRunnable)
+                panel.postDelayed(historySearchRunnable, 250L)
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val manager = recyclerView.layoutManager as? LinearLayoutManager ?: return
+                if (manager.findLastVisibleItemPosition() >= historyAdapter.itemCount - 5) loadHistoryPage()
+            }
+        })
         return panel
     }
-    private fun resetHistoryList(){historyOffset=0;historyEndReached=false;historyLoading=false;loadHistoryPage(true)}
-    private fun loadHistoryPage(reset:Boolean=false){
-        if(historyLoading||historyEndReached)return
-        historyLoading=true
-        val panel=navScreens[CashierTab.HISTORY] as? LinearLayout ?: run{historyLoading=false;return}
-        val list=panel.findViewWithTag<LinearLayout>("transaction_list")?:run{historyLoading=false;return}
-        val rows=db.searchTransactions(historyPeriod,historyType,historyQuery,historyOffset,40)
-        if(reset)list.removeAllViews()
-        if(rows.isEmpty() && historyOffset==0){ list.addView(TextView(this).apply{text=if(historyQuery.isNotBlank())"Tidak ada transaksi yang cocok" else if(historyPeriod==0)"Belum ada transaksi hari ini" else "Belum ada transaksi";setTextColor(ElvanoTheme.TextSecondary);gravity=Gravity.CENTER;setPadding(dp(12),dp(28),dp(12),dp(28))});list.addView(actionButton("MULAI SESI",Color.rgb(8,102,255)){selectNavTab(CashierTab.UNIT)},LinearLayout.LayoutParams(-1,dp(52)));historyEndReached=true }
-        rows.forEach{row-> val item=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));background=rounded(Color.rgb(21,27,39),8,Color.rgb(39,52,72))}; item.addView(TextView(this).apply{text=row.third+" • U"+row.sixth+" "+row.first+" • "+(row.fifth/60)+"m";textSize=10f;setTextColor(Color.WHITE);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},LinearLayout.LayoutParams(0,dp(38),1f));item.addView(TextView(this).apply{text=rupiah(row.fourth);textSize=11f;typeface=Typeface.DEFAULT_BOLD;fontFeatureSettings="tnum";gravity=Gravity.RIGHT;setTextColor(ElvanoTheme.LimeGreen)},LinearLayout.LayoutParams(dp(100),dp(38)));list.addView(item,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)}) }
-        historyOffset+=rows.size; if(rows.size<40)historyEndReached=true; historyLoading=false
+    private val historySearchRunnable = Runnable { resetHistoryList() }
+
+    private fun resetHistoryList() {
+        historyOffset = 0
+        historyEndReached = false
+        historyLoading = false
+        if (::historyAdapter.isInitialized) historyAdapter.clear()
+        loadHistoryPage(true)
     }
-    private fun refreshHistoryTab(){ val panel=navScreens[CashierTab.HISTORY] as? LinearLayout?:return; panel.findViewWithTag<TextView>("income_today")?.text="PENDAPATAN HARI INI\n"+rupiah(db.todayIncome()); resetHistoryList() }
+
+    private fun loadHistoryPage(reset: Boolean = false) {
+        if (historyLoading || historyEndReached) return
+        historyLoading = true
+        if (!::historyAdapter.isInitialized) { historyLoading = false; return }
+        val rows = db.searchTransactions(historyPeriod, historyType, historyQuery, historyOffset, 40)
+        if (reset) historyAdapter.clear()
+        if (rows.isEmpty() && historyOffset == 0) {
+            historyAdapter.clear(if (historyQuery.isNotBlank()) "Tidak ada transaksi yang cocok" else if (historyPeriod == 0) "Belum ada transaksi hari ini" else "Belum ada transaksi")
+            historyEndReached = true
+        } else {
+            historyAdapter.append(rows)
+            historyOffset += rows.size
+            if (rows.size < 40) historyEndReached = true
+        }
+        historyLoading = false
+    }
+
+    private fun refreshHistoryTab() {
+        val panel = navScreens[CashierTab.HISTORY] as? LinearLayout ?: return
+        panel.findViewWithTag<TextView>("income_today")?.text = "PENDAPATAN HARI INI\n" + rupiah(db.todayIncome())
+        resetHistoryList()
+    }
+
     private fun buildSettingsTab(): View {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
