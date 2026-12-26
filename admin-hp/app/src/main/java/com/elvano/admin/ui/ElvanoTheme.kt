@@ -2,35 +2,32 @@ package com.elvano.admin.ui
 
 import android.graphics.Color
 
-/**
- * Shared Elvano Station design tokens.
- * Core colors intentionally mirror elvano-billing/style.css so web and
- * native admin surfaces read as one product.
- */
+/** Design tokens resmi Elvano Station. Dipakai oleh seluruh komponen Admin HP. */
 object ElvanoTheme {
-    // Core surfaces
     val BgPrimary = Color.parseColor("#080B12")
-    val BgSecondary = Color.parseColor("#111722")
-    val BgAlternative = Color.parseColor("#192333")
-    val Border = Color.parseColor("#263246")
+    val BgSecondary = Color.parseColor("#151B27")
+    val BgAlternative = Color.parseColor("#1E2638")
+    val Border = Color.parseColor("#2B354A")
 
-    // Brand accents
-    val ElectricBlue = Color.parseColor("#087CFF")
-    val ElectricBlueDark = Color.parseColor("#005FCC")
-    val ElectricBlueGlow = Color.parseColor("#53A4FF")
+    val ElectricBlue = Color.parseColor("#0866FF")
+    val ElectricBlueDark = Color.parseColor("#0047AB")
+    val ElectricBlueGlow = Color.parseColor("#4D94FF")
+    val BlueText = Color.parseColor("#4D94FF")
 
-    val LimeGreen = Color.parseColor("#A5F52B")
-    val LimeGreenDark = Color.parseColor("#78B51E")
-    val LimeGreenLight = Color.parseColor("#C5FF69")
+    val LimeGreen = Color.parseColor("#B7FF00")
+    val LimeGreenDark = Color.parseColor("#78B900")
+    val LimeGreenLight = Color.parseColor("#D4FF66")
 
-    // Feedback and mascot accents
-    val AlertRed = Color.parseColor("#FF4E5B")
     val FoxOrange = Color.parseColor("#FF7518")
     val FoxOrangeDark = Color.parseColor("#C94D13")
     val FoxOrangeLight = Color.parseColor("#FFAA55")
+    val Danger = Color.parseColor("#DC2626")
+    val DangerLight = Color.parseColor("#EF4444")
+    val DangerSurface = Color.parseColor("#231217")
 
-    // Typography
-    val TextPrimary = Color.parseColor("#F4F7FB")
-    val TextSecondary = Color.parseColor("#8995A8")
+    val TextPrimary = Color.parseColor("#F1F5F9")
+    val TextSecondary = Color.parseColor("#94A3B8")
     val TextMuted = Color.parseColor("#64748B")
+    val OnAccent = Color.parseColor("#080B12")
+    val OnBlue = Color.WHITE
 }
