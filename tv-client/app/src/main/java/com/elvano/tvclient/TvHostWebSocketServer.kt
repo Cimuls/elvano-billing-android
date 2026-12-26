@@ -16,10 +16,15 @@ import java.net.InetSocketAddress
 class TvHostWebSocketServer(
     port: Int = 8080,
     private val unitIdProvider: () -> Int,
-    private val onCommand: (WebSocket, String) -> Unit
+    private val onCommand: (WebSocket, String) -> Unit,
+    private val onClientCountChanged: (Int) -> Unit = {}
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
 
+    private val clients = java.util.concurrent.ConcurrentHashMap.newKeySet<WebSocket>()
+
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
+        clients.add(conn)
+        onClientCountChanged(clients.size)
         try {
             conn.send(JSONObject().apply {
                 put("action", "TV_HOST_READY")
@@ -40,7 +45,10 @@ class TvHostWebSocketServer(
         code: Int,
         reason: String,
         remote: Boolean
-    ) = Unit
+    ) {
+        clients.remove(conn)
+        onClientCountChanged(clients.size)
+    }
 
     override fun onError(conn: WebSocket?, ex: Exception) {
         Log.e(TAG, "TV WebSocket host error", ex)
