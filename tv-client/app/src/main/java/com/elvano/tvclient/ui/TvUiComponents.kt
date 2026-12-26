@@ -91,7 +91,7 @@ object TvUiComponents {
         root.addView(HexGridBackdrop(root.context), FrameLayout.LayoutParams(-1, -1))
     }
 
-    fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
+    fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig(), waitingForCashier: Boolean = false): View {
         val root = FrameLayout(context).apply {
             setBackgroundColor(ElvanoTheme.BgPrimary)
             setPadding(dpToPx(context, 48), dpToPx(context, 27), dpToPx(context, 48), dpToPx(context, 27))
@@ -125,6 +125,16 @@ object TvUiComponents {
             gravity = Gravity.CENTER
             setPadding(0, dpToPx(context, 12), 0, 0)
         })
+        if (waitingForCashier) {
+            center.addView(label(context, "MENUNGGU KONEKSI KASIR", 17f, ElvanoTheme.OnAccent, true).apply {
+                gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(ElvanoTheme.FoxOrange)
+                    cornerRadius = dpToPx(context, 999).toFloat()
+                }
+                setPadding(dpToPx(context, 18), dpToPx(context, 8), dpToPx(context, 18), dpToPx(context, 8))
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpToPx(context, 14) })
+        }
         val connectionDot = View(context).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
