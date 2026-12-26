@@ -80,7 +80,7 @@ class HdmiController(context:Context) {
   if(background&&Build.VERSION.SDK_INT>=23&&!Settings.canDrawOverlays(appContext))return finish(HdmiResult("FAILED","Izin SYSTEM_ALERT_WINDOW belum aktif; OS dapat memblokir intent OEM dari service.",id,"OEM",prior))
   return try {
    val intent=if(activity.isNotBlank()){val cls=if(activity.startsWith("."))pkg+activity else activity
-    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).component(ComponentName(pkg,cls))
+    Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER); component = ComponentName(pkg, cls) }
    }else appContext.packageManager.getLaunchIntentForPackage(pkg)?:return finish(HdmiResult("UNSUPPORTED","Package $pkg tidak memiliki launcher Activity. Isi nama Activity OEM.",id,"OEM",prior))
    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
    val resolved=appContext.packageManager.resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY)
