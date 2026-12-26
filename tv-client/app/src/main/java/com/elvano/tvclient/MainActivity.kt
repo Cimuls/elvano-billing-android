@@ -188,6 +188,7 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(-1, dp(32)))
         box.addView(fieldLabel("UNIT ID"))
         unitInput = EditText(this).apply {
+            id = View.generateViewId()
             setText(prefs.getInt("unit_id", 1).toString())
             inputType = InputType.TYPE_CLASS_NUMBER
             textSize = 18f
@@ -312,7 +313,7 @@ class MainActivity : AppCompatActivity() {
         this.text = text; textSize = 13f; setTextColor(textColor)
         typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
         isAllCaps = false
-        TvFocusStyle.apply(this, this@MainActivity, fill, 8, focusColor)
+        TvFocusStyle.apply(this, this@MainActivity, fill, 8, C.LIME)
         setPadding(dp(10), 0, dp(10), 0)
     }
 
