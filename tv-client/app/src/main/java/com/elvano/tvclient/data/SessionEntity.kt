@@ -15,11 +15,22 @@ data class SessionEntity(
     val pausedRemainingMs: Long,
     val totalDurationMs: Long,
     val updatedAtEpoch: Long,
-    val revision: Long
+    val revision: Long,
+    /** PAKET counts down to endAtEpoch; OPEN counts up without a synthetic end time. */
+    val mode: String = "PAKET",
+    val accumulatedPausedMillis: Long = 0L,
+    val pausedAtEpoch: Long = 0L
 ) {
-    fun remainingMs(nowEpoch: Long = System.currentTimeMillis()): Long = when (status) {
-        "RUNNING" -> (endAtEpoch - nowEpoch).coerceAtLeast(0L)
-        "PAUSED" -> pausedRemainingMs.coerceAtLeast(0L)
+    fun remainingMs(nowEpoch: Long = System.currentTimeMillis()): Long = when {
+        mode == "OPEN" && status == "PAUSED" -> 0L
+        mode == "OPEN" -> 0L
+        status == "RUNNING" -> (endAtEpoch - nowEpoch).coerceAtLeast(0L)
+        status == "PAUSED" -> pausedRemainingMs.coerceAtLeast(0L)
         else -> 0L
+    }
+
+    fun elapsedMs(nowEpoch: Long = System.currentTimeMillis()): Long {
+        val stopAt = if (status == "PAUSED" && pausedAtEpoch > 0L) pausedAtEpoch else nowEpoch
+        return (stopAt - startedAtEpoch - accumulatedPausedMillis).coerceAtLeast(0L)
     }
 }
