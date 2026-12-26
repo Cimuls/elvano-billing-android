@@ -26,21 +26,28 @@ class SessionRepository(private val dao: SessionDao) {
     suspend fun start(
         unitId: Int,
         customerName: String,
-        durationSeconds: Long
+        durationSeconds: Long,
+        mode: String = "PAKET",
+        requestedStartTimeMillis: Long = 0L
     ): SessionEntity = mutex.withLock {
         val now = System.currentTimeMillis()
-        val durationMs = durationSeconds.coerceAtLeast(0L).coerceAtMost(MAX_SESSION_SECONDS) * 1000L
+        val normalizedMode = if (mode.equals("OPEN", true)) "OPEN" else "PAKET"
+        val startedAt = requestedStartTimeMillis.takeIf { it > 0L } ?: now
+        val durationMs = if (normalizedMode == "OPEN") 0L else durationSeconds.coerceAtLeast(0L).coerceAtMost(MAX_SESSION_SECONDS) * 1000L
         val state = SessionEntity(
             unitId = unitId,
             sessionId = UUID.randomUUID().toString(),
             customerName = customerName.ifBlank { "Player" },
-            status = if (durationMs > 0L) "RUNNING" else "EXPIRED",
-            startedAtEpoch = now,
-            endAtEpoch = now + durationMs,
+            status = if (normalizedMode == "OPEN" || durationMs > 0L) "RUNNING" else "EXPIRED",
+            startedAtEpoch = startedAt,
+            endAtEpoch = if (normalizedMode == "OPEN") 0L else startedAt + durationMs,
             pausedRemainingMs = 0L,
             totalDurationMs = durationMs,
             updatedAtEpoch = now,
-            revision = (dao.get(unitId)?.revision ?: 0L) + 1L
+            revision = (dao.get(unitId)?.revision ?: 0L) + 1L,
+            mode = normalizedMode,
+            accumulatedPausedMillis = 0L,
+            pausedAtEpoch = 0L
         )
         dao.upsert(state)
         state
@@ -50,10 +57,11 @@ class SessionRepository(private val dao: SessionDao) {
         val old = normalizeExpired(dao.get(unitId)) ?: return@withLock null
         if (old.status != "RUNNING") return@withLock old
         val now = System.currentTimeMillis()
-        val remaining = (old.endAtEpoch - now).coerceAtLeast(0L)
+        val remaining = if (old.mode == "OPEN") old.elapsedMs(now) else (old.endAtEpoch - now).coerceAtLeast(0L)
         old.copy(
-            status = if (remaining == 0L) "EXPIRED" else "PAUSED",
+            status = if (old.mode == "OPEN" || remaining > 0L) "PAUSED" else "EXPIRED",
             pausedRemainingMs = remaining,
+            pausedAtEpoch = if (old.mode == "OPEN") now else 0L,
             updatedAtEpoch = now,
             revision = old.revision + 1L
         ).also { dao.upsert(it) }
@@ -61,11 +69,14 @@ class SessionRepository(private val dao: SessionDao) {
 
     suspend fun resume(unitId: Int): SessionEntity? = mutex.withLock {
         val old = normalizeExpired(dao.get(unitId)) ?: return@withLock null
-        if (old.status != "PAUSED" || old.pausedRemainingMs <= 0L) return@withLock old
+        if (old.status != "PAUSED") return@withLock old
+        if (old.mode != "OPEN" && old.pausedRemainingMs <= 0L) return@withLock old
         val now = System.currentTimeMillis()
         old.copy(
             status = "RUNNING",
-            endAtEpoch = now + old.pausedRemainingMs,
+            endAtEpoch = if (old.mode == "OPEN") 0L else now + old.pausedRemainingMs,
+            accumulatedPausedMillis = old.accumulatedPausedMillis + if (old.mode == "OPEN" && old.pausedAtEpoch > 0L) (now - old.pausedAtEpoch).coerceAtLeast(0L) else 0L,
+            pausedAtEpoch = 0L,
             pausedRemainingMs = 0L,
             updatedAtEpoch = now,
             revision = old.revision + 1L
@@ -114,7 +125,7 @@ class SessionRepository(private val dao: SessionDao) {
     }
 
     private suspend fun normalizeExpired(state: SessionEntity?): SessionEntity? {
-        if (state == null || state.status != "RUNNING" ||
+        if (state == null || state.mode == "OPEN" || state.status != "RUNNING" ||
             System.currentTimeMillis() < state.endAtEpoch) return state
         val expired = state.copy(
             status = "EXPIRED",
