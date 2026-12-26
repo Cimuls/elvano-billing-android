@@ -1413,7 +1413,7 @@ class MainActivity : AppCompatActivity() {
                 backgroundTintList = null
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
                 setPadding(dp(10), dp(8), dp(10), dp(8))
-                minHeight = dp(44)
+                minHeight = dp(48)
                 gravity = Gravity.CENTER_VERTICAL
                 includeFontPadding = true
                 setSingleLine(true)
