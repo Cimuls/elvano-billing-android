@@ -1680,6 +1680,7 @@ class MainActivity : AppCompatActivity() {
                 unit.remainingSec = seconds
                 unit.endAtMillis = if (mode == "OPEN") 0L else startAt + seconds * 1000L
                 pendingStartUnits.add(unit.id)
+                persistSessions()
                 updateUnitUI(unit)
                 Toast.makeText(this@MainActivity, "Perintah MULAI terkirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
                 sheet.dismiss()
