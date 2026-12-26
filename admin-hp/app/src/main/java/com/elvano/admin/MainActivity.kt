@@ -1364,12 +1364,135 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun showUnitConnectionOptions(unit: UnitState) {
+        val key = "connect-${unit.id}"
+        if (!openUnitDialogs.add(key)) return
+        val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE)
+            .getString("unit_${unit.id}_ip", "").orEmpty()
+        val choices = mutableListOf("Scan QR Pairing", "Input IP Manual")
+        if (savedIp.isNotBlank()) choices.add("Coba Sambungkan Ulang • $savedIp")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("HUBUNGKAN TV • U${unit.id}")
+            .setItems(choices.toTypedArray()) { d, which ->
+                d.dismiss()
+                when (choices[which]) {
+                    "Scan QR Pairing" -> startQrPairingScan()
+                    "Input IP Manual" -> showManualIpDialog(unit)
+                    else -> {
+                        tvConnections.connect(unit.id, savedIp)
+                        Toast.makeText(this, "Mencoba menghubungkan U${unit.id}…", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("BATAL", null)
+            .create()
+        dialog.setOnDismissListener { openUnitDialogs.remove(key) }
+        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.show()
+    }
+
+    private fun showManualIpDialog(unit: UnitState) {
+        val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
+        val field = EditText(this).apply {
+            hint = "Contoh: 192.168.1.101"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(prefs.getString("unit_${unit.id}_ip", ""))
+            setTextColor(ElvanoTheme.TextPrimary)
+            setHintTextColor(ElvanoTheme.TextMuted)
+            background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
+            backgroundTintList = null
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("IP TV • U${unit.id}")
+            .setMessage("Masukkan alamat IP TV pada jaringan Wi-Fi/LAN yang sama.")
+            .setView(field)
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("SIMPAN & HUBUNGKAN", null)
+            .create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val ip = field.text.toString().trim()
+                if (!android.util.Patterns.IP_ADDRESS.matcher(ip).matches()) {
+                    field.error = "Format IP tidak valid"
+                    return@setOnClickListener
+                }
+                prefs.edit().putString("unit_${unit.id}_ip", ip)
+                    .putInt("unit_${unit.id}_port", 8080).apply()
+                tvConnections.connect(unit.id, ip)
+                dialog.dismiss()
+                Toast.makeText(this, "Menghubungkan U${unit.id} ke $ip…", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showUnitOptions(unit: UnitState) {
+        if (unit.isRunning) {
+            showSessionActions(unit)
+            return
+        }
+        val key = "options-${unit.id}"
+        if (!openUnitDialogs.add(key)) return
+        val choices = if (!unit.isOnline) {
+            mutableListOf("Scan QR Pairing", "Input IP Manual").apply {
+                val ip = getSharedPreferences("tv_connections", MODE_PRIVATE)
+                    .getString("unit_${unit.id}_ip", "").orEmpty()
+                if (ip.isNotBlank()) add("Coba Sambungkan Ulang")
+            }
+        } else {
+            mutableListOf(
+                "Kirim Pesan ke TV",
+                "Sinkronkan Pengaturan / Refresh Koneksi",
+                "Pairing Ulang • Scan QR",
+                "Atur IP Manual",
+                "Putuskan Koneksi"
+            )
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("OPSI UNIT • U${unit.id}")
+            .setItems(choices.toTypedArray()) { d, which ->
+                val selected = choices[which]
+                d.dismiss()
+                when (selected) {
+                    "Kirim Pesan ke TV" -> showTvMessageDialog(unit)
+                    "Sinkronkan Pengaturan / Refresh Koneksi" -> {
+                        tvConnections.requestSync(unit.id)
+                        syncTvConfig(unit.id, bumpVersion = true)
+                        Toast.makeText(this, "Sinkronisasi U${unit.id} dikirim", Toast.LENGTH_SHORT).show()
+                    }
+                    "Pairing Ulang • Scan QR", "Scan QR Pairing" -> startQrPairingScan()
+                    "Atur IP Manual", "Input IP Manual" -> showManualIpDialog(unit)
+                    "Putuskan Koneksi" -> {
+                        tvConnections.disconnect(unit.id)
+                        Toast.makeText(this, "Koneksi U${unit.id} diputus", Toast.LENGTH_SHORT).show()
+                    }
+                    "Coba Sambungkan Ulang" -> {
+                        val ip = getSharedPreferences("tv_connections", MODE_PRIVATE)
+                            .getString("unit_${unit.id}_ip", "").orEmpty()
+                        if (ip.isNotBlank()) tvConnections.connect(unit.id, ip)
+                        else showManualIpDialog(unit)
+                    }
+                }
+            }
+            .setNegativeButton("TUTUP", null)
+            .create()
+        dialog.setOnDismissListener { openUnitDialogs.remove(key) }
+        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.show()
+    }
+
     private fun showStartDialog(unit: UnitState) {
         if (unit.isRunning) {
             Toast.makeText(this, "Unit sedang digunakan", Toast.LENGTH_SHORT).show()
             return
         }
+        val dialogKey = "start-${unit.id}"
+        if (!openUnitDialogs.add(dialogKey)) return
         val sheet = android.app.Dialog(this)
+        sheet.setOnDismissListener { openUnitDialogs.remove(dialogKey) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(20))
@@ -1562,7 +1685,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSessionActions(unit: UnitState) {
         if (!unit.isRunning) return
+        val dialogKey = "session-${unit.id}"
+        if (!openUnitDialogs.add(dialogKey)) return
         val dialog = android.app.Dialog(this)
+        dialog.setOnDismissListener { openUnitDialogs.remove(dialogKey) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(18))
