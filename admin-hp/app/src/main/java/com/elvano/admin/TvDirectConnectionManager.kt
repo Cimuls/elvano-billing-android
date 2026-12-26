@@ -173,10 +173,16 @@ class TvDirectConnectionManager(
         onConnectionChanged(id, false)
     }
 
-    fun sendAction(id: Int, action: String, customerName: String = "", seconds: Long = 0L): Boolean =
-        send(id, JSONObject().apply {
-            put("action", action); put("unitId", id); put("customerName", customerName); put("seconds", seconds)
-        })
+    fun sendAction(
+        id: Int, action: String, customerName: String = "", seconds: Long = 0L,
+        mode: String = "PAKET", startTimeMillis: Long = 0L
+    ): Boolean = send(id, JSONObject().apply {
+        put("action", action); put("unitId", id); put("customerName", customerName); put("seconds", seconds)
+        if (action == "START") {
+            put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
+            if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
+        }
+    })
 
     fun sendDisplayMessage(id: Int?, payload: JSONObject): Int {
         val targets = if (id == null) clients.keys.toList() else listOf(id)
