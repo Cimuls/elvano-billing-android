@@ -209,7 +209,7 @@ private class CashierNavIcon(
 
 data class UnitState(
     val id: Int,
-    val label: String,
+    var label: String,
     var hourlyRate: Int,
     var isOnline: Boolean = false,
     var isRunning: Boolean = false,
@@ -223,7 +223,9 @@ data class UnitState(
     var mode: String = "PAKET",
     var startTimeMillis: Long = 0L,
     var accumulatedPausedMillis: Long = 0L,
-    var pausedAtMillis: Long = 0L
+    var pausedAtMillis: Long = 0L,
+    var configSynced: Boolean = false,
+    var configVersion: Int = 0
 )
 
 class MainActivity : AppCompatActivity() {
@@ -262,7 +264,8 @@ class MainActivity : AppCompatActivity() {
         val status: TextView,
         val timer: TextView,
         val card: LinearLayout,
-        val control: Button
+        val control: Button,
+        val syncStatus: TextView
     )
     private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int)
     private data class HistoryDisplayItem(
@@ -652,7 +655,6 @@ class MainActivity : AppCompatActivity() {
         row("TARIF PER JAM", "PS3 Rp5.000/jam • PS4 & Steam Deck Rp7.000/jam", ::showHourlyRateEditor)
         row("PESAN PEMBUKA", "Edit teks pengumuman saat sesi dimulai", { showMessageEditor("opening") })
         row("PESAN PENUTUP", "Edit teks pengumuman saat sesi berakhir", { showMessageEditor("closing") })
-        row("TEMA TV", "Atur tampilan overlay TV", ::showOverlayStyleDialog)
         row("SCAN QR PAIRING TV", "Pindai QR dari layar Pengaturan Admin TV", ::startQrPairingScan)
         row("PAIRING IP", "Android TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
         row("PENGATURAN LANJUTAN", "PIN, peringatan, dan branding", ::showSettingsMenu)
@@ -701,6 +703,7 @@ class MainActivity : AppCompatActivity() {
                     edit.putInt("unit_" + unit.id, unit.hourlyRate)
                 }
                 edit.apply()
+                syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
             }
         }
@@ -710,7 +713,6 @@ class MainActivity : AppCompatActivity() {
     private fun showSettingsMenu() {
         val items = listOf(
             Triple("01", "PIN KASIR", "Ubah keamanan akses aplikasi"),
-            Triple("02", "OVERLAY TV", "Atur identitas dan tampilan di layar TV"),
             Triple("03", "PESAN PEMBUKA", "Pesan saat sesi permainan dimulai"),
             Triple("04", "PESAN PENUTUP", "Pesan setelah sesi selesai"),
             Triple("05", "KIRIM PERINGATAN", "Tampilkan pengumuman di TV"),
@@ -760,12 +762,11 @@ class MainActivity : AppCompatActivity() {
             row.setOnClickListener {
                 when (index) {
                     0 -> changePinDialog()
-                    1 -> showOverlayStyleDialog()
-                    2 -> showMessageEditor("opening")
-                    3 -> showMessageEditor("closing")
-                    4 -> showAlertComposer()
-                    5 -> showTvConnectionsDialog()
-                    6 -> showBrandingStudioDialog()
+                    1 -> showMessageEditor("opening")
+                    2 -> showMessageEditor("closing")
+                    3 -> showAlertComposer()
+                    4 -> showTvConnectionsDialog()
+                    5 -> showBrandingStudioDialog()
                 }
             }
             panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
@@ -788,11 +789,9 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("branding_assets", MODE_PRIVATE)
         val panel = settingsPanel()
         val slots = listOf(
-            "brandLogoBase64" to "LOGO ELVANO • Admin & TV",
+            "brandLogoBase64" to "EMBLEM / LOGO • Layar TV",
             "standbyMascotBase64" to "MASKOT • Layar Siap Dimainkan",
-            "expiredMascotBase64" to "MASKOT • Layar Waktu Habis",
-            "standbyBackgroundBase64" to "BACKGROUND • Layar Standby",
-            "expiredBackgroundBase64" to "BACKGROUND • Layar Waktu Habis"
+            "expiredMascotBase64" to "MASKOT • Layar Waktu Habis"
         )
         panel.addView(TextView(this).apply {
             text = "GAMBAR BRANDING"
@@ -822,7 +821,6 @@ class MainActivity : AppCompatActivity() {
             textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
             setPadding(0, dp(12), 0, dp(6))
         })
-        val standby = settingsField(panel, "Tulisan layar standby", "SIAP DIMAINKAN", prefs.getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN")
         val expiredTitle = settingsField(panel, "Judul layar waktu habis", "WAKTU HABIS", prefs.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
         val expiredMessage = settingsField(panel, "Instruksi waktu habis", "Silakan ke kasir...", prefs.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.", multiline = true)
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(panel) }
@@ -830,10 +828,9 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
-                prefs.edit().putString("standbyMessage", standby.text.toString().ifBlank { "SIAP DIMAINKAN" })
-                    .putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
+                prefs.edit().putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
                     .putString("expiredMessage", expiredMessage.text.toString().ifBlank { "Silakan ke kasir untuk pembayaran atau perpanjang sesi." }).apply()
-                val count = syncBrandingAssets()
+                val count = syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
                 Toast.makeText(this, "Branding disimpan dan dikirim ke $count TV online", Toast.LENGTH_LONG).show()
             }
@@ -1013,6 +1010,14 @@ class MainActivity : AppCompatActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
         }
+        val syncStatus = TextView(this).apply {
+            text = "Menunggu TV online"
+            textSize = 9f
+            gravity = Gravity.CENTER
+            setTextColor(ElvanoTheme.TextMuted)
+            includeFontPadding = false
+            maxLines = 1
+        }
         val status = TextView(this).apply {
             textSize = 11f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -1066,10 +1071,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
+        card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(16)))
         card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
         card.addView(control, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
-        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control)
+        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus)
         updateUnitUI(unit)
         return card
     }
@@ -1620,6 +1626,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         v.title.text = "U${unit.id} • " + if (unit.mode == "OPEN" && unit.isRunning) "OPEN" else unit.label
+        v.syncStatus.text = if (!unit.isOnline) "Menunggu TV online" else if (unit.configSynced) "Tersinkron" else "Sinkronisasi menunggu ACK"
+        v.syncStatus.setTextColor(if (unit.configSynced) ElvanoTheme.LimeGreen else ElvanoTheme.TextMuted)
         v.title.setTextColor(ElvanoTheme.TextPrimary)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
