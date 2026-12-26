@@ -463,13 +463,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
             // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
             if (action == "START") {
+                // A real session start takes precedence over configuration-screen suppression.
+                // Otherwise a previous HIDE_TIMER_OVERLAY can keep the gameplay HUD hidden.
+                timerOverlaySuppressed = false
                 uiState = TvUiState.SESSION_ACTIVE
                 mainHandler.removeCallbacks(timerRunnable)
                 removeExistingStandbyIfAny()
                 removeOverlayCard()
                 sessionStatus = "IDLE"
                 remainingSec = 0L
-                android.util.Log.i("ElvanoSession", "START accepted: standby/lock/timer overlays hidden before persistence/HDMI")
+                android.util.Log.i("ElvanoSession", "START accepted: suppression cleared; standby removed before persistence/HDMI")
             } else if (action == "STOP") {
                 mainHandler.removeCallbacks(timerRunnable)
                 mainHandler.removeCallbacks(alarmRunnable)
