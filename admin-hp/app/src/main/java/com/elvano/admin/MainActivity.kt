@@ -1965,6 +1965,16 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun sendSavedDisplayMessage(unitId: Int, type: String, action: String) {
+        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(type, null) ?: return
+        try {
+            val payload = JSONObject(raw)
+            payload.put("action", action)
+            tvConnections.sendDisplayMessage(unitId, payload)
+        } catch (error: Exception) {
+            android.util.Log.w("ElvanoAdmin", "Unable to send saved " + type + " message to unit " + unitId, error)
+        }
+    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)

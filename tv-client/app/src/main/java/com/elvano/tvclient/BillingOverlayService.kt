@@ -240,7 +240,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 versionNameProvider = { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" },
                 versionCodeProvider = {
                     val info = packageManager.getPackageInfo(packageName, 0)
-                    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+                    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
                 },
                 onCommand = { connection, message ->
                     mainHandler.post { handleHostCommand(connection, message) }
