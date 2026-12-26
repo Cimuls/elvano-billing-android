@@ -1964,8 +1964,11 @@ class MainActivity : AppCompatActivity() {
                 u.remainingSec = item.optLong("remaining")
                 u.billedSec = item.optLong("billed")
                 u.endAtMillis = item.optLong("end")
-                u.mode = item.optString("mode", "PAKET").uppercase(Locale.US).let { if (it == "OPEN") "OPEN" else "PAKET" }
-                u.startTimeMillis = item.optLong("startTimeMillis", 0L)
+                val savedMode = item.optString("mode", "").uppercase(Locale.US)
+                val legacyOpen24h = savedMode.isBlank() && item.optBoolean("running") && item.optLong("billed") == 86400L
+                u.mode = if (savedMode == "OPEN" || legacyOpen24h) "OPEN" else "PAKET"
+                u.startTimeMillis = item.optLong("startTimeMillis", if (legacyOpen24h) u.endAtMillis - 86400000L else 0L)
+                if (legacyOpen24h) u.endAtMillis = 0L
                 u.accumulatedPausedMillis = item.optLong("accumulatedPausedMillis", 0L)
                 u.pausedAtMillis = item.optLong("pausedAtMillis", 0L)
                 u.hasExpired = item.optBoolean("expired")
