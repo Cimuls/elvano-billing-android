@@ -1208,15 +1208,16 @@ class MainActivity : AppCompatActivity() {
             { unitId, payload ->
                 runOnUiThread {
                     val status = payload.optString("status")
+                    val method = payload.optString("methodUsed", "UNKNOWN")
                     val detail = when (status) {
-                        "HDMI_SWITCH_OK" -> "perintah HDMI diterima"
-                        "HDMI_DISABLED" -> "auto-switch HDMI OFF"
-                        "HDMI_NOT_CONFIGURED" -> "HDMI belum dikonfigurasi"
-                        "HDMI_UNSUPPORTED" -> "input HDMI tidak didukung"
-                        "HDMI_FALLBACK_LAUNCHED" -> "Live TV fallback dibuka"
-                        else -> "HDMI gagal: " + payload.optString("message")
+                        "OK" -> "intent diterima OS • metode " + method + " • " + payload.optString("message")
+                        "UNSUPPORTED" -> "tidak didukung • " + payload.optString("message")
+                        "FAILED" -> "GAGAL • " + payload.optString("message")
+                        else -> "HDMI " + status + " • " + payload.optString("message")
                     }
-                    Toast.makeText(this, "Unit " + unitId + " • " + detail, Toast.LENGTH_LONG).show()
+                    val exception = payload.optString("exception")
+                    val diagnostic = if (exception.isBlank()) detail else detail + "\n" + exception.take(500)
+                    Toast.makeText(this, "Unit " + unitId + " • " + diagnostic, Toast.LENGTH_LONG).show()
                 }
             },
             { unitId, payload ->
