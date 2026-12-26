@@ -776,60 +776,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showBrandingStudioDialog() {
-        val prefs = getSharedPreferences("branding_assets", MODE_PRIVATE)
-        val panel = settingsPanel()
-        val slots = listOf(
-            "brandLogoBase64" to "LOGO ELVANO • Admin & TV",
-            "standbyMascotBase64" to "MASKOT • Layar Siap Dimainkan",
-            "expiredMascotBase64" to "MASKOT • Layar Waktu Habis",
-            "standbyBackgroundBase64" to "BACKGROUND • Layar Standby",
-            "expiredBackgroundBase64" to "BACKGROUND • Layar Waktu Habis"
-        )
-        panel.addView(TextView(this).apply {
-            text = "GAMBAR BRANDING"
-            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
-            setPadding(0, dp(4), 0, dp(8))
-        })
-        slots.forEach { (key, title) ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(9), dp(10), dp(9))
-                background = HudPanelDrawable(ElvanoTheme.BgSecondary, Color.rgb(48,73,100), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
-            }
-            val state = TextView(this).apply {
-                text = title + if (prefs.getString(key, "").isNullOrBlank()) " • DEFAULT" else " • CUSTOM"
-                textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
-            }
-            row.addView(state)
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            actions.addView(actionButton("PILIH / GANTI", ElvanoTheme.ElectricBlue) { pickBrandingImage(key) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(4) })
-            actions.addView(actionButton("RESET", Color.rgb(70,35,42)) {
-                prefs.edit().remove(key).apply(); state.text = title + " • DEFAULT"; syncBrandingAssets()
-            }, LinearLayout.LayoutParams(dp(82), dp(38)))
-            row.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
-            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-        }
-        panel.addView(TextView(this).apply {
-            text = "TEKS PADA LAYAR TV"
-            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
-            setPadding(0, dp(12), 0, dp(6))
-        })
-        val standby = settingsField(panel, "Tulisan layar standby", "SIAP DIMAINKAN", prefs.getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN")
-        val expiredTitle = settingsField(panel, "Judul layar waktu habis", "WAKTU HABIS", prefs.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
-        val expiredMessage = settingsField(panel, "Instruksi waktu habis", "Silakan ke kasir...", prefs.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.", multiline = true)
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(panel) }
-        val dialog = AlertDialog.Builder(this).setTitle("ELVANO • BRANDING STUDIO").setView(scroll).setPositiveButton("SIMPAN & TERAPKAN", null).setNegativeButton("TUTUP", null).create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(-1).setOnClickListener {
-                prefs.edit().putString("standbyMessage", standby.text.toString().ifBlank { "SIAP DIMAINKAN" })
-                    .putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
-                    .putString("expiredMessage", expiredMessage.text.toString().ifBlank { "Silakan ke kasir untuk pembayaran atau perpanjang sesi." }).apply()
-                val count = syncBrandingAssets()
-                dialog.dismiss()
-                Toast.makeText(this, "Branding disimpan dan dikirim ke $count TV online", Toast.LENGTH_LONG).show()
-            }
-        }
-        dialog.show()
+        startActivity(Intent(this, com.elvano.admin.branding.BrandingStudioActivity::class.java))
     }
 
     private fun pickBrandingImage(key: String) {
