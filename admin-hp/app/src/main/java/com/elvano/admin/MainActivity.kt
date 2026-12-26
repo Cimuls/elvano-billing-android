@@ -796,7 +796,15 @@ class MainActivity : AppCompatActivity() {
         val assets = getSharedPreferences("branding_assets", MODE_PRIVATE)
         val style = try { JSONObject(getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
         val customLogo = decodeBrandingBitmap(assets.getString("brandLogoBase64", ""))
-        dashboardLogoView?.let { if (customLogo != null) it.setImageBitmap(customLogo) else it.setImageResource(R.drawable.elvano_logo_header) }
+        dashboardLogoView?.let { imageView ->
+            val localCustom = com.elvano.admin.branding.CustomImageManager(this)
+                .loadBitmap(com.elvano.admin.branding.ImageSlot.BRAND_LOGO)
+            when {
+                localCustom != null -> imageView.setImageBitmap(localCustom)
+                customLogo != null -> imageView.setImageBitmap(customLogo)
+                else -> imageView.setImageResource(R.drawable.elvano_logo_header)
+            }
+        }
         val config = TvDisplayConfig(
             overlayPosition = style.optString("overlayPosition", "TOP_RIGHT"),
             offsetXDp = style.optInt("offsetXDp", 48).coerceIn(0, 100),
