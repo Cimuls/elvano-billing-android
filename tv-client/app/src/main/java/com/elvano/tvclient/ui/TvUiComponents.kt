@@ -209,17 +209,9 @@ object TvUiComponents {
             letterSpacing = 0.04f
         }
         header.addView(unitPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
-        val statusPill = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.LimeGreen, dp(12), dp(2))
-            setPadding(dp(15), dp(9), dp(18), dp(9))
-        }
-        val statusDot = StandbyPulseDot(context, connected)
-        statusPill.addView(statusDot, LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(9) })
-        statusPill.addView(label(context, if (connected) "TERSEDIA" else "MENUNGGU", 17f,
-            if (connected) ElvanoTheme.TextPrimary else ElvanoTheme.TextSecondary, true))
-        header.addView(statusPill, LinearLayout.LayoutParams(-2, -2))
+        // Intentionally omit the top-right connection badge (MENUNGGU/TERSEDIA).
+        // Connection state remains internal; it must not create a distracting
+        // status overlay on top of the standby screen.
         page.addView(header, LinearLayout.LayoutParams(-1, dp(86)))
 
         val body = LinearLayout(context).apply {
