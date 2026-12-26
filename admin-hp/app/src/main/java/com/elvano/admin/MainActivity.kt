@@ -265,7 +265,8 @@ class MainActivity : AppCompatActivity() {
         val timer: TextView,
         val card: LinearLayout,
         val control: Button,
-        val syncStatus: TextView
+        val syncStatus: TextView,
+        val cost: TextView
     )
     private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int)
     private data class HistoryDisplayItem(
@@ -1019,6 +1020,13 @@ class MainActivity : AppCompatActivity() {
             maxLines = 1
             setPadding(0, dp(5), 0, dp(5))
         }
+        val cost = TextView(this).apply {
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(ElvanoTheme.LimeGreen)
+            includeFontPadding = false
+            maxLines = 1
+        }
         val control = Button(this).apply {
             textSize = 13f
             isAllCaps = false
@@ -1057,7 +1065,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
         card.addView(control, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
-        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus)
+        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost)
         updateUnitUI(unit)
         return card
     }
@@ -1637,6 +1645,7 @@ class MainActivity : AppCompatActivity() {
             else -> "--:--:--"
         }
         v.timer.setTextColor(if (unit.isRunning && unit.mode != "OPEN" && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
+        v.cost.text = if (unit.isRunning && unit.mode == "OPEN") "Biaya berjalan • ${rupiah(calculatePrice(unit))}" else ""
         v.card.background = rounded(
             if (unit.hasExpired || !unit.isOnline) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
             16, border
@@ -1755,24 +1764,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMessageEditor(type:String){
-        pendingMessageType=type;val prefs=getSharedPreferences("display_messages",MODE_PRIVATE)
-        val saved=try{JSONObject(prefs.getString(type,"{}")?:"{}")}catch(_:Exception){JSONObject()};pendingImageBase64=saved.optString("imageBase64","")
-        val panel=settingsPanel();val message=settingsField(panel,"ISI PESAN","Tulis pesan untuk pelanggan",saved.optString("text",""),multiline=true)
-        val bg=settingsField(panel,"WARNA LATAR","#0F172A",saved.optString("backgroundColor","#0F172A"));val fg=settingsField(panel,"WARNA TULISAN","#FFFFFF",saved.optString("textColor","#FFFFFF"))
-        val size=settingsField(panel,"UKURAN TULISAN","34",saved.optInt("textSize",34).toString(),true)
-        val status=TextView(this).apply{text=if(pendingImageBase64.isNotBlank())"Gambar terpasang" else "Belum ada gambar";setTextColor(ElvanoTheme.TextSecondary);textSize=11f};panel.addView(status)
-        val pick=actionButton("PILIH / GANTI GAMBAR",ElvanoTheme.ElectricBlue){startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),"Pilih gambar"),7101)}
-        panel.addView(pick,LinearLayout.LayoutParams(-1,dp(42)))
-        val clear=actionButton("HAPUS GAMBAR",Color.rgb(75,35,43)){pendingImageBase64="";status.text="Gambar akan dihapus";status.tag="cleared"}
-        panel.addView(clear,LinearLayout.LayoutParams(-1,dp(42)))
-        val d=AlertDialog.Builder(this).setTitle(if(type=="opening")"PESAN PEMBUKA" else "PESAN PENUTUP").setView(ScrollView(this).apply{addView(panel)}).setPositiveButton("SIMPAN",null).setNegativeButton("BATAL",null).create()
-        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            val b=bg.text.toString().ifBlank{"#0F172A"};val f=fg.text.toString().ifBlank{"#FFFFFF"}
-            try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna harus #RRGGBB",Toast.LENGTH_LONG).show();return@setOnClickListener}
-            val data=JSONObject().apply{put("action",if(type=="opening")"OPENING_MESSAGE" else "CLOSING_MESSAGE");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",(size.text.toString().toIntOrNull()?:34).coerceIn(18,64));if(status.tag!="cleared"&&pendingImageBase64.isNotBlank())put("imageBase64",pendingImageBase64);put("durationMs",8000L)}
-            prefs.edit().putString(type,data.toString()).apply();d.dismiss();Toast.makeText(this,"Pesan disimpan",Toast.LENGTH_SHORT).show()
-        }};d.show()
+    private fun showMessageEditor(type: String) {
+        val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
+        val saved = try { JSONObject(prefs.getString(type, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val panel = settingsPanel()
+        val message = settingsField(panel, "ISI PESAN", "Tulis pesan untuk pelanggan", saved.optString("text", ""), multiline = true)
+        val bg = settingsField(panel, "WARNA LATAR", "#0F172A", saved.optString("backgroundColor", "#0F172A"))
+        val fg = settingsField(panel, "WARNA TULISAN", "#FFFFFF", saved.optString("textColor", "#FFFFFF"))
+        val size = settingsField(panel, "UKURAN TULISAN", "18", saved.optInt("textSize", 18).toString(), true)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (type == "opening") "PESAN PEMBUKA" else "PESAN PENUTUP")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setPositiveButton("SIMPAN", null).setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                val background = bg.text.toString().ifBlank { "#0F172A" }
+                val foreground = fg.text.toString().ifBlank { "#FFFFFF" }
+                try { Color.parseColor(background); Color.parseColor(foreground) }
+                catch (_: Exception) { Toast.makeText(this, "Format warna harus #RRGGBB", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val payload = JSONObject().apply {
+                    put("action", if (type == "opening") "OPENING_MESSAGE" else "CLOSING_MESSAGE")
+                    put("text", message.text.toString())
+                    put("backgroundColor", background); put("textColor", foreground)
+                    put("textSize", (size.text.toString().toIntOrNull() ?: 18).coerceIn(14, 20))
+                    put("durationMs", 8000L)
+                }
+                prefs.edit().putString(type, payload.toString()).apply()
+                dialog.dismiss()
+                Toast.makeText(this, "Pesan disimpan", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
