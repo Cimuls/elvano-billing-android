@@ -21,7 +21,8 @@ class TvDirectConnectionManager(
     private val onSessionSync: (Int, JSONObject) -> Unit,
     private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> },
     private val onConfigAck: (Int, JSONObject) -> Unit = { _, _ -> },
-    private val onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> }
+    private val onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> },
+    private val onHdmiSwitchResult: (Int, JSONObject) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -152,6 +153,7 @@ class TvDirectConnectionManager(
                             requestSync(unitId)
                         }
                         "CONFIG_ACK" -> onConfigAck(unitId, payload)
+                        "HDMI_SWITCH_RESULT" -> if (payload.optInt("unitId", unitId) == unitId) onHdmiSwitchResult(unitId, payload)
                         "PAIR_ACK" -> {
                             if (payload.optString("status") == "PAIRED") onConnectionChanged(unitId, true)
                             else Log.w(TAG, "Pairing rejected for unit $unitId")
@@ -203,6 +205,12 @@ class TvDirectConnectionManager(
             put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
             if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
         }
+    })
+
+    fun sendHdmiSwitch(id: Int): Boolean = send(id, JSONObject().apply {
+        put("action", "HDMI_SWITCH")
+        put("unitId", id)
+        put("requestId", "hdmi-" + id + "-" + System.currentTimeMillis())
     })
 
     fun sendDisplayMessage(id: Int?, payload: JSONObject): Int {

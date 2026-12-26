@@ -90,6 +90,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var pausedRemainingMs = 0L
     private var sessionStatus = "IDLE"
     private var sessionRestoreStarted = false
+    private val hdmiController by lazy { HdmiController(this) }
 
     private val timerRunnable = object : Runnable {
         override fun run() {
@@ -334,6 +335,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (action == "HDMI_SWITCH") {
+            val result = hdmiController.switchSelectedInput()
+            sendHdmiResult(connection, result, json.optString("requestId"))
+            return
+        }
+
         if (action == "SYNC_CONFIG") {
             val version = json.optInt("configVersion", 0)
             val config = json.optJSONObject("config") ?: JSONObject()
@@ -427,6 +434,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                                 sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
                             }
                             applySessionState(state, showOpening = action == "START")
+                            if (action == "START") {
+                                val hdmiResult = hdmiController.switchOnSessionStart()
+                                sendHdmiResult(connection, hdmiResult, json.optString("requestId"))
+                            }
                         }
                         if (action == "STOP") {
                             val closing = try {
@@ -631,6 +642,24 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun sendHdmiResult(connection: WebSocket, result: HdmiResult, requestId: String = "") {
+        val response = JSONObject().apply {
+            put("action", "HDMI_SWITCH_RESULT")
+            put("command", "HDMI_SWITCH")
+            put("status", result.status)
+            put("message", result.message)
+            put("inputId", result.inputId)
+            put("unitId", currentUnitId)
+            put("requestId", requestId)
+            put("timestamp", System.currentTimeMillis())
+        }
+        try {
+            if (connection.isOpen) connection.send(response.toString())
+        } catch (error: Exception) {
+            android.util.Log.e("ElvanoHDMI", "Unable to send HDMI result", error)
+        }
+    }
+
     private fun sendSessionSnapshot(connection: WebSocket, requestId: String = "") {
         serviceScope.launch {
             val state = sessionRepository.current(currentUnitId)
@@ -792,7 +821,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 removeLock()
                 removeOverlayCard()
                 updateHeader("STANDBY")
-                showStandbyScreen()
+                if (hdmiController.shouldReturnToStandby()) showStandbyScreen()
+                else removeStandbyScreen()
             }
         }
         overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
@@ -974,7 +1004,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isPaused = false
         removeLock()
         removeOverlayCard()
-        showStandbyScreen()
+        if (hdmiController.shouldReturnToStandby()) showStandbyScreen()
+        else removeStandbyScreen()
         updateHeader("STANDBY")
     }
 
