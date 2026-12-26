@@ -666,6 +666,13 @@ class MainActivity : AppCompatActivity() {
         section("UMUM & ADMIN HP")
         row("TARIF PER JAM", "Tarif per unit • disinkronkan ke TV", ::showHourlyRateEditor)
         row("PIN KASIR", "Ubah keamanan akses aplikasi kasir", ::changePinDialog)
+        section("HUD OVERLAY TV")
+        panel.addView(TextView(this).apply {
+            text = "HUD timer tetap ringkas: emblem, unit/status, subjudul, dan timer. Opsi dekoratif yang tidak memiliki efek nyata di TV tidak ditampilkan."
+            textSize = 10f
+            setTextColor(ElvanoTheme.TextSecondary)
+            setPadding(dp(10), dp(7), dp(10), dp(12))
+        })
         section("LAYAR TV / UNIT")
         row("PESAN PEMBUKA", "Ditampilkan saat sesi permainan dimulai", { showMessageEditor("opening") })
         row("PESAN PENUTUP", "Ditampilkan saat sesi permainan berakhir", { showMessageEditor("closing") })
