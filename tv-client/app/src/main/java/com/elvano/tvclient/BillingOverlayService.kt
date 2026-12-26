@@ -663,7 +663,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         when (sessionStatus) {
             "RUNNING", "PAUSED" -> {
                 removeExistingStandbyIfAny()
-                if (sessionStatus == "RUNNING") refreshConfiguredOverlay() else removeOverlayCard()
+                refreshConfiguredOverlay()
             }
             "EXPIRED" -> {
                 removeOverlayCard()
