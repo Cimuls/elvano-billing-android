@@ -547,7 +547,7 @@ class MainActivity : AppCompatActivity() {
             fields[unit] = settingsField(panel, "UNIT " + unit.id + " · " + unit.label,
                 "Tarif per jam", unit.hourlyRate.toString(), true)
         }
-        val dialog = AlertDialog.Builder(this).setTitle("TARIF PER JAM")
+        configureImeChain(fields.values.toList())\n        val dialog = AlertDialog.Builder(this).setTitle("TARIF PER JAM")
             .setView(ScrollView(this).apply { addView(panel) })
             .setPositiveButton("SIMPAN", null).setNegativeButton("BATAL", null).create()
         dialog.setOnShowListener {
@@ -781,7 +781,7 @@ class MainActivity : AppCompatActivity() {
                 bottomMargin = dp(7)
             })
         }
-        val scroll = ScrollView(this).apply { addView(panel) }
+        configureImeChain(fields.values.toList())\n        val scroll = ScrollView(this).apply { isFillViewport = true; addView(panel) }
         val dialog = AlertDialog.Builder(this)
             .setTitle("KONEKSI LANGSUNG KE TV")
             .setMessage("Admin mencari TV otomatis melalui jaringan lokal. IP manual tetap bisa diisi sebagai cadangan. Pastikan HP dan TV berada di Wi-Fi/LAN yang sama.")
@@ -1707,6 +1707,35 @@ class MainActivity : AppCompatActivity() {
         return edit
     }
 
+    /** Explicit Next/Done behavior for forms that contain multiple text fields. */
+    private fun configureImeChain(fields: List<EditText>) {
+        fields.forEachIndexed { index, field ->
+            val isLast = index == fields.lastIndex
+            field.setSingleLine(true)
+            field.maxLines = 1
+            field.imeOptions = if (isLast) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
+            field.setOnEditorActionListener { view, actionId, _ ->
+                when (actionId) {
+                    EditorInfo.IME_ACTION_NEXT -> {
+                        fields.getOrNull(index + 1)?.requestFocus()
+                        true
+                    }
+                    EditorInfo.IME_ACTION_DONE -> {
+                        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                            .hideSoftInputFromWindow(view.windowToken, 0)
+                        view.clearFocus()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    private fun applyImeResize(dialog: AlertDialog) {
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
     private fun styleDialog(dialog: AlertDialog) {
         dialog.window?.setBackgroundDrawable(
             HudPanelDrawable(ElvanoTheme.BgPrimary, Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
@@ -1737,7 +1766,7 @@ class MainActivity : AppCompatActivity() {
         val saved=try{JSONObject(prefs.getString(type,"{}")?:"{}")}catch(_:Exception){JSONObject()};pendingImageBase64=saved.optString("imageBase64","")
         val panel=settingsPanel();val message=settingsField(panel,"ISI PESAN","Tulis pesan untuk pelanggan",saved.optString("text",""),multiline=true)
         val bg=settingsField(panel,"WARNA LATAR","#0F172A",saved.optString("backgroundColor","#0F172A"));val fg=settingsField(panel,"WARNA TULISAN","#FFFFFF",saved.optString("textColor","#FFFFFF"))
-        val size=settingsField(panel,"UKURAN TULISAN","34",saved.optInt("textSize",34).toString(),true)
+        val size=settingsField(panel,"UKURAN TULISAN","34",saved.optInt("textSize",34).toString(),true)\n        configureImeChain(listOf(message, bg, fg, size))
         val status=TextView(this).apply{text=if(pendingImageBase64.isNotBlank())"Gambar terpasang" else "Belum ada gambar";setTextColor(ElvanoTheme.TextSecondary);textSize=11f};panel.addView(status)
         val pick=actionButton("PILIH / GANTI GAMBAR",ElvanoTheme.ElectricBlue){startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),"Pilih gambar"),7101)}
         panel.addView(pick,LinearLayout.LayoutParams(-1,dp(42)))
