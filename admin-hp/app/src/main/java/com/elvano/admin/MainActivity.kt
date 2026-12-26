@@ -714,11 +714,11 @@ class MainActivity : AppCompatActivity() {
     private fun showSettingsMenu() {
         val items = listOf(
             Triple("01", "PIN KASIR", "Ubah keamanan akses aplikasi"),
-            Triple("03", "PESAN PEMBUKA", "Pesan saat sesi permainan dimulai"),
-            Triple("04", "PESAN PENUTUP", "Pesan setelah sesi selesai"),
-            Triple("05", "KIRIM PERINGATAN", "Tampilkan pengumuman di TV"),
-            Triple("06", "KONEKSI TV", "Atur IP lokal masing-masing TV"),
-            Triple("07", "BRANDING STUDIO", "Kustomisasi semua logo, maskot, latar, dan pesan TV")
+            Triple("02", "PESAN PEMBUKA", "Pesan saat sesi permainan dimulai"),
+            Triple("03", "PESAN PENUTUP", "Pesan setelah sesi selesai"),
+            Triple("04", "KIRIM PERINGATAN", "Tampilkan pengumuman di TV"),
+            Triple("05", "KONEKSI TV", "Atur IP lokal masing-masing TV"),
+            Triple("06", "BRANDING STUDIO", "Logo dan maskot layar standby / waktu habis")
         )
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1549,7 +1549,7 @@ class MainActivity : AppCompatActivity() {
             unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
         }
         val price = calculatePrice(unit)
-        db.insertTransaction(unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
+        db.insertTransaction(unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
