@@ -306,39 +306,54 @@ object TvUiComponents {
         }
         val copy = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(8), dp(12), dp(8))
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         val expiredBadge = label(context, "STATUS: EXPIRED", 17f, ElvanoTheme.BgPrimary, true).apply {
             background = CutCornerDrawable(ElvanoTheme.FoxOrange, ElvanoTheme.FoxOrangeLight, dp(10), dp(2))
             setPadding(dp(18), dp(10), dp(22), dp(10))
             letterSpacing = 0.025f
         }
-        copy.addView(expiredBadge, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(22) })
+        expiredBadge.gravity = Gravity.CENTER
+        expiredBadge.textAlignment = View.TEXT_ALIGNMENT_CENTER
+        copy.addView(expiredBadge, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(18) })
         copy.addView(label(context, "WAKTU", 54f, Color.WHITE, true).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             letterSpacing = -0.025f
-        })
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }, LinearLayout.LayoutParams(-1, -2))
         val expiredHeadline = config.expiredTitle.trim().substringAfterLast(' ').ifBlank { "HABIS" }
         copy.addView(label(context, expiredHeadline, 54f, ElvanoTheme.FoxOrange, true).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             letterSpacing = -0.025f
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
             setShadowLayer(dp(7).toFloat(), 0f, 0f, 0x55FF7518)
-        })
+        }, LinearLayout.LayoutParams(-1, -2))
         if (summary.isNotBlank()) {
             copy.addView(label(context, summary, 19f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
                 setPadding(0, dp(12), 0, dp(5))
-            })
+            }, LinearLayout.LayoutParams(-1, -2))
         }
         copy.addView(label(context,
             config.expiredMessage.ifBlank { "Silakan ke kasir untuk melanjutkan bermain atau periksa barang bawaan Anda." },
-            20f, ElvanoTheme.TextSecondary).apply { setPadding(0, dp(7), 0, 0) })
+            20f, ElvanoTheme.TextSecondary).apply {
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+                setLineSpacing(dp(4).toFloat(), 1.0f)
+                setPadding(0, dp(7), 0, 0)
+            }, LinearLayout.LayoutParams(-1, -2))
         val instruction = label(context, "SILAKAN KE KASIR", 15f, ElvanoTheme.TextPrimary, true).apply {
             background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(9), dp(1))
-            setPadding(dp(15), dp(11), dp(18), dp(11))
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setPadding(dp(18), dp(11), dp(18), dp(11))
             letterSpacing = 0.035f
         }
-        copy.addView(instruction, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(24) })
+        copy.addView(instruction, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
 
         val mascotColumn = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
         mascotColumn.addView(StandbyReticleView(context), FrameLayout.LayoutParams(-1, -1))
