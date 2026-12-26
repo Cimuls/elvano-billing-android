@@ -329,7 +329,7 @@ class MainActivity : AppCompatActivity() {
             if (message != null) items.add(HistoryDisplayItem(emptyMessage = message))
             notifyDataSetChanged()
         }
-        fun append(rows: List<BillingDb.HistoryRow>) {
+        fun append(rows: List<HistoryRow>) {
             rows.forEach { row ->
                 val date = row.third.substringBefore(" ")
                 val lastDate = items.lastOrNull { it.row != null }?.row?.third?.substringBefore(" ")
