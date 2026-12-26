@@ -1108,6 +1108,9 @@ class MainActivity : AppCompatActivity() {
                 findViewById<View>(android.R.id.content)
                     ?.findViewWithTag<TextView>("active_summary")
                     ?.text = activeUnitCountText()
+                findViewById<View>(android.R.id.content)
+                    ?.findViewWithTag<TextView>("income_today")
+                    ?.text = "PENDAPATAN HARI INI\\n" + rupiah(db.todayIncome())
                 handler.postDelayed(this, 1000L)
             }
         })
