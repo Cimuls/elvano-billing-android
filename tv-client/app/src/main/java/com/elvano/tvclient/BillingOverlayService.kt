@@ -495,6 +495,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             addUpdateListener { animator ->
                 val alpha = animator.animatedValue as Float
                 targets.forEach { it.alpha = alpha }
+                overlayView?.foreground?.alpha = (alpha * 255f).toInt()
             }
             start()
         }
