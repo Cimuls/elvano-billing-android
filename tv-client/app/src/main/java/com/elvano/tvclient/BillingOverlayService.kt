@@ -384,6 +384,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         put("pausedRemainingMs", state.pausedRemainingMs)
                         put("totalDurationMs", state.totalDurationMs)
                         put("remainingMs", state.remainingMs())
+                        put("mode", state.mode)
+                        put("accumulatedPausedMillis", state.accumulatedPausedMillis)
+                        put("pausedAtEpoch", state.pausedAtEpoch)
+                        put("elapsedMs", state.elapsedMs())
                         put("updatedAtEpoch", state.updatedAtEpoch)
                         put("revision", state.revision)
                     })
@@ -423,6 +427,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                                 sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
                             }
                             applySessionState(state, showOpening = action == "START")
+                        }
+                        if (action == "STOP") {
+                            val closing = try {
+                                getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                                    .getString("closing_message_json", null)?.let { JSONObject(it) }
+                            } catch (_: Exception) { null }
+                            if (closing != null) mainHandler.postDelayed({ showMessageOverlay(closing) }, 180L)
                         }
                         val ack = JSONObject().apply {
                             put("action", "COMMAND_ACK")
