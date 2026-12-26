@@ -648,29 +648,55 @@ class MainActivity : AppCompatActivity() {
             panel.addView(TextView(this).apply {
                 text = title
                 textSize = 10f
-                letterSpacing = 0.10f
+                letterSpacing = 0.12f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(ElvanoTheme.LimeGreen)
-                setPadding(dp(4), dp(12), 0, dp(7))
+                setPadding(dp(4), dp(15), 0, dp(8))
             })
         }
         fun row(title: String, subtitle: String, action: () -> Unit) {
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(14), dp(12), dp(14), dp(12))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(15), dp(12), dp(12), dp(12))
+                minimumHeight = dp(66)
                 background = HudPanelDrawable(Color.rgb(16, 27, 43), Color.rgb(48, 73, 100),
                     Color.rgb(8, 102, 255), resources.displayMetrics.density)
                 isClickable = true
                 isFocusable = true
+                isFocusableInTouchMode = false
                 setOnClickListener { action() }
             }
-            card.addView(TextView(this).apply {
-                text = title; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+            val copy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            copy.addView(TextView(this).apply {
+                text = title
+                textSize = 12f
+                letterSpacing = 0.025f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
             })
-            card.addView(TextView(this).apply {
-                text = subtitle; textSize = 10f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(3), 0, 0)
+            copy.addView(TextView(this).apply {
+                text = subtitle
+                textSize = 10f
+                setTextColor(ElvanoTheme.TextSecondary)
+                setPadding(0, dp(4), 0, 0)
             })
-            panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(TextView(this).apply {
+                text = "›"
+                textSize = 25f
+                typeface = Typeface.DEFAULT
+                gravity = Gravity.CENTER
+                setTextColor(ElvanoTheme.ElectricBlueGlow)
+            }, LinearLayout.LayoutParams(dp(24), -1))
+            panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(9)
+                leftMargin = dp(2)
+                rightMargin = dp(2)
+            })
         }
         section("UMUM & ADMIN HP")
         row("TARIF PER JAM", "Tarif per unit • disinkronkan ke TV", ::showHourlyRateEditor)
@@ -686,7 +712,6 @@ class MainActivity : AppCompatActivity() {
         row("PESAN PEMBUKA", "Ditampilkan saat sesi permainan dimulai", { showMessageEditor("opening") })
         row("PESAN PENUTUP", "Ditampilkan saat sesi permainan berakhir", { showMessageEditor("closing") })
         row("BRANDING LAYAR TV", "Logo dan maskot standby / waktu habis", ::showBrandingStudioDialog)
-        row("KIRIM PERINGATAN", "Kirim pengumuman sementara ke TV pilihan", ::showAlertComposer)
         row("SCAN QR PAIRING TV", "Pindai QR dari layar KONFIGURASI PERANGKAT", ::startQrPairingScan)
         row("PAIRING IP", "Alamat TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
         section("PEMELIHARAAN TV")
@@ -2194,43 +2219,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         return
-    }
-
-    private fun showAlertComposer() {
-        val panel = settingsPanel()
-        val message = settingsField(panel, "ISI PERINGATAN", "Tulis pengumuman", "", multiline = true)
-        val target = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Semua unit", "Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"))
-            background = HudPanelDrawable(ElvanoTheme.BgSecondary, Color.rgb(48,73,100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-        }
-        panel.addView(TextView(this).apply { text = "TUJUAN PENGIRIMAN"; textSize = 10f; setTextColor(ElvanoTheme.LimeGreen) })
-        panel.addView(target)
-        val bg = settingsField(panel, "WARNA LATAR", "#172033", "#172033")
-        val fg = settingsField(panel, "WARNA TULISAN", "#D4FF66", "#D4FF66")
-        val dialog = AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel)
-            .setPositiveButton("KIRIM SEKARANG", null).setNegativeButton("BATAL", null).create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(-1).setOnClickListener {
-                if (message.text.isBlank()) { message.error = "Pesan wajib diisi"; return@setOnClickListener }
-                val background = bg.text.toString().trim()
-                val foreground = fg.text.toString().trim()
-                try { Color.parseColor(background); Color.parseColor(foreground) }
-                catch (_: Exception) { Toast.makeText(this, "Format warna tidak valid", Toast.LENGTH_LONG).show(); return@setOnClickListener }
-                val payload = JSONObject().apply {
-                    put("action", "ALERT"); put("text", message.text.toString())
-                    put("backgroundColor", background); put("textColor", foreground)
-                    put("textSize", 18); put("durationMs", 10000L)
-                }
-                val selected = target.selectedItemPosition
-                val count = tvConnections.sendDisplayMessage(if (selected == 0) null else selected, payload)
-                dialog.dismiss()
-                Toast.makeText(this, "Peringatan dikirim ke $count TV", Toast.LENGTH_SHORT).show()
-            }
-        }
-        dialog.show()
     }
 
     private fun showHistoryDialog(){
