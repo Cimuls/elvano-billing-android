@@ -228,7 +228,7 @@ class TvDirectConnectionManager(
         mode: String = "PAKET", startTimeMillis: Long = 0L
     ): Boolean {
         val command = if (action == "ADD_TIME") "EXTEND" else action
-        val requestId = "admin-$id-\${System.currentTimeMillis()}-\${java.util.UUID.randomUUID()}"
+        val requestId = "admin-$id-${System.currentTimeMillis()}-${java.util.UUID.randomUUID()}"
         val payload = JSONObject().apply {
             put("action", command); put("type", command); put("protocolVersion", 2)
             put("unitId", id); put("customerName", customerName); put("seconds", seconds)
