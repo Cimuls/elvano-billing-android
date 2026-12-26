@@ -1408,7 +1408,6 @@ class MainActivity : AppCompatActivity() {
                 unit.isRunning = true
                 unit.isPaused = false
                 persistSessions()
-                sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
                 updateUnitUI(unit)
                 sheet.dismiss()
             }
@@ -1508,7 +1507,6 @@ class MainActivity : AppCompatActivity() {
         if (reason == "Waktu habis" && tvConnections.isUnitOnline(unit.id)) {
             tvConnections.sendAction(unit.id, "STOP")
         }
-        sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
         unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
@@ -1635,6 +1633,8 @@ class MainActivity : AppCompatActivity() {
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
             put("expiredTitle", assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
             put("expiredMessage", assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.")
+            put("openingMessageJson", getSharedPreferences("display_messages", MODE_PRIVATE).getString("opening", "") ?: "")
+            put("closingMessageJson", getSharedPreferences("display_messages", MODE_PRIVATE).getString("closing", "") ?: "")
         }
         val payload = JSONObject().apply {
             put("action", "SYNC_CONFIG")
@@ -1750,6 +1750,7 @@ class MainActivity : AppCompatActivity() {
                     put("durationMs", 8000L)
                 }
                 prefs.edit().putString(type, payload.toString()).apply()
+                syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
                 Toast.makeText(this, "Pesan disimpan", Toast.LENGTH_SHORT).show()
             }
@@ -1781,14 +1782,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         return
-    }
-
-    private fun sendSavedDisplayMessage(unitId: Int, type: String, action: String) {
-        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(type, null) ?: return
-        try {
-            val json = JSONObject(raw).apply { put("action", action) }
-            tvConnections.sendDisplayMessage(unitId, json)
-        } catch (_: Exception) { }
     }
 
     private fun showAlertComposer() {
