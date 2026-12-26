@@ -118,6 +118,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "SHOW_ADMIN_SETTINGS") {
+            removeStandbyScreen()
+            return START_STICKY
+        }
+        if (intent?.action == "SHOW_CUSTOMER_STANDBY") {
+            removeOverlayCard()
+            removeLock()
+            showStandbyScreen()
+            return START_STICKY
+        }
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
         if (intent == null) {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -415,7 +425,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         lastOverlayState = status
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
         val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
-        val card = TvUiComponents.createOverlayCard(this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status)
+        val card = TvUiComponents.createOverlayCard(this, config, "U$currentUnitId", consoleType, timeText, currentCostText(), status)
         val warning = status == "WARNING"
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
