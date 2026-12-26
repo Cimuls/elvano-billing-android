@@ -97,56 +97,44 @@ object TvUiComponents {
     }
 
     fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
-        val root = FrameLayout(context).apply { setBackgroundColor(ElvanoTheme.BgPrimary) }
+        val root = FrameLayout(context).apply { setBackgroundColor(Color.rgb(8, 11, 18)) }
         applyFullScreenBackground(root, config.standbyBackgroundBase64)
-        addEdgeAccents(context, root)
         val center = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = CutCornerDrawable(Color.argb(242, 21,27,39), ElvanoTheme.ElectricBlueDark, dpToPx(context,22), dpToPx(context,2))
-            setPadding(dpToPx(context,30), dpToPx(context,24), dpToPx(context,30), dpToPx(context,24))
+            setPadding(dpToPx(context, 40), dpToPx(context, 28), dpToPx(context, 40), dpToPx(context, 28))
         }
         val mascot = bitmapFromBase64(config.standbyMascotBase64)
         val mascotView: View = if (mascot != null) ImageView(context).apply {
             setImageBitmap(mascot)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Maskot Elvano"
+            contentDescription = "Maskot Elvan"
         } else FoxMascotView(context)
-        center.addView(mascotView, LinearLayout.LayoutParams(dpToPx(context,190), dpToPx(context,220)).apply { rightMargin = dpToPx(context,22) })
-        val details = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
+        center.addView(mascotView, LinearLayout.LayoutParams(dpToPx(context, 250), dpToPx(context, 250)))
         val logo = bitmapFromBase64(config.brandLogoBase64)
-        details.addView(ImageView(context).apply {
+        center.addView(ImageView(context).apply {
             if (logo != null) setImageBitmap(logo) else setImageResource(R.drawable.elvano_logo_header)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Elvano Station"
-        }, LinearLayout.LayoutParams(dpToPx(context,300), dpToPx(context,90)))
-        details.addView(label(context, "UNIT " + unitId.toString().padStart(2,'0'), 46f, Color.WHITE, true).apply {
+        }, LinearLayout.LayoutParams(dpToPx(context, 310), dpToPx(context, 92)))
+        center.addView(label(context, "UNIT $unitId  •  SIAP DIMAINKAN", 30f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dpToPx(context,10), 0, dpToPx(context,6))
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-        })
-        details.addView(label(context, config.standbyMessage.ifBlank { "SIAP DIMAINKAN" }, 21f, ElvanoTheme.LimeGreen, true).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.05f
-        })
-        center.addView(details)
-        root.addView(center, FrameLayout.LayoutParams(-2,-2,Gravity.CENTER))
-        val dot = View(context).apply {
+            background = CutCornerDrawable(Color.rgb(21, 27, 39), ElvanoTheme.LimeGreen, dpToPx(context, 14), dpToPx(context, 3))
+            setPadding(dpToPx(context, 28), dpToPx(context, 15), dpToPx(context, 28), dpToPx(context, 15))
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpToPx(context, 18) })
+        val connectionDot = View(context).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange)
             }
+            contentDescription = if (connected) "Host aktif" else "Menunggu koneksi"
         }
-        root.addView(dot, FrameLayout.LayoutParams(dpToPx(context,10),dpToPx(context,10),Gravity.BOTTOM or Gravity.START).apply {
-            leftMargin=dpToPx(context,48); bottomMargin=dpToPx(context,48)
+        root.addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        root.addView(connectionDot, FrameLayout.LayoutParams(dpToPx(context, 12), dpToPx(context, 12), Gravity.TOP or Gravity.END).apply {
+            topMargin = dpToPx(context, 36)
+            rightMargin = dpToPx(context, 52)
         })
-        root.addView(label(context, config.brandTagline.ifBlank { "MORE THAN GAMING. IT'S YOUR PLAYGROUND." }, 12f, ElvanoTheme.TextSecondary),
-            FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.END).apply {
-                rightMargin=dpToPx(context,48); bottomMargin=dpToPx(context,42)
-            })
         return root
     }
 
