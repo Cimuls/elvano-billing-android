@@ -549,7 +549,7 @@ class MainActivity : AppCompatActivity() {
         }
         configureImeChain(fields.values.toList())
         val dialog = AlertDialog.Builder(this).setTitle("TARIF PER JAM")
-            .setView(ScrollView(this).apply { addView(panel) })
+            .setView(ScrollView(this).apply { isFillViewport = true; addView(panel) })
             .setPositiveButton("SIMPAN", null).setNegativeButton("BATAL", null).create()
         dialog.setOnShowListener {
             styleDialog(dialog)
@@ -818,6 +818,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+        applyImeResize(dialog)
     }
 
     private fun buildUnitCard(unit: UnitState): View {
