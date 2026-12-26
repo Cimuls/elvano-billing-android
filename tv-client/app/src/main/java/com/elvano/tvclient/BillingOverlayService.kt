@@ -166,7 +166,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         sessionRepository = SessionRepository(ElvanoSessionDatabase.get(this).sessionDao())
         tts = TextToSpeech(this, this)
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
-        createOverlayView()
+        // Full-screen standby is rendered only by onStartCommand after the caller
+        // has supplied its visibility intent (configuration may be on screen).
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -610,10 +611,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         } else {
             startForeground(101, notification)
         }
-    }
-
-    private fun createOverlayView() {
-        showStandbyScreen()
     }
 
     private fun attachOverlaySafely(view: View, params: WindowManager.LayoutParams, surface: String): Boolean {
