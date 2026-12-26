@@ -29,6 +29,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.elvano.tvclient.ui.ElvanoTheme
 import com.elvano.tvclient.model.TvDisplayConfig
 
@@ -156,6 +158,18 @@ class MainActivity : AppCompatActivity() {
             isSingleLine = true
         }
         panel.addView(tvIpValue, fieldParams())
+        val pairingQr = ImageView(this).apply {
+            contentDescription = "QR Pairing Elvano TV"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageBitmap(createPairingQr())
+        }
+        panel.addView(pairingQr, LinearLayout.LayoutParams(dp(116), dp(116)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(8)
+        })
+        panel.addView(label("SCAN DARI ADMIN HP • PORT 8080", 10f, ElvanoTheme.TextSecondary).apply {
+            gravity = Gravity.CENTER
+        })
 
         val saveButton = actionButton("SIMPAN & HUBUNGKAN", ElvanoTheme.LimeGreen, Color.rgb(20, 30, 4))
         panel.addView(saveButton, buttonParams(dp(17)))
@@ -186,6 +200,21 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         return root
+    }
+
+    private fun createPairingQr(): Bitmap? {
+        return try {
+            val ip = getLocalIpv4()
+            val unit = prefs.getInt("unit_id", 1)
+            if (ip == "Tidak terdeteksi") return null
+            val payload = "elvano://pair?ip=" + ip + "&port=8080&unit=" + unit
+            val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 280, 280)
+            Bitmap.createBitmap(280, 280, Bitmap.Config.RGB_565).also { bitmap ->
+                for (x in 0 until 280) for (y in 0 until 280) {
+                    bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+                }
+            }
+        } catch (_: Exception) { null }
     }
 
     private fun saveAndConnect() {
