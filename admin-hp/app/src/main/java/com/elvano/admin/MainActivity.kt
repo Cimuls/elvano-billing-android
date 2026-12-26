@@ -816,16 +816,15 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            minimumHeight = dp(0)
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = rounded(Color.rgb(16, 25, 40), 12, Color.rgb(48, 68, 91))
-            clipToPadding = true
-            clipChildren = true
+            background = rounded(ElvanoTheme.BgSecondary, 16, ElvanoTheme.Border)
+            clipToPadding = false
+            clipChildren = false
+            elevation = dp(2).toFloat()
         }
-
         val title = TextView(this).apply {
-            text = "${unit.id.toString().padStart(2, '0')} · ${unit.label}"
-            textSize = 12f
+            text = "U${unit.id} • ${unit.label}"
+            textSize = 16f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
             gravity = Gravity.CENTER
@@ -833,46 +832,43 @@ class MainActivity : AppCompatActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
         }
-
         val status = TextView(this).apply {
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 11f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setPadding(dp(10), dp(5), dp(10), dp(5))
         }
-
         val timer = TextView(this).apply {
             text = "00:00:00"
-            textSize = 28f
+            textSize = 26f
             typeface = Typeface.create("monospace", Typeface.BOLD)
+            if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
             setTextColor(ElvanoTheme.TextPrimary)
             gravity = Gravity.CENTER
             includeFontPadding = false
             maxLines = 1
-            setPadding(0, dp(4), 0, dp(4))
-            letterSpacing = -0.025f
+            setPadding(0, dp(5), 0, dp(5))
         }
-
         val control = Button(this).apply {
-            textSize = 12f
+            textSize = 13f
             isAllCaps = false
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
             maxLines = 1
-            minHeight = dp(40)
-            minimumHeight = dp(40)
-            setPadding(dp(4), 0, dp(4), 0)
+            minHeight = dp(50)
+            minimumHeight = dp(50)
+            setPadding(dp(6), 0, dp(6), 0)
             stateListAnimator = null
             isFocusable = true
-            isFocusableInTouchMode = true
+            isFocusableInTouchMode = false
             setOnClickListener {
                 if (!unit.isOnline) {
-                    val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE).getString("unit_" + unit.id + "_ip", "").orEmpty()
+                    val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE)
+                        .getString("unit_" + unit.id + "_ip", "").orEmpty()
                     if (savedIp.isNotBlank()) tvConnections.connect(unit.id, savedIp)
-                    Toast.makeText(this, "Mencoba menghubungkan Unit " + unit.id, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Menghubungkan Unit " + unit.id, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 when {
@@ -882,22 +878,16 @@ class MainActivity : AppCompatActivity() {
                         persistSessions()
                         updateUnitUI(unit)
                     }
-                    unit.isRunning && unit.remainingSec <= 300L -> addTime(unit, 900L)
+                    unit.isRunning && unit.remainingSec <= 300L -> addTime(unit, 1800L)
                     unit.isRunning -> stopUnit(unit)
                     else -> showStartDialog(unit)
                 }
             }
         }
-
-        card.addView(title, LinearLayout.LayoutParams(-1, dp(28)))
-        card.addView(status, LinearLayout.LayoutParams(-1, dp(28)).apply {
-            topMargin = dp(6)
-        })
+        card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
+        card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
-        card.addView(control, LinearLayout.LayoutParams(-1, dp(40)).apply {
-            topMargin = dp(6)
-        })
-
+        card.addView(control, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(6) })
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control)
         updateUnitUI(unit)
         return card
