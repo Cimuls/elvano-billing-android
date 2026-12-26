@@ -1218,12 +1218,18 @@ class MainActivity : AppCompatActivity() {
             unit.remainingSec = 0L
             unit.billedSec = 0L
             unit.endAtMillis = 0L
+            unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
         } else {
             val status = session.optString("status", "IDLE")
             val remainingMs = session.optLong("remainingMs", 0L).coerceAtLeast(0L)
             unit.customerName = session.optString("customerName", "")
-            unit.billedSec = (session.optLong("totalDurationMs", 0L) / 1000L).coerceAtLeast(0L)
-            unit.remainingSec = ceil(remainingMs / 1000.0).toLong()
+            unit.mode = if (session.optString("mode", "PAKET").equals("OPEN", true)) "OPEN" else "PAKET"
+            unit.startTimeMillis = session.optLong("startedAtEpoch", 0L)
+            unit.accumulatedPausedMillis = session.optLong("accumulatedPausedMillis", 0L)
+            unit.pausedAtMillis = session.optLong("pausedAtEpoch", 0L)
+            val elapsedSec = (session.optLong("elapsedMs", 0L).coerceAtLeast(0L) / 1000L)
+            unit.billedSec = if (unit.mode == "OPEN") elapsedSec else (session.optLong("totalDurationMs", 0L) / 1000L).coerceAtLeast(0L)
+            unit.remainingSec = if (unit.mode == "OPEN") elapsedSec else ceil(remainingMs / 1000.0).toLong()
             when (status) {
                 "RUNNING" -> {
                     unit.isRunning = true
@@ -1250,6 +1256,7 @@ class MainActivity : AppCompatActivity() {
                     tvConnections.sendAction(unitId, "STOP")
                     unit.isRunning = false
                     unit.isPaused = false
+                    unit.mode = "PAKET"
                     unit.hasExpired = true
                     unit.remainingSec = 0L
                     unit.endAtMillis = 0L
