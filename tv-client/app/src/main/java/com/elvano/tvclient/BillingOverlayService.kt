@@ -260,8 +260,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         .putBoolean("admin_connected", connected)
                         .apply()
                     mainHandler.post {
-                        if (sessionStatus == "IDLE" && uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
-                            removeStandbyScreen()
+                        if (sessionRestoreCompleted && sessionStatus == "IDLE" &&
+                            uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
                             showStandbyScreen()
                         }
                     }
@@ -972,6 +972,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun startPersistedSession(label: String, seconds: Long, mode: String = "PAKET", startTimeMillis: Long = 0L) {
+        uiState = TvUiState.SESSION_ACTIVE
+        mainHandler.removeCallbacks(timerRunnable)
+        removeExistingStandbyIfAny()
+        removeOverlayCard()
         serviceScope.launch {
             val state = sessionRepository.start(currentUnitId, label, seconds, mode, startTimeMillis)
             withContext(Dispatchers.Main) { applySessionState(state, showOpening = true) }
@@ -1230,19 +1234,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isTimerTest = false
         sessionMode = "PAKET"
         stopHudBlink()
-        mutateSession { sessionRepository.stop(currentUnitId) }
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         remainingSec = 0L
         isPaused = false
-        removeLock()
         removeOverlayCard()
-        val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-            .getBoolean("admin_connected", false)
-        uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
-        if (hdmiController.shouldReturnToStandby()) showStandbyScreen()
-        else removeStandbyScreen()
-        updateHeader("STANDBY")
+        removeExistingStandbyIfAny()
+        // The persisted IDLE result is the only event allowed to bring standby back.
+        mutateSession { sessionRepository.stop(currentUnitId) }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
