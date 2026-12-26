@@ -216,6 +216,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 timerOverlaySuppressed = false
                 if (sessionRestoreCompleted) renderCurrentFullScreenState()
             }
+            "CLOSE_CONFIG" -> {
+                timerOverlaySuppressed = false
+                if (isTimerTest) {
+                    // A local preview must never survive an ordinary app exit as a billing session.
+                    android.util.Log.i("ElvanoSession", "Cancel stale local timer preview on configuration exit")
+                    stopSession()
+                } else if (sessionRestoreCompleted) {
+                    renderCurrentFullScreenState()
+                }
+            }
             "TEST" -> {
                 // Keep setup clear during the preview; onPause() restores the HUD.
                 isTimerTest = true
