@@ -553,13 +553,13 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
-                if (fields.values.any { (it.text.toString().toIntOrNull() ?: -1) < 0 }) {
+                if (fields.values.any { (it.text.toString().toDoubleOrNull() ?: -1.0) < 0.0 }) {
                     Toast.makeText(this, "Periksa tarif", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 val edit = getSharedPreferences("billing_rates", MODE_PRIVATE).edit()
                 fields.forEach { (unit, field) ->
-                    unit.hourlyRate = field.text.toString().toInt()
+                    unit.hourlyRate = (field.text.toString().toDoubleOrNull() ?: 0.0).toInt()
                     edit.putInt("unit_" + unit.id, unit.hourlyRate)
                 }
                 edit.apply()
@@ -567,6 +567,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+        applyImeResize(dialog)
     }
 
     private fun showSettingsMenu() {
