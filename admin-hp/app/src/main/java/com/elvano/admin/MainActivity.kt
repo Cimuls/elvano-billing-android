@@ -1746,7 +1746,7 @@ class MainActivity : AppCompatActivity() {
                     put("action", if (type == "opening") "OPENING_MESSAGE" else "CLOSING_MESSAGE")
                     put("text", message.text.toString())
                     put("backgroundColor", background); put("textColor", foreground)
-                    put("textSize", (size.text.toString().toIntOrNull() ?: 18).coerceIn(14, 20))
+                    put("textSize", (size.text.toString().toIntOrNull() ?: 18).coerceIn(18, 20))
                     put("durationMs", 8000L)
                 }
                 prefs.edit().putString(type, payload.toString()).apply()
