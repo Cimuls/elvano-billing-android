@@ -30,7 +30,7 @@ object TvUiComponents {
 
     fun createOverlayCard(context: Context, config: TvDisplayConfig, unitLabel: String,
         consoleType: String, timeText: String, costText: String, status: String,
-        paused: Boolean = false, openBilling: Boolean = false): View {
+        paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = ""): View {
         val warning = status == "WARNING"
         val accent = when {
             paused -> 0xFF00A3FF.toInt()
@@ -42,7 +42,7 @@ object TvUiComponents {
             paused -> "Waktu jeda"
             warning -> "Tambah waktu"
             openBilling -> "Waktu jalan"
-            else -> "Selesai"
+            else -> endTimeText.ifBlank { "Waktu tersisa" }
         }
         val compactUnit = when {
             paused -> unitLabel.replace("UNIT ", "U") + " • JEDA"
@@ -67,14 +67,14 @@ object TvUiComponents {
             setBackgroundColor(accent)
         }
         panel.addView(accentStrip, LinearLayout.LayoutParams(dp(3), dp(29)).apply {
-            rightMargin = dp(7)
+            rightMargin = dp(6)
         })
         val emblem = ImageView(context).apply {
             setImageResource(R.drawable.elvano_emblem_es)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Emblem ES Elvano Station"
         }
-        panel.addView(emblem, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(4) })
+        panel.addView(emblem, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(3) })
         val statusDot = View(context).apply {
             tag = "tv_status_dot"
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -82,7 +82,7 @@ object TvUiComponents {
                 setColor(accent)
             }
         }
-        panel.addView(statusDot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(4) })
+        panel.addView(statusDot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(3) })
         val copy = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -99,11 +99,13 @@ object TvUiComponents {
             if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
             tag = "tv_status"
             maxLines = 1
+            setSingleLine(true)
+            ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
         }, LinearLayout.LayoutParams(dp(84), dp(12)))
-        panel.addView(copy, LinearLayout.LayoutParams(dp(84), -2).apply { rightMargin = dp(4) })
+        panel.addView(copy, LinearLayout.LayoutParams(dp(84), -2).apply { rightMargin = dp(3) })
         panel.addView(View(context).apply { setBackgroundColor(0xFF252D3A.toInt()) },
-            LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(7) })
+            LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(6) })
         val timer = label(context, timeText, 17f,
             if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
             tag = "tv_timer"
@@ -114,38 +116,42 @@ object TvUiComponents {
             setSingleLine(true)
         }
         panel.addView(timer, LinearLayout.LayoutParams(dp(76), dp(27)))
-        return FrameLayout(context).apply {
-            clipChildren = false
-            clipToPadding = false
-            addView(panel, FrameLayout.LayoutParams(-2, -2))
-            addView(TimerHudBorderView(context, accent).apply { tag = "tv_border" },
-                FrameLayout.LayoutParams(-1, -1))
-        }
+        panel.foreground = TimerHudBorderDrawable(context, accent)
+        panel.tag = "tv_hud_panel"
+        return panel
     }
 
-    private class TimerHudBorderView(context: Context, accent: Int) : View(context) {
+    private class TimerHudBorderDrawable(context: Context, accent: Int) : Drawable() {
+        private val density = context.resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accent
             style = Paint.Style.STROKE
-            strokeWidth = TvUiComponents.dpToPx(context, 1).toFloat()
+            strokeWidth = density
         }
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
+        override fun draw(canvas: Canvas) {
+            val b = bounds
             val inset = paint.strokeWidth / 2f
-            val cut = TvUiComponents.dpToPx(context, 5).toFloat()
+            val cut = 5f * density
             val path = Path().apply {
-                moveTo(inset + cut, inset)
-                lineTo(width - inset - cut, inset)
-                lineTo(width - inset, inset + cut)
-                lineTo(width - inset, height - inset - cut)
-                lineTo(width - inset - cut, height - inset)
-                lineTo(inset + cut, height - inset)
-                lineTo(inset, height - inset - cut)
-                lineTo(inset, inset + cut)
+                moveTo(b.left + inset + cut, b.top + inset)
+                lineTo(b.right - inset - cut, b.top + inset)
+                lineTo(b.right - inset, b.top + inset + cut)
+                lineTo(b.right - inset, b.bottom - inset - cut)
+                lineTo(b.right - inset - cut, b.bottom - inset)
+                lineTo(b.left + inset + cut, b.bottom - inset)
+                lineTo(b.left + inset, b.bottom - inset - cut)
+                lineTo(b.left + inset, b.top + inset + cut)
                 close()
             }
             canvas.drawPath(path, paint)
         }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            paint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     private fun bitmapFromBase64(value: String): Bitmap? {
