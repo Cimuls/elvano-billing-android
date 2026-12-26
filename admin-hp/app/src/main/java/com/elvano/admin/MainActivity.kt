@@ -1677,6 +1677,7 @@ class MainActivity : AppCompatActivity() {
             put("ratePs3PerHour", units.firstOrNull { it.id == 1 }?.hourlyRate ?: 5000)
             put("ratePs4PerHour", units.firstOrNull { it.id == 5 }?.hourlyRate ?: 7000)
             put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
+            units.forEach { unit -> put("rateUnit${unit.id}PerHour", unit.hourlyRate) }
             put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")
             put("standbyMascotBase64", assets.getString("standbyMascotBase64", "") ?: "")
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
