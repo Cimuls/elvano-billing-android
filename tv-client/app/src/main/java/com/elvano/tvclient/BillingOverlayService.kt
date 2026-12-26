@@ -57,8 +57,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private lateinit var windowManager: WindowManager
     private var overlayView: View? = null
     private var timerOverlaySuppressed = false
-    private var lockView: View? = null
-    private var standbyView: View? = null
+    // One owner for every full-screen surface: standby OR expired lock, never both.
+    private enum class FullScreenSurface { STANDBY, LOCK }
+    private enum class TvUiState { STANDBY_DISCONNECTED, STANDBY_READY, SESSION_ACTIVE, SESSION_TIME_UP }
+    private var fullScreenView: View? = null
+    private var fullScreenSurface: FullScreenSurface? = null
+    private var uiState = TvUiState.STANDBY_DISCONNECTED
     private var lastOverlayState = ""
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
@@ -185,7 +189,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (hostServer == null) startTvHostServer()
         if (intent?.action == "RESUME_OTA_INSTALL") otaUpdater.resumePendingInstall()
         if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
-            removeStandbyScreen()
             showStandbyScreen()
         }
         if (!sessionRestoreStarted) {
@@ -258,6 +261,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
                         .putBoolean("admin_connected", connected)
                         .apply()
+                    mainHandler.post {
+                        if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
+                            removeStandbyScreen()
+                            showStandbyScreen()
+                        }
+                    }
                 }
             )
             hostServer = host
@@ -455,6 +464,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
             // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
             if (action == "START") {
+                uiState = TvUiState.SESSION_ACTIVE
                 mainHandler.removeCallbacks(timerRunnable)
                 removeStandbyScreen()
                 removeLock()
@@ -605,6 +615,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun attachOverlaySafely(view: View, params: WindowManager.LayoutParams, surface: String): Boolean {
+        if (view.isAttachedToWindow) {
+            android.util.Log.d("ElvanoOverlay", "$surface already attached; skipping duplicate addView")
+            return true
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
             android.util.Log.e("ElvanoOverlay", "$surface not attached: overlay permission is missing")
             return false
@@ -640,23 +654,39 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun showStandbyScreen() {
-        if (standbyView != null) return
+        val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+            .getBoolean("admin_connected", false)
+        uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
+        if (fullScreenSurface == FullScreenSurface.STANDBY &&
+            fullScreenView?.isAttachedToWindow == true) return
+        removeExistingStandbyIfAny()
         removeOverlayCard()
-        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, hostServer != null, TvDisplayConfig.load(this))
+        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, connected, TvDisplayConfig.load(this))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
-        standbyView = view
-        if (!attachOverlaySafely(view, params, "Standby overlay")) standbyView = null
+        fullScreenView = view
+        fullScreenSurface = FullScreenSurface.STANDBY
+        if (!attachOverlaySafely(view, params, "Standby overlay")) {
+            fullScreenView = null
+            fullScreenSurface = null
+        }
+    }
+
+    /** Remove whichever full-screen standby/lock surface is currently owned. */
+    private fun removeExistingStandbyIfAny() {
+        val view = fullScreenView
+        val surface = fullScreenSurface
+        fullScreenView = null
+        fullScreenSurface = null
+        detachOverlaySafely(view, if (surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay")
     }
 
     private fun removeStandbyScreen() {
-        val view = standbyView
-        standbyView = null
-        detachOverlaySafely(view, "Standby overlay")
+        if (fullScreenSurface == FullScreenSurface.STANDBY) removeExistingStandbyIfAny()
     }
 
     private fun removeOverlayCard() {
@@ -931,6 +961,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         android.util.Log.i("ElvanoSession", "STATE ${sessionStatus} -> ${state.status} unit=$currentUnitId revision=${state.revision} remainingSec=$remainingSec")
         when (state.status) {
             "RUNNING" -> {
+                uiState = TvUiState.SESSION_ACTIVE
                 stopAlarm()
                 removeStandbyScreen()
                 removeLock()
@@ -947,6 +978,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 mainHandler.post(timerRunnable)
             }
             "PAUSED" -> {
+                uiState = TvUiState.SESSION_ACTIVE
                 stopHudBlink()
                 stopAlarm()
                 removeStandbyScreen()
@@ -956,6 +988,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 renderTimerValue()
             }
             "EXPIRED" -> {
+                uiState = TvUiState.SESSION_TIME_UP
                 remainingSec = 0L
                 removeStandbyScreen()
                 removeOverlayCard()
@@ -1163,7 +1196,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showLockScreen() {
-        if (lockView != null) return
+        uiState = TvUiState.SESSION_TIME_UP
+        if (fullScreenSurface == FullScreenSurface.LOCK &&
+            fullScreenView?.isAttachedToWindow == true) return
+        removeExistingStandbyIfAny()
         val totalHours = sessionTotalSec / 3600L
         val totalMinutes = (sessionTotalSec % 3600L) / 60L
         val durationText = if (totalHours > 0L) totalHours.toString() + " Jam" + (if (totalMinutes > 0L) " " + totalMinutes + " Menit" else "") else totalMinutes.toString() + " Menit"
@@ -1175,14 +1211,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
-        lockView = view
-        if (!attachOverlaySafely(view, params, "Expired-session lock screen")) lockView = null
+        fullScreenView = view
+        fullScreenSurface = FullScreenSurface.LOCK
+        if (!attachOverlaySafely(view, params, "Expired-session lock screen")) {
+            fullScreenView = null
+            fullScreenSurface = null
+        }
     }
 
     private fun removeLock() {
-        val view = lockView
-        lockView = null
-        detachOverlaySafely(view, "Expired-session lock screen")
+        if (fullScreenSurface == FullScreenSurface.LOCK) removeExistingStandbyIfAny()
     }
 
     private fun speak(message: String) {
@@ -1208,8 +1246,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tts?.shutdown()
         tone?.release()
         removeOverlayCard()
-        removeStandbyScreen()
-        removeLock()
+        removeExistingStandbyIfAny()
         serviceScope.cancel()
         isRunning = false
         super.onDestroy()
