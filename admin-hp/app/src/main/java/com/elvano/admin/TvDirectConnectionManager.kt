@@ -19,7 +19,9 @@ class TvDirectConnectionManager(
     private val authToken: String,
     private val onConnectionChanged: (Int, Boolean) -> Unit,
     private val onSessionSync: (Int, JSONObject) -> Unit,
-    private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> }
+    private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> },
+    private val onConfigAck: (Int, JSONObject) -> Unit = { _, _ -> },
+    private val onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -122,11 +124,8 @@ class TvDirectConnectionManager(
         val client = object : WebSocketClient(URI("ws://$host:8080")) {
             override fun onOpen(handshake: ServerHandshake?) {
                 if (closed || clients[unitId] !== this) { close(); return }
-                onConnectionChanged(unitId, true)
-                send(JSONObject().apply {
-                    put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
-                }.toString())
-                requestSync(unitId)
+                // Wait for TV_HOST_READY so a TV whose Unit ID changed can be re-mapped
+                // before sending PAIR with the old unit number.
             }
             override fun onMessage(message: String?) {
                 if (message.isNullOrBlank()) return
@@ -134,7 +133,29 @@ class TvDirectConnectionManager(
                     val payload = JSONObject(message)
                     when (payload.optString("action")) {
                         "SESSION_SYNC" -> if (payload.optInt("unitId", unitId) == unitId) onSessionSync(unitId, payload)
-                        "PAIR_ACK" -> if (payload.optString("status") != "PAIRED") Log.w(TAG, "Pairing rejected for unit $unitId")
+                        "TV_HOST_READY" -> {
+                            val advertisedUnit = payload.optInt("unitId", unitId)
+                            if (advertisedUnit !in 1..6) { close(1008, "Invalid TV unit ID"); return }
+                            if (advertisedUnit != unitId) {
+                                clients.remove(unitId, this)
+                                addresses.remove(unitId, ip)
+                                onConnectionChanged(unitId, false)
+                                close()
+                                onTvDiscovered(advertisedUnit, ip)
+                                connect(advertisedUnit, ip)
+                                return
+                            }
+                            onDeviceInfo(unitId, payload)
+                            send(JSONObject().apply {
+                                put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
+                            }.toString())
+                            requestSync(unitId)
+                        }
+                        "CONFIG_ACK" -> onConfigAck(unitId, payload)
+                        "PAIR_ACK" -> {
+                            if (payload.optString("status") == "PAIRED") onConnectionChanged(unitId, true)
+                            else Log.w(TAG, "Pairing rejected for unit $unitId")
+                        }
                     }
                 } catch (error: Exception) { Log.w(TAG, "Invalid TV message", error) }
             }
@@ -173,10 +194,16 @@ class TvDirectConnectionManager(
         onConnectionChanged(id, false)
     }
 
-    fun sendAction(id: Int, action: String, customerName: String = "", seconds: Long = 0L): Boolean =
-        send(id, JSONObject().apply {
-            put("action", action); put("unitId", id); put("customerName", customerName); put("seconds", seconds)
-        })
+    fun sendAction(
+        id: Int, action: String, customerName: String = "", seconds: Long = 0L,
+        mode: String = "PAKET", startTimeMillis: Long = 0L
+    ): Boolean = send(id, JSONObject().apply {
+        put("action", action); put("unitId", id); put("customerName", customerName); put("seconds", seconds)
+        if (action == "START") {
+            put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
+            if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
+        }
+    })
 
     fun sendDisplayMessage(id: Int?, payload: JSONObject): Int {
         val targets = if (id == null) clients.keys.toList() else listOf(id)

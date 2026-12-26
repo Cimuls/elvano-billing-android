@@ -16,6 +16,8 @@ import java.net.InetSocketAddress
 class TvHostWebSocketServer(
     port: Int = 8080,
     private val unitIdProvider: () -> Int,
+    private val consoleTypeProvider: () -> String = { "UNKNOWN" },
+    private val configVersionProvider: () -> Int = { 0 },
     private val onCommand: (WebSocket, String) -> Unit,
     private val onConnectionChanged: (Boolean) -> Unit = {}
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
@@ -27,6 +29,8 @@ class TvHostWebSocketServer(
                 put("action", "TV_HOST_READY")
                 put("unitId", unitIdProvider())
                 put("port", 8080)
+                put("consoleType", consoleTypeProvider())
+                put("configVersion", configVersionProvider())
             }.toString())
         } catch (error: Exception) {
             Log.w(TAG, "Unable to send host greeting", error)

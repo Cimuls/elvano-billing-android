@@ -1,7 +1,6 @@
 package com.elvano.admin
 
 import com.elvano.admin.ui.ElvanoTheme
-import com.elvano.admin.model.TvDisplayConfig
 
 import android.app.AlertDialog
 import android.app.DatePickerDialog
@@ -209,7 +208,7 @@ private class CashierNavIcon(
 
 data class UnitState(
     val id: Int,
-    val label: String,
+    var label: String,
     var hourlyRate: Int,
     var isOnline: Boolean = false,
     var isRunning: Boolean = false,
@@ -219,7 +218,13 @@ data class UnitState(
     var billedSec: Long = 0L,
     var endAtMillis: Long = 0L,
     var hasExpired: Boolean = false,
-    var lastPrice: Long = 0L
+    var lastPrice: Long = 0L,
+    var mode: String = "PAKET",
+    var startTimeMillis: Long = 0L,
+    var accumulatedPausedMillis: Long = 0L,
+    var pausedAtMillis: Long = 0L,
+    var configSynced: Boolean = false,
+    var configVersion: Int = 0
 )
 
 class MainActivity : AppCompatActivity() {
@@ -247,10 +252,7 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val announcedExpiry = mutableSetOf<Int>()
-    private var pendingMessageType = "opening"
-    private var pendingImageBase64 = ""
     private var pendingBrandingKey = ""
-    private var pendingAlertImageBase64 = ""
     private var dashboardLogoView: ImageView? = null
 
     private data class UnitCardViews(
@@ -258,7 +260,9 @@ class MainActivity : AppCompatActivity() {
         val status: TextView,
         val timer: TextView,
         val card: LinearLayout,
-        val control: Button
+        val control: Button,
+        val syncStatus: TextView,
+        val cost: TextView
     )
     private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int)
     private data class HistoryDisplayItem(
@@ -319,7 +323,11 @@ class MainActivity : AppCompatActivity() {
                     val row = item.row ?: return
                     @Suppress("UNCHECKED_CAST")
                     val views = holder.itemView.tag as Pair<TextView, TextView>
-                    views.first.text = "${row.third.substringAfterLast(" ")} • U${row.sixth} ${row.first} • ${row.fifth / 60} menit"
+                    val durationHours = row.fifth / 3600L
+                    val durationMinutes = (row.fifth % 3600L) / 60L
+                    val durationSeconds = row.fifth % 60L
+                    val durationText = String.format(Locale.US, "%02d:%02d:%02d", durationHours, durationMinutes, durationSeconds)
+                    views.first.text = "${row.third.substringAfterLast(" ")} • U${row.sixth} ${row.first} • $durationText"
                     views.second.text = rupiah(row.fourth)
                 }
             }
@@ -427,8 +435,13 @@ class MainActivity : AppCompatActivity() {
             navHost.addView(screen, FrameLayout.LayoutParams(-1, -1))
         }
         visibleTabs.forEach { tab -> addNavButton(tab) }
-        selectNavTab(CashierTab.UNIT)
+        // Attach the complete dashboard before applying visibility/selection state.
+        // Previously selectNavTab() ran while Unit was already VISIBLE, returned early,
+        // and left every screen layered over one another on the first frame.
         setContentView(root)
+        navScreens.values.forEach { it.visibility = View.GONE }
+        activeTab = CashierTab.SETTINGS
+        selectNavTab(CashierTab.UNIT)
     }
 
     private fun buildUnitTab(): View {
@@ -622,6 +635,16 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(Color.rgb(8, 11, 18))
         }
+        fun section(title: String) {
+            panel.addView(TextView(this).apply {
+                text = title
+                textSize = 10f
+                letterSpacing = 0.10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ElvanoTheme.LimeGreen)
+                setPadding(dp(4), dp(12), 0, dp(7))
+            })
+        }
         fun row(title: String, subtitle: String, action: () -> Unit) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -640,13 +663,23 @@ class MainActivity : AppCompatActivity() {
             })
             panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        row("TARIF PER JAM", "PS3 Rp5.000/jam • PS4 & Steam Deck Rp7.000/jam", ::showHourlyRateEditor)
-        row("PESAN PEMBUKA", "Edit teks pengumuman saat sesi dimulai", { showMessageEditor("opening") })
-        row("PESAN PENUTUP", "Edit teks pengumuman saat sesi berakhir", { showMessageEditor("closing") })
-        row("TEMA TV", "Atur tampilan overlay TV", ::showOverlayStyleDialog)
-        row("SCAN QR PAIRING TV", "Pindai QR dari layar Pengaturan Admin TV", ::startQrPairingScan)
-        row("PAIRING IP", "Android TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
-        row("PENGATURAN LANJUTAN", "PIN, peringatan, dan branding", ::showSettingsMenu)
+        section("UMUM & ADMIN HP")
+        row("TARIF PER JAM", "Tarif per unit • disinkronkan ke TV", ::showHourlyRateEditor)
+        row("PIN KASIR", "Ubah keamanan akses aplikasi kasir", ::changePinDialog)
+        section("HUD OVERLAY TV")
+        panel.addView(TextView(this).apply {
+            text = "HUD timer tetap ringkas: emblem, unit/status, subjudul, dan timer. Opsi dekoratif yang tidak memiliki efek nyata di TV tidak ditampilkan."
+            textSize = 10f
+            setTextColor(ElvanoTheme.TextSecondary)
+            setPadding(dp(10), dp(7), dp(10), dp(12))
+        })
+        section("LAYAR TV / UNIT")
+        row("PESAN PEMBUKA", "Ditampilkan saat sesi permainan dimulai", { showMessageEditor("opening") })
+        row("PESAN PENUTUP", "Ditampilkan saat sesi permainan berakhir", { showMessageEditor("closing") })
+        row("BRANDING LAYAR TV", "Logo dan maskot standby / waktu habis", ::showBrandingStudioDialog)
+        row("KIRIM PERINGATAN", "Kirim pengumuman sementara ke TV pilihan", ::showAlertComposer)
+        row("SCAN QR PAIRING TV", "Pindai QR dari layar KONFIGURASI PERANGKAT", ::startQrPairingScan)
+        row("PAIRING IP", "Alamat TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
     }
 
@@ -692,85 +725,9 @@ class MainActivity : AppCompatActivity() {
                     edit.putInt("unit_" + unit.id, unit.hourlyRate)
                 }
                 edit.apply()
+                syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
             }
-        }
-        dialog.show()
-    }
-
-    private fun showSettingsMenu() {
-        val items = listOf(
-            Triple("01", "PIN KASIR", "Ubah keamanan akses aplikasi"),
-            Triple("02", "OVERLAY TV", "Atur identitas dan tampilan di layar TV"),
-            Triple("03", "PESAN PEMBUKA", "Pesan saat sesi permainan dimulai"),
-            Triple("04", "PESAN PENUTUP", "Pesan setelah sesi selesai"),
-            Triple("05", "KIRIM PERINGATAN", "Tampilkan pengumuman di TV"),
-            Triple("06", "KONEKSI TV", "Atur IP lokal masing-masing TV"),
-            Triple("07", "BRANDING STUDIO", "Kustomisasi semua logo, maskot, latar, dan pesan TV")
-        )
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(4), dp(18), dp(4))
-            setBackgroundColor(Color.rgb(8, 14, 24))
-        }
-        items.forEachIndexed { index, item ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = HudPanelDrawable(Color.rgb(16, 27, 43), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
-                isClickable = true
-                isFocusable = true
-            }
-            row.addView(TextView(this).apply {
-                text = item.first
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ElvanoTheme.LimeGreen)
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(dp(34), dp(34)))
-            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            copy.addView(TextView(this).apply {
-                text = item.second
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-            })
-            copy.addView(TextView(this).apply {
-                text = item.third
-                textSize = 10f
-                setTextColor(Color.rgb(148, 163, 184))
-                setPadding(0, dp(3), 0, 0)
-            })
-            row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(TextView(this).apply {
-                text = "›"
-                textSize = 24f
-                setTextColor(ElvanoTheme.ElectricBlueGlow)
-            })
-            row.setOnClickListener {
-                when (index) {
-                    0 -> changePinDialog()
-                    1 -> showOverlayStyleDialog()
-                    2 -> showMessageEditor("opening")
-                    3 -> showMessageEditor("closing")
-                    4 -> showAlertComposer()
-                    5 -> showTvConnectionsDialog()
-                    6 -> showBrandingStudioDialog()
-                }
-            }
-            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(5); bottomMargin = dp(5)
-            })
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("PENGATURAN ELVANO")
-            .setView(panel)
-            .setNegativeButton("TUTUP", null)
-            .create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(ElvanoTheme.LimeGreen)
         }
         dialog.show()
     }
@@ -779,11 +736,9 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("branding_assets", MODE_PRIVATE)
         val panel = settingsPanel()
         val slots = listOf(
-            "brandLogoBase64" to "LOGO ELVANO • Admin & TV",
+            "brandLogoBase64" to "EMBLEM / LOGO • Layar TV",
             "standbyMascotBase64" to "MASKOT • Layar Siap Dimainkan",
-            "expiredMascotBase64" to "MASKOT • Layar Waktu Habis",
-            "standbyBackgroundBase64" to "BACKGROUND • Layar Standby",
-            "expiredBackgroundBase64" to "BACKGROUND • Layar Waktu Habis"
+            "expiredMascotBase64" to "MASKOT • Layar Waktu Habis"
         )
         panel.addView(TextView(this).apply {
             text = "GAMBAR BRANDING"
@@ -813,7 +768,6 @@ class MainActivity : AppCompatActivity() {
             textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
             setPadding(0, dp(12), 0, dp(6))
         })
-        val standby = settingsField(panel, "Tulisan layar standby", "SIAP DIMAINKAN", prefs.getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN")
         val expiredTitle = settingsField(panel, "Judul layar waktu habis", "WAKTU HABIS", prefs.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
         val expiredMessage = settingsField(panel, "Instruksi waktu habis", "Silakan ke kasir...", prefs.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.", multiline = true)
         val scroll = ScrollView(this).apply { isFillViewport = true; addView(panel) }
@@ -821,10 +775,9 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
-                prefs.edit().putString("standbyMessage", standby.text.toString().ifBlank { "SIAP DIMAINKAN" })
-                    .putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
+                prefs.edit().putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
                     .putString("expiredMessage", expiredMessage.text.toString().ifBlank { "Silakan ke kasir untuk pembayaran atau perpanjang sesi." }).apply()
-                val count = syncBrandingAssets()
+                val count = syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
                 Toast.makeText(this, "Branding disimpan dan dikirim ke $count TV online", Toast.LENGTH_LONG).show()
             }
@@ -847,27 +800,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncBrandingAssets(): Int {
         val assets = getSharedPreferences("branding_assets", MODE_PRIVATE)
-        val style = try { JSONObject(getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
         val customLogo = decodeBrandingBitmap(assets.getString("brandLogoBase64", ""))
         dashboardLogoView?.let { if (customLogo != null) it.setImageBitmap(customLogo) else it.setImageResource(R.drawable.elvano_logo_header) }
-        val config = TvDisplayConfig(
-            overlayPosition = style.optString("overlayPosition", "TOP_RIGHT"),
-            offsetXDp = style.optInt("offsetXDp", 48).coerceIn(0, 100),
-            offsetYDp = style.optInt("offsetYDp", 27).coerceIn(0, 100),
-            timerScalePercent = style.optInt("timerScalePercent", 100).coerceIn(80, 150),
-            bgOpacityPercent = style.optInt("backgroundAlpha", 80).coerceIn(40, 100),
-            brandName = style.optString("headerText", "ELVANO STATION"),
-            accentColorHex = style.optString("headerTextColor", "#0866FF"),
-            brandLogoBase64 = assets.getString("brandLogoBase64", "") ?: "",
-            standbyMascotBase64 = assets.getString("standbyMascotBase64", "") ?: "",
-            expiredMascotBase64 = assets.getString("expiredMascotBase64", "") ?: "",
-            standbyBackgroundBase64 = assets.getString("standbyBackgroundBase64", "") ?: "",
-            expiredBackgroundBase64 = assets.getString("expiredBackgroundBase64", "") ?: "",
-            standbyMessage = assets.getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
-            expiredTitle = assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
-            expiredMessage = assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
-        )
-        return tvConnections.sendConfigUpdate(null, JSONObject(config.toJson()))
+        return syncTvConfig(bumpVersion = true)
     }
 
     private fun startQrPairingScan() {
@@ -1004,6 +939,14 @@ class MainActivity : AppCompatActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
         }
+        val syncStatus = TextView(this).apply {
+            text = "Menunggu TV online"
+            textSize = 9f
+            gravity = Gravity.CENTER
+            setTextColor(ElvanoTheme.TextMuted)
+            includeFontPadding = false
+            maxLines = 1
+        }
         val status = TextView(this).apply {
             textSize = 11f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -1022,6 +965,13 @@ class MainActivity : AppCompatActivity() {
             includeFontPadding = false
             maxLines = 1
             setPadding(0, dp(5), 0, dp(5))
+        }
+        val cost = TextView(this).apply {
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(ElvanoTheme.LimeGreen)
+            includeFontPadding = false
+            maxLines = 1
         }
         val control = Button(this).apply {
             textSize = 13f
@@ -1050,17 +1000,19 @@ class MainActivity : AppCompatActivity() {
                         persistSessions()
                         updateUnitUI(unit)
                     }
-                    unit.isRunning && unit.remainingSec <= 300L -> addTime(unit, 1800L)
+                    unit.isRunning && unit.mode != "OPEN" && unit.remainingSec <= 300L -> addTime(unit, 1800L)
                     unit.isRunning -> stopUnit(unit)
                     else -> showStartDialog(unit)
                 }
             }
         }
         card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
+        card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(16)))
         card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
+        card.addView(cost, LinearLayout.LayoutParams(-1, dp(18)))
         card.addView(control, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
-        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control)
+        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost)
         updateUnitUI(unit)
         return card
     }
@@ -1172,6 +1124,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     unit.isOnline = online
+                    unit.configSynced = false
                     updateUnitUI(unit)
                     if (online) sendOverlayStyleToUnit(unitId)
                 }
@@ -1181,8 +1134,28 @@ class MainActivity : AppCompatActivity() {
             },
             { unitId, ip ->
                 prefs.edit().putString("unit_${unitId}_ip", ip).apply()
+                runOnUiThread { Toast.makeText(this, "TV Unit $unitId ditemukan • $ip", Toast.LENGTH_SHORT).show() }
+            },
+            { unitId, ack ->
                 runOnUiThread {
-                    Toast.makeText(this, "TV Unit $unitId ditemukan • $ip", Toast.LENGTH_SHORT).show()
+                    val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    unit.configVersion = ack.optInt("configVersion", 0)
+                    unit.configSynced = ack.optString("status") == "APPLIED"
+                    updateUnitUI(unit)
+                }
+            },
+            { unitId, info ->
+                runOnUiThread {
+                    val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    val console = info.optString("consoleType", "").trim()
+                    if (console in listOf("PS3", "PS4", "Steam Deck")) unit.label = console
+                    unit.configVersion = info.optInt("configVersion", 0)
+                    val localVersionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
+                    val localVersion = localVersionPrefs.getInt("version", 0)
+                    if (unit.configVersion > localVersion) {
+                        localVersionPrefs.edit().putInt("version", unit.configVersion).apply()
+                    }
+                    updateUnitUI(unit)
                 }
             }
         )
@@ -1209,12 +1182,18 @@ class MainActivity : AppCompatActivity() {
             unit.remainingSec = 0L
             unit.billedSec = 0L
             unit.endAtMillis = 0L
+            unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
         } else {
             val status = session.optString("status", "IDLE")
             val remainingMs = session.optLong("remainingMs", 0L).coerceAtLeast(0L)
             unit.customerName = session.optString("customerName", "")
-            unit.billedSec = (session.optLong("totalDurationMs", 0L) / 1000L).coerceAtLeast(0L)
-            unit.remainingSec = ceil(remainingMs / 1000.0).toLong()
+            unit.mode = if (session.optString("mode", "PAKET").equals("OPEN", true)) "OPEN" else "PAKET"
+            unit.startTimeMillis = session.optLong("startedAtEpoch", 0L)
+            unit.accumulatedPausedMillis = session.optLong("accumulatedPausedMillis", 0L)
+            unit.pausedAtMillis = session.optLong("pausedAtEpoch", 0L)
+            val elapsedSec = (session.optLong("elapsedMs", 0L).coerceAtLeast(0L) / 1000L)
+            unit.billedSec = if (unit.mode == "OPEN") elapsedSec else (session.optLong("totalDurationMs", 0L) / 1000L).coerceAtLeast(0L)
+            unit.remainingSec = if (unit.mode == "OPEN") elapsedSec else ceil(remainingMs / 1000.0).toLong()
             when (status) {
                 "RUNNING" -> {
                     unit.isRunning = true
@@ -1241,6 +1220,7 @@ class MainActivity : AppCompatActivity() {
                     tvConnections.sendAction(unitId, "STOP")
                     unit.isRunning = false
                     unit.isPaused = false
+                    unit.mode = "PAKET"
                     unit.hasExpired = true
                     unit.remainingSec = 0L
                     unit.endAtMillis = 0L
@@ -1263,9 +1243,15 @@ class MainActivity : AppCompatActivity() {
             override fun run() {
                 val now = System.currentTimeMillis()
                 units.forEach { unit ->
-                    if (unit.isRunning && !unit.isPaused) {
-                        unit.remainingSec = ceil(((unit.endAtMillis - now).coerceAtLeast(0L)) / 1000.0).toLong()
-                        if (unit.remainingSec == 0L) finishSession(unit, "Waktu habis")
+                    if (unit.isRunning) {
+                        if (unit.mode == "OPEN") {
+                            val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else now
+                            unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+                            unit.remainingSec = unit.billedSec
+                        } else if (!unit.isPaused) {
+                            unit.remainingSec = ceil(((unit.endAtMillis - now).coerceAtLeast(0L)) / 1000.0).toLong()
+                            if (unit.remainingSec == 0L) finishSession(unit, "Waktu habis")
+                        }
                         updateUnitUI(unit)
                     }
                 }
@@ -1326,6 +1312,7 @@ class MainActivity : AppCompatActivity() {
         })
         var durationMinutes = 60L
         var openTime = false
+        var startInFlight = false
         val durationLabel = TextView(this).apply {
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
@@ -1342,9 +1329,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(12))
         }
         fun refreshEstimate() {
-            durationLabel.text = if (openTime) "OPEN TIME • 24 JAM" else "${durationMinutes} MENIT"
-            val estimate = if (openTime) unit.hourlyRate * 24L else ceil(durationMinutes / 30.0).toLong() * (unit.hourlyRate / 2L)
-            priceLabel.text = "ESTIMASI  ${rupiah(estimate)}"
+            durationLabel.text = if (openTime) "OPEN BILLING • TANPA BATAS WAKTU" else "${durationMinutes} MENIT"
+            val estimate = ceil(durationMinutes / 30.0).toLong() * ((unit.hourlyRate + 1L) / 2L)
+            priceLabel.text = if (openTime) "BIAYA BERJALAN  ${rupiah(0L)}" else "ESTIMASI  ${rupiah(estimate)}"
         }
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val presets = listOf(30L to "30m", 60L to "1 Jam", 120L to "2 Jam", 180L to "3 Jam")
@@ -1396,27 +1383,35 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE); background = rounded(ElvanoTheme.ElectricBlue, 12)
             setOnClickListener {
+                if (startInFlight || unit.isRunning) return@setOnClickListener
+                startInFlight = true
                 if (!tvConnections.isUnitOnline(unit.id)) {
+                    startInFlight = false
                     Toast.makeText(this@MainActivity, "TV Unit ${unit.id} offline. Hubungkan dulu.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
-                val minutes = if (openTime) 1440L else durationMinutes
-                val seconds = minutes * 60L
+                val startAt = System.currentTimeMillis()
+                val seconds = if (openTime) 0L else durationMinutes * 60L
                 val customerName = customer.text.toString().trim().ifBlank { "Player" }
-                if (!tvConnections.sendAction(unit.id, "START", customerName, seconds)) {
+                val mode = if (openTime) "OPEN" else "PAKET"
+                if (!tvConnections.sendAction(unit.id, "START", customerName, seconds, mode, startAt)) {
+                    startInFlight = false
                     Toast.makeText(this@MainActivity, "Perintah MULAI gagal dikirim.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
                 unit.customerName = customerName
                 unit.hasExpired = false
                 unit.lastPrice = 0L
-                unit.billedSec = seconds
+                unit.mode = mode
+                unit.startTimeMillis = startAt
+                unit.accumulatedPausedMillis = 0L
+                unit.pausedAtMillis = 0L
+                unit.billedSec = 0L
                 unit.remainingSec = seconds
-                unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
+                unit.endAtMillis = if (openTime) 0L else startAt + seconds * 1000L
                 unit.isRunning = true
                 unit.isPaused = false
                 persistSessions()
-                sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
                 updateUnitUI(unit)
                 sheet.dismiss()
             }
@@ -1443,15 +1438,26 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!unit.isPaused) {
-            val remaining = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            if (remaining == 0L) { finishSession(unit, "Waktu habis"); return }
-            if (!tvConnections.sendAction(unit.id, "PAUSE")) return
-            unit.remainingSec = remaining
-            unit.isPaused = true
+            if (unit.mode == "OPEN") {
+                if (!tvConnections.sendAction(unit.id, "PAUSE")) return
+                unit.pausedAtMillis = System.currentTimeMillis()
+                unit.isPaused = true
+            } else {
+                val remaining = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+                if (remaining == 0L) { finishSession(unit, "Waktu habis"); return }
+                if (!tvConnections.sendAction(unit.id, "PAUSE")) return
+                unit.remainingSec = remaining
+                unit.isPaused = true
+            }
         } else {
             if (!tvConnections.sendAction(unit.id, "RESUME")) return
+            if (unit.mode == "OPEN" && unit.pausedAtMillis > 0L) {
+                unit.accumulatedPausedMillis += (System.currentTimeMillis() - unit.pausedAtMillis).coerceAtLeast(0L)
+                unit.pausedAtMillis = 0L
+            } else if (unit.mode != "OPEN") {
+                unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
+            }
             unit.isPaused = false
-            unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
         }
         persistSessions(); updateUnitUI(unit)
     }
@@ -1493,17 +1499,21 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Perintah STOP gagal dikirim ke TV.", Toast.LENGTH_LONG).show()
             return
         }
+        if (unit.mode == "OPEN") {
+            val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else System.currentTimeMillis()
+            unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+        }
         val price = calculatePrice(unit)
-        db.insertTransaction(unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
+        db.insertTransaction(unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
         if (reason == "Waktu habis" && tvConnections.isUnitOnline(unit.id)) {
             tvConnections.sendAction(unit.id, "STOP")
         }
-        sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
+        unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
         persistSessions(); updateUnitUI(unit)
         Toast.makeText(this, "Transaksi tersimpan: ${rupiah(price)}", Toast.LENGTH_SHORT).show()
     }
@@ -1522,7 +1532,7 @@ class MainActivity : AppCompatActivity() {
     private fun calculatePrice(unit: UnitState): Long {
         if (unit.billedSec <= 0L) return 0L
         val halfHours = ceil(unit.billedSec / 1800.0).toLong()
-        return halfHours * (unit.hourlyRate / 2L)
+        return halfHours * ((unit.hourlyRate.toLong() + 1L) / 2L)
     }
 
     private fun updateUnitUI(unit: UnitState) {
@@ -1551,7 +1561,7 @@ class MainActivity : AppCompatActivity() {
                 actionLabel = "Reset"
                 actionFill = ElvanoTheme.Danger
             }
-            unit.isRunning && seconds <= 300L -> {
+            unit.isRunning && unit.mode != "OPEN" && seconds <= 300L -> {
                 statusLabel = "SEGERA HABIS"
                 statusText = ElvanoTheme.OnAccent
                 statusFill = ElvanoTheme.FoxOrange
@@ -1576,7 +1586,9 @@ class MainActivity : AppCompatActivity() {
                 actionFill = ElvanoTheme.ElectricBlue
             }
         }
-        v.title.text = "U${unit.id} • ${unit.label}"
+        v.title.text = "U${unit.id} • " + if (unit.mode == "OPEN" && unit.isRunning) "OPEN" else unit.label
+        v.syncStatus.text = if (!unit.isOnline) "Menunggu TV online" else if (unit.configSynced) "Tersinkron" else "Sinkronisasi menunggu ACK"
+        v.syncStatus.setTextColor(if (unit.configSynced) ElvanoTheme.LimeGreen else ElvanoTheme.TextMuted)
         v.title.setTextColor(ElvanoTheme.TextPrimary)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
@@ -1587,7 +1599,8 @@ class MainActivity : AppCompatActivity() {
                 seconds / 3600L, (seconds % 3600L) / 60L, seconds % 60L)
             else -> "--:--:--"
         }
-        v.timer.setTextColor(if (unit.isRunning && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
+        v.timer.setTextColor(if (unit.isRunning && unit.mode != "OPEN" && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
+        v.cost.text = if (unit.isRunning && unit.mode == "OPEN") "Biaya berjalan • ${rupiah(calculatePrice(unit))}" else ""
         v.card.background = rounded(
             if (unit.hasExpired || !unit.isOnline) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
             16, border
@@ -1601,153 +1614,59 @@ class MainActivity : AppCompatActivity() {
         v.control.backgroundTintList = null
     }
 
-    private fun showOverlayStyleDialog() {
-        val prefs = getSharedPreferences("overlay_style", MODE_PRIVATE)
-        val saved = try { JSONObject(prefs.getString("style", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-            setBackgroundColor(Color.rgb(8, 14, 24))
-        }
-        fun section(label: String) {
-            panel.addView(TextView(this).apply {
-                text = label
-                textSize = 10f
-                letterSpacing = 0.10f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ElvanoTheme.LimeGreen)
-                setPadding(0, dp(12), 0, dp(5))
-            })
-        }
-        fun field(label: String, value: String, hint: String, numeric: Boolean = false): EditText {
-            val wrap = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(6), dp(10), dp(4))
-                background = HudPanelDrawable(Color.rgb(15, 25, 40), Color.rgb(42, 64, 88), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
-            }
-            wrap.addView(TextView(this).apply {
-                text = label
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ElvanoTheme.LimeGreen)
-                setPadding(dp(2), 0, 0, dp(4))
-            })
-            val edit = EditText(this).apply {
-                this.hint = hint
-                setText(value)
-                textSize = 14f
-                setTextColor(ElvanoTheme.TextPrimary)
-                setHintTextColor(ElvanoTheme.TextMuted)
-                // Remove the Material underline: it crossed the text baseline
-                // on compact screens. The field now has its own HUD frame.
-                background = HudPanelDrawable(Color.rgb(8, 14, 24), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
-                backgroundTintList = null
-                if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                minHeight = dp(44)
-                gravity = Gravity.CENTER_VERTICAL
-                includeFontPadding = true
-                setSingleLine(true)
-            }
-            wrap.addView(edit)
-            panel.addView(wrap, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(4); bottomMargin = dp(4)
-            })
-            return edit
-        }
-        section("IDENTITAS ELVANO")
-        val title = field("Nama brand yang tampil di TV", saved.optString("headerText", "ELVANO STATION"), "ELVANO STATION")
-        section("WARNA & TIPOGRAFI")
-        val headerColor = field("Warna aksen / judul", saved.optString("headerTextColor", "#38BDF8"), "#38BDF8")
-        val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 13).toString(), "13", true)
-        val timerColor = field("Warna angka timer", saved.optString("timerTextColor", "#FFFFFF"), "#FFFFFF")
-        val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), "24", true)
-        section("PANEL OVERLAY")
-        val bgColor = field("Warna latar", saved.optString("backgroundColor", "#0F172A"), "#0F172A")
-        val alpha = field("Transparansi latar (40–100%)", saved.optInt("backgroundAlpha", 80).toString(), "80", true)
-
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(panel) }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("KUSTOMISASI OVERLAY TV")
-            .setView(scroll)
-            .setPositiveButton("SIMPAN & TERAPKAN", null)
-            .setNegativeButton("BATAL", null)
-            .create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(ElvanoTheme.LimeGreen)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.rgb(148, 163, 184))
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                val brand = title.text.toString().trim().ifBlank { "ELVANO STATION" }
-                val hc = headerColor.text.toString().trim().ifBlank { "#38BDF8" }
-                val tc = timerColor.text.toString().trim().ifBlank { "#FFFFFF" }
-                val bc = bgColor.text.toString().trim().ifBlank { "#0F172A" }
-                try { Color.parseColor(hc); Color.parseColor(tc); Color.parseColor(bc) }
-                catch (_: Exception) {
-                    Toast.makeText(this, "Format warna harus #RRGGBB", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                val config = TvDisplayConfig(
-                    overlayPosition = saved.optString("overlayPosition", "TOP_RIGHT"),
-                    offsetXDp = saved.optInt("offsetXDp", 48).coerceIn(0, 100),
-                    offsetYDp = saved.optInt("offsetYDp", 27).coerceIn(0, 100),
-                    timerScalePercent = saved.optInt("timerScalePercent", 100).coerceIn(80, 150),
-                    bgOpacityPercent = (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(40, 100),
-                    accentColorHex = hc,
-                    brandName = brand,
-                    brandTagline = "PLAY • CONNECT • REPEAT",
-                    brandLogoBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", "") ?: "",
-                    standbyMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMascotBase64", "") ?: "",
-                    expiredMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMascotBase64", "") ?: "",
-                    standbyBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyBackgroundBase64", "") ?: "",
-                    expiredBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredBackgroundBase64", "") ?: "",
-                    standbyMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
-                    expiredTitle = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
-                    expiredMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
-                )
-                val legacyStyle = JSONObject().apply {
-                    put("action", "OVERLAY_STYLE")
-                    put("headerText", brand)
-                    put("headerTextColor", hc)
-                    put("headerTextSize", (headerSize.text.toString().toIntOrNull() ?: 13).coerceIn(10, 40))
-                    put("timerTextColor", tc)
-                    put("timerTextSize", (timerSize.text.toString().toIntOrNull() ?: 24).coerceIn(18, 72))
-                    put("backgroundColor", bc)
-                    put("backgroundAlpha", config.bgOpacityPercent)
-                }
-                prefs.edit().putString("style", legacyStyle.toString()).apply()
-                val count = tvConnections.sendConfigUpdate(null, JSONObject(config.toJson()))
-                tvConnections.sendDisplayMessage(null, legacyStyle)
-                dialog.dismiss()
-                Toast.makeText(this, "Overlay Elvano diterapkan ke $count TV online", Toast.LENGTH_LONG).show()
-            }
-        }
-        dialog.show()
+    private fun sendOverlayStyleToUnit(unitId: Int) {
+        syncTvConfig(unitId = unitId, bumpVersion = false)
     }
 
-    private fun sendOverlayStyleToUnit(unitId: Int) {
-        try {
-            val saved = getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", null)
-            val legacy = if (saved.isNullOrBlank()) JSONObject() else JSONObject(saved)
-            val config = TvDisplayConfig(
-                overlayPosition = legacy.optString("overlayPosition", "TOP_RIGHT"),
-                offsetXDp = legacy.optInt("offsetXDp", 48),
-                offsetYDp = legacy.optInt("offsetYDp", 27),
-                bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
-                timerScalePercent = legacy.optInt("timerScalePercent", 100).coerceIn(80, 150),
-                accentColorHex = legacy.optString("headerTextColor", "#38BDF8"),
-                brandLogoBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", "") ?: "",
-                standbyMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMascotBase64", "") ?: "",
-                expiredMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMascotBase64", "") ?: "",
-                standbyBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyBackgroundBase64", "") ?: "",
-                expiredBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredBackgroundBase64", "") ?: "",
-                standbyMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
-                expiredTitle = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
-                expiredMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
-            )
-            tvConnections.sendConfigUpdate(unitId, JSONObject(config.toJson()))
-            if (legacy.length() > 0) tvConnections.sendDisplayMessage(unitId, legacy)
-        } catch (_: Exception) { }
+    private fun compactDisplayMessage(key: String, action: String): String {
+        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(key, null) ?: return ""
+        return try {
+            val saved = JSONObject(raw)
+            JSONObject().apply {
+                put("action", action)
+                put("text", saved.optString("text", ""))
+                put("backgroundColor", saved.optString("backgroundColor", "#0F172A"))
+                put("textColor", saved.optString("textColor", "#FFFFFF"))
+                put("textSize", saved.optInt("textSize", 18).coerceIn(18, 20))
+                put("durationMs", saved.optLong("durationMs", 8000L).coerceIn(1000L, 30000L))
+            }.toString()
+        } catch (_: Exception) { "" }
+    }
+
+    /** Only fields consumed by the real TV UI/services are sent over port 8080. */
+    private fun syncTvConfig(unitId: Int? = null, bumpVersion: Boolean): Int {
+        val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
+        val oldVersion = versionPrefs.getInt("version", 0)
+        val version = if (bumpVersion) oldVersion + 1 else oldVersion.coerceAtLeast(1)
+        val updatedAt = System.currentTimeMillis()
+        if (bumpVersion || oldVersion == 0) versionPrefs.edit()
+            .putInt("version", version).putLong("updatedAtEpoch", updatedAt).apply()
+        val assets = getSharedPreferences("branding_assets", MODE_PRIVATE)
+        val config = JSONObject().apply {
+            put("ratePs3PerHour", units.firstOrNull { it.id == 1 }?.hourlyRate ?: 5000)
+            put("ratePs4PerHour", units.firstOrNull { it.id == 5 }?.hourlyRate ?: 7000)
+            put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
+            units.forEach { unit -> put("rateUnit${unit.id}PerHour", unit.hourlyRate) }
+            put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")
+            put("standbyMascotBase64", assets.getString("standbyMascotBase64", "") ?: "")
+            put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
+            put("expiredTitle", assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
+            put("expiredMessage", assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.")
+            put("openingMessageJson", compactDisplayMessage("opening", "OPENING_MESSAGE"))
+            put("closingMessageJson", compactDisplayMessage("closing", "CLOSING_MESSAGE"))
+        }
+        val payload = JSONObject().apply {
+            put("action", "SYNC_CONFIG")
+            put("configVersion", version)
+            put("updatedAtEpoch", updatedAt)
+            put("config", config)
+        }
+        val targets = if (unitId == null) units else units.filter { it.id == unitId }
+        targets.filter { it.isOnline }.forEach { unit ->
+            unit.configSynced = false
+            updateUnitUI(unit)
+        }
+        return tvConnections.sendConfigUpdate(unitId, payload)
     }
 
     private fun settingsPanel() = LinearLayout(this).apply {
@@ -1823,24 +1742,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMessageEditor(type:String){
-        pendingMessageType=type;val prefs=getSharedPreferences("display_messages",MODE_PRIVATE)
-        val saved=try{JSONObject(prefs.getString(type,"{}")?:"{}")}catch(_:Exception){JSONObject()};pendingImageBase64=saved.optString("imageBase64","")
-        val panel=settingsPanel();val message=settingsField(panel,"ISI PESAN","Tulis pesan untuk pelanggan",saved.optString("text",""),multiline=true)
-        val bg=settingsField(panel,"WARNA LATAR","#0F172A",saved.optString("backgroundColor","#0F172A"));val fg=settingsField(panel,"WARNA TULISAN","#FFFFFF",saved.optString("textColor","#FFFFFF"))
-        val size=settingsField(panel,"UKURAN TULISAN","34",saved.optInt("textSize",34).toString(),true)
-        val status=TextView(this).apply{text=if(pendingImageBase64.isNotBlank())"Gambar terpasang" else "Belum ada gambar";setTextColor(ElvanoTheme.TextSecondary);textSize=11f};panel.addView(status)
-        val pick=actionButton("PILIH / GANTI GAMBAR",ElvanoTheme.ElectricBlue){startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"),"Pilih gambar"),7101)}
-        panel.addView(pick,LinearLayout.LayoutParams(-1,dp(42)))
-        val clear=actionButton("HAPUS GAMBAR",Color.rgb(75,35,43)){pendingImageBase64="";status.text="Gambar akan dihapus";status.tag="cleared"}
-        panel.addView(clear,LinearLayout.LayoutParams(-1,dp(42)))
-        val d=AlertDialog.Builder(this).setTitle(if(type=="opening")"PESAN PEMBUKA" else "PESAN PENUTUP").setView(ScrollView(this).apply{addView(panel)}).setPositiveButton("SIMPAN",null).setNegativeButton("BATAL",null).create()
-        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            val b=bg.text.toString().ifBlank{"#0F172A"};val f=fg.text.toString().ifBlank{"#FFFFFF"}
-            try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna harus #RRGGBB",Toast.LENGTH_LONG).show();return@setOnClickListener}
-            val data=JSONObject().apply{put("action",if(type=="opening")"OPENING_MESSAGE" else "CLOSING_MESSAGE");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",(size.text.toString().toIntOrNull()?:34).coerceIn(18,64));if(status.tag!="cleared"&&pendingImageBase64.isNotBlank())put("imageBase64",pendingImageBase64);put("durationMs",8000L)}
-            prefs.edit().putString(type,data.toString()).apply();d.dismiss();Toast.makeText(this,"Pesan disimpan",Toast.LENGTH_SHORT).show()
-        }};d.show()
+    private fun showMessageEditor(type: String) {
+        val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
+        val saved = try { JSONObject(prefs.getString(type, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+        val panel = settingsPanel()
+        val message = settingsField(panel, "ISI PESAN", "Tulis pesan untuk pelanggan", saved.optString("text", ""), multiline = true)
+        val bg = settingsField(panel, "WARNA LATAR", "#0F172A", saved.optString("backgroundColor", "#0F172A"))
+        val fg = settingsField(panel, "WARNA TULISAN", "#FFFFFF", saved.optString("textColor", "#FFFFFF"))
+        val size = settingsField(panel, "UKURAN TULISAN", "18", saved.optInt("textSize", 18).toString(), true)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (type == "opening") "PESAN PEMBUKA" else "PESAN PENUTUP")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setPositiveButton("SIMPAN", null).setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                val background = bg.text.toString().ifBlank { "#0F172A" }
+                val foreground = fg.text.toString().ifBlank { "#FFFFFF" }
+                try { Color.parseColor(background); Color.parseColor(foreground) }
+                catch (_: Exception) { Toast.makeText(this, "Format warna harus #RRGGBB", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val payload = JSONObject().apply {
+                    put("action", if (type == "opening") "OPENING_MESSAGE" else "CLOSING_MESSAGE")
+                    put("text", message.text.toString())
+                    put("backgroundColor", background); put("textColor", foreground)
+                    put("textSize", (size.text.toString().toIntOrNull() ?: 18).coerceIn(18, 20))
+                    put("durationMs", 8000L)
+                }
+                prefs.edit().putString(type, payload.toString()).apply()
+                syncTvConfig(bumpVersion = true)
+                dialog.dismiss()
+                Toast.makeText(this, "Pesan disimpan", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -1866,85 +1800,44 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        if (requestCode == 7103) {
-            try {
-                val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
-                    ?: throw IllegalArgumentException("Gambar tidak dapat dibaca")
-                val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
-                val resized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
-                val output = java.io.ByteArrayOutputStream()
-                @Suppress("DEPRECATION")
-                resized.compress(Bitmap.CompressFormat.WEBP, 80, output)
-                pendingAlertImageBase64 = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                getSharedPreferences("display_messages", MODE_PRIVATE).edit().putString("alert_image_base64", pendingAlertImageBase64).apply()
-                Toast.makeText(this, "Gambar peringatan disimpan", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Gagal memuat gambar: ${e.message}", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    private fun showAlertComposer() {
+        val panel = settingsPanel()
+        val message = settingsField(panel, "ISI PERINGATAN", "Tulis pengumuman", "", multiline = true)
+        val target = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Semua unit", "Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"))
+            background = HudPanelDrawable(ElvanoTheme.BgSecondary, Color.rgb(48,73,100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        }
+        panel.addView(TextView(this).apply { text = "TUJUAN PENGIRIMAN"; textSize = 10f; setTextColor(ElvanoTheme.LimeGreen) })
+        panel.addView(target)
+        val bg = settingsField(panel, "WARNA LATAR", "#172033", "#172033")
+        val fg = settingsField(panel, "WARNA TULISAN", "#D4FF66", "#D4FF66")
+        val dialog = AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel)
+            .setPositiveButton("KIRIM SEKARANG", null).setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                if (message.text.isBlank()) { message.error = "Pesan wajib diisi"; return@setOnClickListener }
+                val background = bg.text.toString().trim()
+                val foreground = fg.text.toString().trim()
+                try { Color.parseColor(background); Color.parseColor(foreground) }
+                catch (_: Exception) { Toast.makeText(this, "Format warna tidak valid", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val payload = JSONObject().apply {
+                    put("action", "ALERT"); put("text", message.text.toString())
+                    put("backgroundColor", background); put("textColor", foreground)
+                    put("textSize", 18); put("durationMs", 10000L)
+                }
+                val selected = target.selectedItemPosition
+                val count = tvConnections.sendDisplayMessage(if (selected == 0) null else selected, payload)
+                dialog.dismiss()
+                Toast.makeText(this, "Peringatan dikirim ke $count TV", Toast.LENGTH_SHORT).show()
             }
-            return
         }
-        if (requestCode != 7101) return
-        try {
-            val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
-                ?: throw IllegalArgumentException("Gambar tidak dapat dibaca")
-            val maxSide = 1280
-            val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
-            val resized = if (scale < 1f) Bitmap.createScaledBitmap(
-                bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
-                (bitmap.height * scale).toInt().coerceAtLeast(1), true
-            ) else bitmap
-            val output = java.io.ByteArrayOutputStream()
-            resized.compress(Bitmap.CompressFormat.JPEG, 78, output)
-            val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-            val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
-            val old = try { JSONObject(prefs.getString(pendingMessageType, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-            pendingImageBase64 = encoded
-            old.put("imageBase64", encoded)
-            prefs.edit().putString(pendingMessageType, old.toString()).apply()
-            Toast.makeText(this, "Gambar dipilih. Buka kembali pengaturan pesan lalu simpan.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal memuat gambar: ${e.message}", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun sendSavedDisplayMessage(unitId: Int, type: String, action: String) {
-        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(type, null) ?: return
-        try {
-            val json = JSONObject(raw).apply { put("action", action) }
-            tvConnections.sendDisplayMessage(unitId, json)
-        } catch (_: Exception) { }
-    }
-
-    private fun showAlertComposer(){
-        val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
-        val target=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))
-            background=HudPanelDrawable(ElvanoTheme.BgSecondary,Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density)
-            setPadding(dp(10),dp(7),dp(10),dp(7))
-        }
-        panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
-        val bg=settingsField(panel,"WARNA LATAR","#172033","#172033");val fg=settingsField(panel,"WARNA TULISAN","#D4FF66","#D4FF66")
-        pendingAlertImageBase64 = getSharedPreferences("display_messages", MODE_PRIVATE).getString("alert_image_base64", "") ?: ""
-        val imageStatus = TextView(this).apply {
-            text = if (pendingAlertImageBase64.isBlank()) "Belum ada gambar tambahan" else "Gambar peringatan terpasang"
-            textSize = 11f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(8), 0, dp(4))
-        }
-        panel.addView(imageStatus)
-        panel.addView(actionButton("PILIH GAMBAR PERINGATAN", ElvanoTheme.ElectricBlue) {
-            startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "Pilih gambar peringatan"), 7103)
-        }, LinearLayout.LayoutParams(-1, dp(40)))
-        panel.addView(actionButton("HAPUS GAMBAR", Color.rgb(75,35,43)) {
-            pendingAlertImageBase64 = ""
-            getSharedPreferences("display_messages", MODE_PRIVATE).edit().remove("alert_image_base64").apply()
-            imageStatus.text = "Gambar akan dihapus"
-        }, LinearLayout.LayoutParams(-1, dp(40)))
-        val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
-        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
-            val b=bg.text.toString();val f=fg.text.toString();try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna tidak valid",Toast.LENGTH_LONG).show();return@setOnClickListener}
-            val data=JSONObject().apply{put("action","ALERT");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",30);put("durationMs",10000L);if(pendingAlertImageBase64.isNotBlank())put("imageBase64",pendingAlertImageBase64)}
-            val n=target.selectedItemPosition;val count=tvConnections.sendDisplayMessage(if(n==0)null else n,data);d.dismiss();Toast.makeText(this,"Peringatan dikirim ke $count TV",Toast.LENGTH_SHORT).show()
-        }};d.show()
+        dialog.show()
     }
 
     private fun showHistoryDialog(){
@@ -1982,6 +1875,8 @@ class MainActivity : AppCompatActivity() {
                 put("id", u.id); put("running", u.isRunning); put("paused", u.isPaused)
                 put("name", u.customerName); put("remaining", u.remainingSec)
                 put("billed", u.billedSec); put("end", u.endAtMillis)
+                put("mode", u.mode); put("startTimeMillis", u.startTimeMillis)
+                put("accumulatedPausedMillis", u.accumulatedPausedMillis); put("pausedAtMillis", u.pausedAtMillis)
                 put("expired", u.hasExpired); put("lastPrice", u.lastPrice)
             })
         }
@@ -2001,9 +1896,20 @@ class MainActivity : AppCompatActivity() {
                 u.remainingSec = item.optLong("remaining")
                 u.billedSec = item.optLong("billed")
                 u.endAtMillis = item.optLong("end")
+                val savedMode = item.optString("mode", "").uppercase(Locale.US)
+                val legacyOpen24h = savedMode.isBlank() && item.optBoolean("running") && item.optLong("billed") == 86400L
+                u.mode = if (savedMode == "OPEN" || legacyOpen24h) "OPEN" else "PAKET"
+                u.startTimeMillis = item.optLong("startTimeMillis", if (legacyOpen24h) u.endAtMillis - 86400000L else 0L)
+                if (legacyOpen24h) u.endAtMillis = 0L
+                u.accumulatedPausedMillis = item.optLong("accumulatedPausedMillis", 0L)
+                u.pausedAtMillis = item.optLong("pausedAtMillis", if (legacyOpen24h && item.optBoolean("paused")) System.currentTimeMillis() else 0L)
                 u.hasExpired = item.optBoolean("expired")
                 u.lastPrice = item.optLong("lastPrice")
-                if (u.isRunning && !u.isPaused) {
+                if (u.isRunning && u.mode == "OPEN" && u.startTimeMillis > 0L) {
+                    val stopAt = if (u.isPaused && u.pausedAtMillis > 0L) u.pausedAtMillis else System.currentTimeMillis()
+                    u.billedSec = ((stopAt - u.startTimeMillis - u.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+                    u.remainingSec = u.billedSec
+                } else if (u.isRunning && !u.isPaused) {
                     u.remainingSec = ((u.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
                     if (u.remainingSec == 0L) {
                         // Expired while app was closed: record once after login.

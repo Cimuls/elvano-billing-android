@@ -86,6 +86,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sessionStartedAtEpoch = 0L
     private var sessionEndAtEpoch = 0L
+    private var sessionAccumulatedPausedMillis = 0L
     private var pausedRemainingMs = 0L
     private var sessionStatus = "IDLE"
     private var sessionRestoreStarted = false
@@ -93,6 +94,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val timerRunnable = object : Runnable {
         override fun run() {
             if (sessionStatus != "RUNNING") return
+            if (sessionMode == "OPEN") {
+                remainingSec = ((System.currentTimeMillis() - sessionStartedAtEpoch - sessionAccumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+                renderTimerValue()
+                mainHandler.postDelayed(this, 1000L)
+                return
+            }
             val remainingMs = (sessionEndAtEpoch - System.currentTimeMillis()).coerceAtLeast(0L)
             remainingSec = (remainingMs + 999L) / 1000L
             renderTimerValue()
@@ -140,6 +147,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         when (intent?.action) {
             "HIDE_TIMER_OVERLAY" -> timerOverlaySuppressed = true
             "SHOW_TIMER_OVERLAY" -> timerOverlaySuppressed = false
+        }
+        if (intent?.action == "HOST" && hostServer != null) {
+            try { hostServer?.stop(500) } catch (_: Exception) { }
+            hostServer = null
+            unregisterNsdService()
         }
         if (hostServer == null) startTvHostServer()
         if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
@@ -202,6 +214,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val host = TvHostWebSocketServer(
                 port = 8080,
                 unitIdProvider = { currentUnitId },
+                consoleTypeProvider = { getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("console_type", "").orEmpty() },
+                configVersionProvider = { getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE).getInt("config_version", 0) },
                 onCommand = { connection, message ->
                     mainHandler.post { handleHostCommand(connection, message) }
                 },
@@ -320,6 +334,39 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (action == "SYNC_CONFIG") {
+            val version = json.optInt("configVersion", 0)
+            val config = json.optJSONObject("config") ?: JSONObject()
+            val prefs = getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE)
+            val currentVersion = prefs.getInt("config_version", 0)
+            if (version >= currentVersion && config.length() > 0) {
+                TvDisplayConfig.save(this, config.toString())
+                getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit().apply {
+                    val opening = config.optString("openingMessageJson", "")
+                    val closing = config.optString("closingMessageJson", "")
+                    if (opening.isBlank()) remove("opening_message_json") else putString("opening_message_json", opening)
+                    if (closing.isBlank()) remove("closing_message_json") else putString("closing_message_json", closing)
+                }.apply()
+                prefs.edit().putInt("config_version", version)
+                    .putLong("config_updated_at", json.optLong("updatedAtEpoch", System.currentTimeMillis())).apply()
+                mainHandler.post {
+                    refreshConfiguredOverlay()
+                    when (sessionStatus) {
+                        "IDLE" -> { removeStandbyScreen(); showStandbyScreen() }
+                        "EXPIRED" -> { removeLock(); showLockScreen() }
+                    }
+                }
+            }
+            try { connection.send(JSONObject().apply {
+                put("action", "CONFIG_ACK")
+                put("unitId", currentUnitId)
+                put("configVersion", version)
+                put("status", if (version >= currentVersion && config.length() > 0) "APPLIED" else "IGNORED")
+                put("updatedAtEpoch", System.currentTimeMillis())
+            }.toString()) } catch (_: Exception) { }
+            return
+        }
+
         if (action == "REQUEST_SYNC") {
             serviceScope.launch {
                 val state = sessionRepository.current(currentUnitId)
@@ -337,6 +384,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         put("pausedRemainingMs", state.pausedRemainingMs)
                         put("totalDurationMs", state.totalDurationMs)
                         put("remainingMs", state.remainingMs())
+                        put("mode", state.mode)
+                        put("accumulatedPausedMillis", state.accumulatedPausedMillis)
+                        put("pausedAtEpoch", state.pausedAtEpoch)
+                        put("elapsedMs", state.elapsedMs())
                         put("updatedAtEpoch", state.updatedAtEpoch)
                         put("revision", state.revision)
                     })
@@ -354,7 +405,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         "START" -> sessionRepository.start(
                             currentUnitId,
                             json.optString("customerName", "Player"),
-                            json.optLong("seconds", 3600L).coerceAtLeast(1L)
+                            json.optLong("seconds", 3600L).coerceAtLeast(0L),
+                            json.optString("mode", "PAKET"),
+                            json.optLong("startTimeMillis", 0L)
                         )
                         "PAUSE" -> sessionRepository.pause(currentUnitId)
                         "RESUME" -> sessionRepository.resume(currentUnitId)
@@ -374,6 +427,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                                 sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
                             }
                             applySessionState(state, showOpening = action == "START")
+                        }
+                        if (action == "STOP") {
+                            val closing = try {
+                                getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                                    .getString("closing_message_json", null)?.let { JSONObject(it) }
+                            } catch (_: Exception) { null }
+                            if (closing != null) mainHandler.postDelayed({ showMessageOverlay(closing) }, 180L)
                         }
                         val ack = JSONObject().apply {
                             put("action", "COMMAND_ACK")
@@ -588,6 +648,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     put("pausedRemainingMs", state.pausedRemainingMs)
                     put("totalDurationMs", state.totalDurationMs)
                     put("remainingMs", state.remainingMs())
+                    put("mode", state.mode)
+                    put("accumulatedPausedMillis", state.accumulatedPausedMillis)
+                    put("pausedAtEpoch", state.pausedAtEpoch)
+                    put("elapsedMs", state.elapsedMs())
                     put("updatedAtEpoch", state.updatedAtEpoch)
                     put("revision", state.revision)
                 })
@@ -617,7 +681,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
                     startPersistedSession(
                         json.optString("customerName", "Player"),
-                        json.optLong("seconds", 3600L).coerceAtLeast(0L)
+                        json.optLong("seconds", 3600L).coerceAtLeast(0L),
+                        sessionMode,
+                        json.optLong("startTimeMillis", 0L)
                     )
                 }
                 "PAUSE" -> { stopHudBlink(); mutateSession { sessionRepository.pause(currentUnitId) } }
@@ -631,9 +697,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "STOP" -> {
                     isTimerTest = false
                     sessionMode = "PAKET"
-                    val closing = json.optJSONObject("closingMessage")
-                    if (closing != null) showMessageOverlay(closing)
+                    val closing = json.optJSONObject("closingMessage") ?: try {
+                        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("closing_message_json", null)?.let { JSONObject(it) }
+                    } catch (_: Exception) { null }
                     stopSession()
+                    if (closing != null) mainHandler.postDelayed({ showMessageOverlay(closing) }, 180L)
                 }
                 "OPENING_MESSAGE" -> showMessageOverlay(json)
                 "CLOSING_MESSAGE" -> showMessageOverlay(json)
@@ -655,9 +723,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startPersistedSession(label: String, seconds: Long) {
+    private fun startPersistedSession(label: String, seconds: Long, mode: String = "PAKET", startTimeMillis: Long = 0L) {
         serviceScope.launch {
-            val state = sessionRepository.start(currentUnitId, label, seconds)
+            val state = sessionRepository.start(currentUnitId, label, seconds, mode, startTimeMillis)
             withContext(Dispatchers.Main) { applySessionState(state, showOpening = true) }
         }
     }
@@ -674,12 +742,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun applySessionState(state: SessionEntity, showOpening: Boolean = false) {
         sessionStartedAtEpoch = state.startedAtEpoch
         sessionEndAtEpoch = state.endAtEpoch
+        sessionMode = if (state.mode.equals("OPEN", true)) "OPEN" else "PAKET"
+        sessionAccumulatedPausedMillis = state.accumulatedPausedMillis
         pausedRemainingMs = state.pausedRemainingMs
         sessionStatus = state.status
         currentLabel = state.customerName
         sessionTotalSec = state.totalDurationMs / 1000L
         isPaused = state.status == "PAUSED"
-        remainingSec = (state.remainingMs() + 999L) / 1000L
+        remainingSec = if (sessionMode == "OPEN") state.elapsedMs() / 1000L else (state.remainingMs() + 999L) / 1000L
 
         mainHandler.removeCallbacks(timerRunnable)
         when (state.status) {
@@ -730,7 +800,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun renderTimerValue() {
         if (sessionStatus == "IDLE" || sessionStatus == "EXPIRED") return
-        val warningNow = remainingSec in 1L..(5L * 60L)
+        val warningNow = sessionMode != "OPEN" && remainingSec in 1L..(5L * 60L)
         if (overlayView == null || (warningNow && lastOverlayState != "WARNING") || (!warningNow && lastOverlayState == "WARNING")) {
             refreshConfiguredOverlay()
         } else {
@@ -756,13 +826,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun currentCostText(): String {
         val config = TvDisplayConfig.load(this)
         val rate = when (currentUnitId) {
-            in 1..4 -> config.ratePs3PerHour
-            5 -> config.ratePs4PerHour
-            else -> config.rateSteamDeckPerHour
+            1 -> config.rateUnit1PerHour
+            2 -> config.rateUnit2PerHour
+            3 -> config.rateUnit3PerHour
+            4 -> config.rateUnit4PerHour
+            5 -> config.rateUnit5PerHour
+            else -> config.rateUnit6PerHour
         }
-        val elapsed = (sessionTotalSec - remainingSec).coerceAtLeast(0L)
+        val elapsed = if (sessionMode == "OPEN") remainingSec else (sessionTotalSec - remainingSec).coerceAtLeast(0L)
         val halfHours = kotlin.math.ceil(elapsed / 1800.0).toLong()
-        return "Rp${halfHours * (rate / 2)}"
+        return "Rp${halfHours * ((rate.toLong() + 1L) / 2L)}"
     }
 
     private fun styledBackgroundColor(): Int {
