@@ -1174,8 +1174,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         // Pesan tampil sebagai kartu notifikasi ringkas dengan aksen brand.
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(12), dp(24), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.argb(238, Color.red(backgroundColor), Color.green(backgroundColor), Color.blue(backgroundColor)))
                 cornerRadius = dp(12).toFloat()
@@ -1189,18 +1189,22 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 letterSpacing = 0.08f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(accent)
-                setPadding(0, 0, 0, dp(4))
-            })
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+                setPadding(0, 0, 0, dp(6))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         card.addView(TextView(this).apply {
             this.text = messageText
             textSize = json.optDouble("textSize", 18.0).toFloat().coerceIn(14f, 20f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
             setTextColor(foreground)
-            maxLines = 2
+            maxLines = 3
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             setPadding(0, 1, 0, 1)
-        })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val params = WindowManager.LayoutParams(
             (resources.displayMetrics.widthPixels * 0.46f).toInt().coerceAtLeast(dp(280)).coerceAtMost(dp(560)),
