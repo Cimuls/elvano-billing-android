@@ -152,6 +152,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             "HIDE_TIMER_OVERLAY" -> timerOverlaySuppressed = true
             "SHOW_TIMER_OVERLAY" -> timerOverlaySuppressed = false
         }
+        if (intent?.action == "HOST" && hostServer != null) {
+            try { hostServer?.stop(500) } catch (_: Exception) { }
+            hostServer = null
+            unregisterNsdService()
+        }
         if (hostServer == null) startTvHostServer()
         if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
             removeStandbyScreen()
@@ -328,6 +333,33 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 suppliedToken.toByteArray(Charsets.UTF_8)
             )) {
             connection.close(1008, "Authentication required")
+            return
+        }
+
+        if (action == "SYNC_CONFIG") {
+            val version = json.optInt("configVersion", 0)
+            val config = json.optJSONObject("config") ?: JSONObject()
+            val prefs = getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE)
+            val currentVersion = prefs.getInt("config_version", 0)
+            if (version >= currentVersion && config.length() > 0) {
+                TvDisplayConfig.save(this, config.toString())
+                prefs.edit().putInt("config_version", version)
+                    .putLong("config_updated_at", json.optLong("updatedAtEpoch", System.currentTimeMillis())).apply()
+                mainHandler.post {
+                    refreshConfiguredOverlay()
+                    when (sessionStatus) {
+                        "IDLE" -> { removeStandbyScreen(); showStandbyScreen() }
+                        "EXPIRED" -> { removeLock(); showLockScreen() }
+                    }
+                }
+            }
+            try { connection.send(JSONObject().apply {
+                put("action", "CONFIG_ACK")
+                put("unitId", currentUnitId)
+                put("configVersion", version)
+                put("status", if (version >= currentVersion && config.length() > 0) "APPLIED" else "IGNORED")
+                put("updatedAtEpoch", System.currentTimeMillis())
+            }.toString()) } catch (_: Exception) { }
             return
         }
 
