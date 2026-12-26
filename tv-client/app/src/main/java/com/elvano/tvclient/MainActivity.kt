@@ -381,8 +381,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startHostService(unit: Int) {
+        // MainActivity is the configuration screen. Start the WebSocket host while
+        // explicitly keeping all TV overlays hidden until this Activity is left.
         val intent = Intent(this, BillingOverlayService::class.java).apply {
-            action = "HOST"; putExtra("unit_id", unit)
+            action = "HIDE_TIMER_OVERLAY"; putExtra("unit_id", unit)
         }
         startOverlayService(intent)
     }
