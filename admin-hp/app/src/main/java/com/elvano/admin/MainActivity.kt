@@ -372,8 +372,7 @@ class MainActivity : AppCompatActivity() {
         val pin=settingsField(panel,"PIN KASIR","Masukkan PIN untuk membuka aplikasi","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val d=AlertDialog.Builder(this).setTitle("ELVANO • LOGIN KASIR").setView(panel).setCancelable(false).setPositiveButton("MASUK",null).setNegativeButton("KELUAR",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            val saved=getSharedPreferences("admin",MODE_PRIVATE).getString("pin","1234")
-            if(pin.text.toString()==saved){d.dismiss();initDashboard();startTvConnections();startTicker()}
+            if(AdminPinStore.verify(this, pin.text.toString())){d.dismiss();initDashboard();startTvConnections();startTicker()}
             else{pin.error="PIN salah";pin.text?.clear()}
         };d.getButton(-2).setOnClickListener{finish()}}
         d.show()
@@ -2250,11 +2249,11 @@ class MainActivity : AppCompatActivity() {
         val confirm=settingsField(panel,"KONFIRMASI PIN BARU","Ulangi PIN baru","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val d=AlertDialog.Builder(this).setTitle("KEAMANAN • PIN KASIR").setView(panel).setPositiveButton("SIMPAN PIN",null).setNegativeButton("BATAL",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            val current=getSharedPreferences("admin",MODE_PRIVATE).getString("pin","1234");val value=fresh.text.toString()
-            if(old.text.toString()!=current){old.error="PIN lama salah";return@setOnClickListener}
+            val value=fresh.text.toString()
+            if(!AdminPinStore.verify(this, old.text.toString())){old.error="PIN lama salah atau sementara terkunci";return@setOnClickListener}
             if(value.length<4||!value.all{it.isDigit()}){fresh.error="Minimal 4 angka";return@setOnClickListener}
             if(value!=confirm.text.toString()){confirm.error="PIN tidak sama";return@setOnClickListener}
-            getSharedPreferences("admin",MODE_PRIVATE).edit().putString("pin",value).apply();d.dismiss();Toast.makeText(this,"PIN berhasil diperbarui",Toast.LENGTH_SHORT).show()
+            AdminPinStore.setPin(this, value);d.dismiss();Toast.makeText(this,"PIN berhasil diperbarui",Toast.LENGTH_SHORT).show()
         }};d.show()
     }
 
