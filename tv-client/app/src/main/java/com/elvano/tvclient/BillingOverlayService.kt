@@ -494,16 +494,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                                 sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
                             }
                             applySessionState(state, showOpening = action == "START")
-                            if (action == "START") {
-                                // HDMI is best-effort and must never gate Standby removal or START acknowledgement.
-                                try {
-                                    val hdmiResult = hdmiController.switchOnSessionStart()
-                                    sendHdmiResult(connection, hdmiResult, json.optString("requestId"))
-                                } catch (error: Exception) {
-                                    android.util.Log.e("ElvanoHDMI", "Auto HDMI switch failed after START; session remains active", error)
-                                    sendHdmiFailure(connection, json.optString("requestId"), error)
-                                }
-                            }
                         }
                         if (action == "STOP") {
                             val closing = try {
@@ -524,11 +514,32 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             put("revision", state?.revision ?: 0L)
                             put("receivedAtEpoch", System.currentTimeMillis())
                         }
-                        try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
+                        try { if (connection.isOpen) connection.send(ack.toString()) } catch (sendError: Exception) {
+                            android.util.Log.e("ElvanoSession", "Unable to send $action acknowledgement", sendError)
+                        }
                         sendSessionSnapshot(connection, json.optString("requestId"))
+                        if (action == "START") {
+                            // Do not let an OEM HDMI launch delay the state ACK or overlay transition.
+                            mainHandler.post {
+                                try {
+                                    val hdmiResult = hdmiController.switchOnSessionStart()
+                                    sendHdmiResult(connection, hdmiResult, json.optString("requestId"))
+                                } catch (error: Exception) {
+                                    android.util.Log.e("ElvanoHDMI", "Auto HDMI switch failed after START; session remains active", error)
+                                    sendHdmiFailure(connection, json.optString("requestId"), error)
+                                }
+                            }
+                        }
                     }
                 } catch (error: Exception) {
                     android.util.Log.e("ElvanoTvHost", "Unable to persist $action", error)
+                    if (action == "START") mainHandler.post {
+                        sessionStatus = "IDLE"
+                        removeOverlayCard()
+                        removeLock()
+                        showStandbyScreen()
+                        android.util.Log.e("ElvanoSession", "START persistence failed; restored standby")
+                    }
                     val ack = JSONObject().apply {
                         put("action", "COMMAND_ACK")
                         put("command", action)
