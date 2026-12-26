@@ -1724,6 +1724,18 @@ class MainActivity : AppCompatActivity() {
             readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount FROM transactions WHERE date(created_at/1000,'unixepoch','localtime')=?"+extra+" ORDER BY id DESC",args).use { c -> while(c.moveToNext()) out.add(Quad(c.getString(0),c.getString(1),c.getString(2),c.getLong(3))) }
             return out
         }
+        data class HistoryRow(val first:String,val second:String,val third:String,val fourth:Long,val fifth:Long,val sixth:Int)
+        fun searchTransactions(period:Int,type:String,query:String,offset:Int,limit:Int):List<HistoryRow>{
+            val clauses=mutableListOf<String>(); val args=mutableListOf<String>()
+            if(period==0) clauses.add("date(created_at/1000,'unixepoch','localtime')=date('now','localtime')")
+            if(period==1) clauses.add("date(created_at/1000,'unixepoch','localtime')=date('now','localtime','-1 day')")
+            if(type!="Semua"){clauses.add("unit_label LIKE ?");args.add("%"+type+"%")}
+            if(query.isNotBlank()){clauses.add("(customer LIKE ? OR unit_label LIKE ? OR CAST(unit_id AS TEXT) LIKE ? OR CAST(amount AS TEXT) LIKE ?)");repeat(4){args.add("%"+query.trim()+"%")}}
+            val where=if(clauses.isEmpty())"" else " WHERE "+clauses.joinToString(" AND ")
+            val result=mutableListOf<HistoryRow>()
+            readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount,billed_seconds,unit_id FROM transactions"+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?",(args+listOf(limit.toString(),offset.toString())).toTypedArray()).use{c->while(c.moveToNext())result.add(HistoryRow(c.getString(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getInt(5)))}
+            return result
+        }
         fun latestTransactions(limit: Int): List<Quad<String, String, String, Long>> {
             val result = mutableListOf<Quad<String, String, String, Long>>()
             readableDatabase.rawQuery(
