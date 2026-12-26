@@ -24,6 +24,17 @@ import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.speech.tts.TextToSpeech
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import com.google.zxing.integration.android.IntentIntegrator
+import java.text.SimpleDateFormat
 import android.text.InputType
 import android.text.format.Formatter
 import android.view.Gravity
@@ -223,6 +234,15 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val unitViews = mutableMapOf<Int, UnitCardViews>()
     private var totalIncome = 0L
+    private var historyPeriod = 0
+    private var historyType = "Semua"
+    private var historyQuery = ""
+    private var historyOffset = 0
+    private var historyLoading = false
+    private var historyEndReached = false
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private val announcedExpiry = mutableSetOf<Int>()
     private var pendingMessageType = "opening"
     private var pendingImageBase64 = ""
     private var pendingBrandingKey = ""
@@ -267,6 +287,10 @@ class MainActivity : AppCompatActivity() {
         get() = CashierTab.values().filter { it != CashierTab.PACKAGE || ENABLE_FNB_TAB }
 
     private fun initDashboard() {
+        if (tts == null) tts = TextToSpeech(applicationContext) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = Locale("id", "ID")
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(8, 11, 18))
@@ -307,23 +331,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            rowCount = 3
-            setBackgroundColor(Color.rgb(8, 11, 18))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        units.forEachIndexed { index, unit ->
-            val lp = GridLayout.LayoutParams(
-                GridLayout.spec(index / 2, 1, 1f),
-                GridLayout.spec(index % 2, 1, 1f)
-            ).apply {
-                width = 0
-                height = 0
-                setMargins(dp(4), dp(4), dp(4), dp(4))
+        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,11,18)); setPadding(dp(8),dp(8),dp(8),dp(8)) }
+        fun params(index:Int)=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply{width=0;height=0;setMargins(dp(4),dp(4),dp(4),dp(4))}
+        repeat(6){index->
+            val skeleton=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(Color.rgb(21,27,39),12,Color.rgb(39,52,72))
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(18)))
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(dp(90),dp(24)).apply{topMargin=dp(12)})
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(34)).apply{topMargin=dp(14)})
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(12)})
+                startAnimation(android.view.animation.AlphaAnimation(0.55f,1f).apply{duration=900;repeatCount=android.view.animation.Animation.INFINITE;repeatMode=android.view.animation.Animation.REVERSE})
             }
-            grid.addView(buildUnitCard(unit), lp)
+            grid.addView(skeleton,params(index))
         }
+        handler.postDelayed({
+            if(isFinishing)return@postDelayed
+            grid.removeAllViews()
+            units.forEachIndexed{index,unit->grid.addView(buildUnitCard(unit),params(index))}
+        },650L)
         return grid
     }
 
@@ -389,101 +414,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildHistoryTab(): View {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(8))
-            setBackgroundColor(Color.rgb(8, 11, 18))
-        }
-        panel.addView(TextView(this).apply {
-            tag = "income_today"
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(183, 255, 0))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = HudPanelDrawable(Color.rgb(13, 35, 44), Color.rgb(54, 83, 112),
-                Color.rgb(8, 102, 255), resources.displayMetrics.density)
-        }, LinearLayout.LayoutParams(-1, -2))
-
-        val filters = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, dp(8))
-        }
-        filters.addView(actionButton("TANGGAL", Color.rgb(8, 102, 255)) { chooseHistoryDate() }.apply { tag = "history_date_button" },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6) })
-        val spinner = Spinner(this).apply {
-            tag = "unit_filter"
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Semua unit") + units.map { "Unit " + it.id + " · " + it.label })
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    historyUnitFilter = position
-                    refreshHistoryTab()
-                }
-            }
-        }
-        filters.addView(spinner, LinearLayout.LayoutParams(0, dp(42), 1f))
-        panel.addView(filters)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "transaction_list" }
-        panel.addView(ScrollView(this).apply { isFillViewport = true; addView(list) },
-            LinearLayout.LayoutParams(-1, 0, 1f))
+        val panel = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(10),dp(12),dp(8)); setBackgroundColor(Color.rgb(8,11,18)) }
+        panel.addView(TextView(this).apply { tag="income_today"; textSize=18f; typeface=Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(183,255,0)); setPadding(dp(12),dp(10),dp(12),dp(10)); background=HudPanelDrawable(Color.rgb(21,27,39),Color.rgb(48,73,100),Color.rgb(8,102,255),resources.displayMetrics.density) },LinearLayout.LayoutParams(-1,-2))
+        val search=EditText(this).apply { tag="history_search"; hint="Cari nama, unit, konsol, nominal…"; setSingleLine(true); textSize=13f; setTextColor(Color.WHITE); setHintTextColor(0xFF8290A4.toInt()); setPadding(dp(12),0,dp(12),0); background=rounded(Color.rgb(21,27,39),9,Color.rgb(48,73,100)) }
+        panel.addView(search,LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(8)})
+        val periodRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        listOf("Hari Ini","Kemarin","Semua").forEachIndexed{idx,label-> periodRow.addView(actionButton(label,if(historyPeriod==idx)Color.rgb(8,102,255) else Color.rgb(21,27,39)){historyPeriod=idx;resetHistoryList()},LinearLayout.LayoutParams(0,dp(42),1f).apply{rightMargin=dp(4)}) }
+        panel.addView(periodRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+        val typeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        listOf("Semua","PS3","PS4","Steam Deck").forEach{type-> typeRow.addView(actionButton(type,if(historyType==type)Color.rgb(183,255,0) else Color.rgb(21,27,39)){historyType=type;resetHistoryList()}.apply{setTextColor(if(historyType==type)Color.rgb(8,11,18) else Color.WHITE);textSize=9f},LinearLayout.LayoutParams(0,dp(40),1f).apply{rightMargin=dp(3)}) }
+        panel.addView(typeRow,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(5)})
+        val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;tag="transaction_list"}
+        val scroll=ScrollView(this).apply{tag="history_scroll";isFillViewport=true;addView(list)}
+        panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=dp(8)})
+        search.addTextChangedListener(object:android.text.TextWatcher{ override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}; override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){historyQuery=s?.toString().orEmpty();panel.postDelayed({resetHistoryList()},250)}; override fun afterTextChanged(s:android.text.Editable?){} })
+        scroll.viewTreeObserver.addOnScrollChangedListener{if(scroll.getChildAt(0)!=null && scroll.scrollY+scroll.height>=scroll.getChildAt(0).height-dp(160)) loadHistoryPage()}
         return panel
     }
-
-    private var historyDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
-    private var historyUnitFilter = 0
-
-    private fun chooseHistoryDate() {
-        val parts = historyDate.split("-").mapNotNull { it.toIntOrNull() }
-        val year = parts.getOrNull(0) ?: Calendar.getInstance().get(Calendar.YEAR)
-        val month = ((parts.getOrNull(1) ?: 1) - 1).coerceIn(0, 11)
-        val day = parts.getOrNull(2) ?: 1
-        DatePickerDialog(this, { _, y, m, d ->
-            historyDate = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
-            refreshHistoryTab()
-        }, year, month, day).show()
+    private fun resetHistoryList(){historyOffset=0;historyEndReached=false;historyLoading=false;loadHistoryPage(true)}
+    private fun loadHistoryPage(reset:Boolean=false){
+        if(historyLoading||historyEndReached)return
+        historyLoading=true
+        val panel=navScreens[CashierTab.HISTORY] as? LinearLayout ?: run{historyLoading=false;return}
+        val list=panel.findViewWithTag<LinearLayout>("transaction_list")?:run{historyLoading=false;return}
+        val rows=db.searchTransactions(historyPeriod,historyType,historyQuery,historyOffset,40)
+        if(reset)list.removeAllViews()
+        if(rows.isEmpty() && historyOffset==0){ list.addView(TextView(this).apply{text=if(historyQuery.isNotBlank())"Tidak ada transaksi yang cocok" else if(historyPeriod==0)"Belum ada transaksi hari ini" else "Belum ada transaksi";setTextColor(ElvanoTheme.TextSecondary);gravity=Gravity.CENTER;setPadding(dp(12),dp(28),dp(12),dp(28))});list.addView(actionButton("MULAI SESI",Color.rgb(8,102,255)){selectNavTab(CashierTab.UNIT)},LinearLayout.LayoutParams(-1,dp(52)));historyEndReached=true }
+        rows.forEach{row-> val item=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(10),dp(8),dp(10),dp(8));background=rounded(Color.rgb(21,27,39),8,Color.rgb(39,52,72))}; item.addView(TextView(this).apply{text=row.third+" • U"+row.sixth+" "+row.first+" • "+(row.fifth/60)+"m";textSize=10f;setTextColor(Color.WHITE);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},LinearLayout.LayoutParams(0,dp(38),1f));item.addView(TextView(this).apply{text=rupiah(row.fourth);textSize=11f;typeface=Typeface.DEFAULT_BOLD;fontFeatureSettings="tnum";gravity=Gravity.RIGHT;setTextColor(ElvanoTheme.LimeGreen)},LinearLayout.LayoutParams(dp(100),dp(38)));list.addView(item,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(5)}) }
+        historyOffset+=rows.size; if(rows.size<40)historyEndReached=true; historyLoading=false
     }
-
-    private fun refreshHistoryTab() {
-        val panel = navScreens[CashierTab.HISTORY] as? LinearLayout ?: return
-        panel.findViewWithTag<TextView>("income_today")?.text =
-            "PENDAPATAN HARI INI\n" + rupiah(db.todayIncome())
-        panel.findViewWithTag<Button>("history_date_button")?.text = historyDate
-        val list = panel.findViewWithTag<LinearLayout>("transaction_list") ?: return
-        list.removeAllViews()
-        val rows = db.transactionsForDate(historyDate, historyUnitFilter)
-        if (rows.isEmpty()) {
-            list.addView(TextView(this).apply {
-                text = "Belum ada transaksi."
-                setTextColor(ElvanoTheme.TextSecondary)
-                gravity = Gravity.CENTER
-                setPadding(dp(12), dp(28), dp(12), dp(28))
-            })
-        }
-        rows.forEach { row ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = HudPanelDrawable(Color.rgb(15, 25, 40), Color.rgb(48, 73, 100),
-                    Color.rgb(8, 102, 255), resources.displayMetrics.density)
-            }
-            card.addView(TextView(this).apply {
-                text = row.first + " • " + rupiah(row.fourth)
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(183, 255, 0))
-            })
-            card.addView(TextView(this).apply {
-                text = row.second + " • " + row.third
-                textSize = 10f
-                setTextColor(Color.WHITE)
-                setPadding(0, dp(4), 0, 0)
-            })
-            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        }
-    }
-
+    private fun refreshHistoryTab(){ val panel=navScreens[CashierTab.HISTORY] as? LinearLayout?:return; panel.findViewWithTag<TextView>("income_today")?.text="PENDAPATAN HARI INI\n"+rupiah(db.todayIncome()); resetHistoryList() }
     private fun buildSettingsTab(): View {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -512,6 +472,7 @@ class MainActivity : AppCompatActivity() {
         row("PESAN PEMBUKA", "Edit teks pengumuman saat sesi dimulai", { showMessageEditor("opening") })
         row("PESAN PENUTUP", "Edit teks pengumuman saat sesi berakhir", { showMessageEditor("closing") })
         row("TEMA TV", "Atur tampilan overlay TV", ::showOverlayStyleDialog)
+        row("SCAN QR PAIRING TV", "Pindai QR dari layar Pengaturan Admin TV", ::startQrPairingScan)
         row("PAIRING IP", "Android TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
         row("PENGATURAN LANJUTAN", "PIN, peringatan, dan branding", ::showSettingsMenu)
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
@@ -737,6 +698,44 @@ class MainActivity : AppCompatActivity() {
         return tvConnections.sendConfigUpdate(null, JSONObject(config.toJson()))
     }
 
+    private fun startQrPairingScan() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), QR_CAMERA_REQUEST)
+            return
+        }
+        IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+            .setPrompt("Arahkan kamera ke QR TV Elvano").setBeepEnabled(false).setOrientationLocked(false).initiateScan()
+    }
+
+    private fun handlePairingQr(raw:String) {
+        try {
+            val uri=android.net.Uri.parse(raw.trim())
+            val ip:String
+            val port:Int
+            val unitId:Int
+            if(uri.scheme=="elvano"){
+                ip=uri.getQueryParameter("ip").orEmpty()
+                port=uri.getQueryParameter("port")?.toIntOrNull()?:8080
+                unitId=uri.getQueryParameter("unit")?.toIntOrNull()?:1
+            }else{
+                val json=JSONObject(raw)
+                ip=json.optString("ip")
+                port=json.optInt("port",8080)
+                unitId=json.optInt("unitId",1)
+            }
+            if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches() || port !in 1..65535 || unitId !in 1..6) throw IllegalArgumentException("QR berisi IP, port, atau nomor unit tidak valid")
+            getSharedPreferences("tv_connections",MODE_PRIVATE).edit().putString("unit_"+unitId+"_ip",ip).putInt("unit_"+unitId+"_port",port).apply()
+            tvConnections.connect(unitId,ip)
+            Toast.makeText(this,"Pairing Unit "+unitId+" • "+ip+":"+port+" sedang dihubungkan",Toast.LENGTH_LONG).show()
+        }catch(e:Exception){Toast.makeText(this,"QR pairing tidak valid: "+(e.message?: "format salah"),Toast.LENGTH_LONG).show()}
+    }
+
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==QR_CAMERA_REQUEST && grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) startQrPairingScan()
+        else if(requestCode==QR_CAMERA_REQUEST) Toast.makeText(this,"Izin kamera diperlukan untuk scan QR",Toast.LENGTH_SHORT).show()
+    }
+
     private fun showTvConnectionsDialog() {
         val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
         val fields = linkedMapOf<Int, EditText>()
@@ -870,6 +869,12 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
             isFocusableInTouchMode = true
             setOnClickListener {
+                if (!unit.isOnline) {
+                    val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE).getString("unit_" + unit.id + "_ip", "").orEmpty()
+                    if (savedIp.isNotBlank()) tvConnections.connect(unit.id, savedIp)
+                    Toast.makeText(this, "Mencoba menghubungkan Unit " + unit.id, Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 when {
                     unit.hasExpired -> {
                         unit.hasExpired = false
@@ -1204,6 +1209,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning) return
+        if (reason == "Waktu habis" && announcedExpiry.add(unit.id)) triggerExpiryFeedback(unit)
         if (reason != "Waktu habis" && !tvConnections.isUnitOnline(unit.id)) {
             Toast.makeText(this, "TV offline. Hubungkan kembali sebelum mengakhiri sesi.", Toast.LENGTH_LONG).show()
             return
@@ -1225,6 +1231,24 @@ class MainActivity : AppCompatActivity() {
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
         persistSessions(); updateUnitUI(unit)
         Toast.makeText(this, "Transaksi tersimpan: ${rupiah(price)}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun triggerExpiryFeedback(unit: UnitState) {
+        try {
+            val vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
+            if (android.os.Build.VERSION.SDK_INT >= 26) vibrator.vibrate(VibrationEffect.createOneShot(220, VibrationEffect.DEFAULT_AMPLITUDE))
+            else vibrator.vibrate(220)
+        } catch (_: Exception) { }
+        try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80).apply { startTone(ToneGenerator.TONE_PROP_BEEP, 180); handler.postDelayed({ release() }, 300) } } catch (_: Exception) { }
+        try { Toast.makeText(this, "WAKTU HABIS • UNIT " + unit.id, Toast.LENGTH_LONG).show() } catch (_: Exception) { }
+        if (ttsReady) try { tts?.speak("Unit " + unit.id + " sudah habis", TextToSpeech.QUEUE_ADD, null, "expiry-unit-" + unit.id) } catch (_: Exception) { }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
+        tts = null
+        ttsReady = false
     }
 
     private fun calculatePrice(unit: UnitState): Long {
@@ -1279,7 +1303,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        v.title.text = "${unit.id.toString().padStart(2, '0')} · ${unit.label}"
+        v.title.text = (if (unit.isOnline) "● " else "● ") + unit.id.toString().padStart(2, '0') + " · " + unit.label
+        v.title.setTextColor(if (unit.isOnline) ElvanoTheme.TextPrimary else ElvanoTheme.FoxOrange)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
         v.status.background = rounded(statusFill, 7)
@@ -1297,7 +1322,7 @@ class MainActivity : AppCompatActivity() {
             else ElvanoTheme.TextPrimary
         )
         v.card.background = rounded(Color.rgb(16, 25, 40), 12, border)
-        v.control.text = actionLabel
+        v.control.text = if (unit.isOnline) actionLabel else "Coba Hubungkan"
         v.control.setTextColor(
             if (actionLabel == "Perpanjang") Color.rgb(28, 22, 12) else Color.WHITE
         )
@@ -1549,6 +1574,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
+        if (scan != null) { if (!scan.contents.isNullOrBlank()) handlePairingQr(scan.contents); return }
         if (resultCode != RESULT_OK || data?.data == null) return
         if (requestCode == 7102) {
             try {
@@ -1768,6 +1795,18 @@ class MainActivity : AppCompatActivity() {
             val args=if(unitFilter>0) arrayOf(date,unitFilter.toString()) else arrayOf(date)
             readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount FROM transactions WHERE date(created_at/1000,'unixepoch','localtime')=?"+extra+" ORDER BY id DESC",args).use { c -> while(c.moveToNext()) out.add(Quad(c.getString(0),c.getString(1),c.getString(2),c.getLong(3))) }
             return out
+        }
+        data class HistoryRow(val first:String,val second:String,val third:String,val fourth:Long,val fifth:Long,val sixth:Int)
+        fun searchTransactions(period:Int,type:String,query:String,offset:Int,limit:Int):List<HistoryRow>{
+            val clauses=mutableListOf<String>(); val args=mutableListOf<String>()
+            if(period==0) clauses.add("date(created_at/1000,'unixepoch','localtime')=date('now','localtime')")
+            if(period==1) clauses.add("date(created_at/1000,'unixepoch','localtime')=date('now','localtime','-1 day')")
+            if(type!="Semua"){clauses.add("unit_label LIKE ?");args.add("%"+type+"%")}
+            if(query.isNotBlank()){clauses.add("(customer LIKE ? OR unit_label LIKE ? OR CAST(unit_id AS TEXT) LIKE ? OR CAST(amount AS TEXT) LIKE ?)");repeat(4){args.add("%"+query.trim()+"%")}}
+            val where=if(clauses.isEmpty())"" else " WHERE "+clauses.joinToString(" AND ")
+            val result=mutableListOf<HistoryRow>()
+            readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount,billed_seconds,unit_id FROM transactions"+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?",(args+listOf(limit.toString(),offset.toString())).toTypedArray()).use{c->while(c.moveToNext())result.add(HistoryRow(c.getString(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getInt(5)))}
+            return result
         }
         fun latestTransactions(limit: Int): List<Quad<String, String, String, Long>> {
             val result = mutableListOf<Quad<String, String, String, Long>>()
