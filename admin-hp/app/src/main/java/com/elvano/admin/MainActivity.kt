@@ -853,27 +853,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncBrandingAssets(): Int {
         val assets = getSharedPreferences("branding_assets", MODE_PRIVATE)
-        val style = try { JSONObject(getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
         val customLogo = decodeBrandingBitmap(assets.getString("brandLogoBase64", ""))
         dashboardLogoView?.let { if (customLogo != null) it.setImageBitmap(customLogo) else it.setImageResource(R.drawable.elvano_logo_header) }
-        val config = TvDisplayConfig(
-            overlayPosition = style.optString("overlayPosition", "TOP_RIGHT"),
-            offsetXDp = style.optInt("offsetXDp", 48).coerceIn(0, 100),
-            offsetYDp = style.optInt("offsetYDp", 27).coerceIn(0, 100),
-            timerScalePercent = style.optInt("timerScalePercent", 100).coerceIn(80, 150),
-            bgOpacityPercent = style.optInt("backgroundAlpha", 80).coerceIn(40, 100),
-            brandName = style.optString("headerText", "ELVANO STATION"),
-            accentColorHex = style.optString("headerTextColor", "#0866FF"),
-            brandLogoBase64 = assets.getString("brandLogoBase64", "") ?: "",
-            standbyMascotBase64 = assets.getString("standbyMascotBase64", "") ?: "",
-            expiredMascotBase64 = assets.getString("expiredMascotBase64", "") ?: "",
-            standbyBackgroundBase64 = assets.getString("standbyBackgroundBase64", "") ?: "",
-            expiredBackgroundBase64 = assets.getString("expiredBackgroundBase64", "") ?: "",
-            standbyMessage = assets.getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
-            expiredTitle = assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
-            expiredMessage = assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
-        )
-        return tvConnections.sendConfigUpdate(null, JSONObject(config.toJson()))
+        return syncTvConfig(bumpVersion = true)
     }
 
     private fun startQrPairingScan() {
@@ -1777,28 +1759,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendOverlayStyleToUnit(unitId: Int) {
-        try {
-            val saved = getSharedPreferences("overlay_style", MODE_PRIVATE).getString("style", null)
-            val legacy = if (saved.isNullOrBlank()) JSONObject() else JSONObject(saved)
-            val config = TvDisplayConfig(
-                overlayPosition = legacy.optString("overlayPosition", "TOP_RIGHT"),
-                offsetXDp = legacy.optInt("offsetXDp", 48),
-                offsetYDp = legacy.optInt("offsetYDp", 27),
-                bgOpacityPercent = legacy.optInt("backgroundAlpha", 80).coerceIn(40, 100),
-                timerScalePercent = legacy.optInt("timerScalePercent", 100).coerceIn(80, 150),
-                accentColorHex = legacy.optString("headerTextColor", "#38BDF8"),
-                brandLogoBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", "") ?: "",
-                standbyMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMascotBase64", "") ?: "",
-                expiredMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMascotBase64", "") ?: "",
-                standbyBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyBackgroundBase64", "") ?: "",
-                expiredBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredBackgroundBase64", "") ?: "",
-                standbyMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
-                expiredTitle = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
-                expiredMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
-            )
-            tvConnections.sendConfigUpdate(unitId, JSONObject(config.toJson()))
-            if (legacy.length() > 0) tvConnections.sendDisplayMessage(unitId, legacy)
-        } catch (_: Exception) { }
+        syncTvConfig(unitId = unitId, bumpVersion = false)
+    }
+
+    /** Only fields consumed by the real TV UI/services are sent over port 8080. */
+    private fun syncTvConfig(unitId: Int? = null, bumpVersion: Boolean): Int {
+        val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
+        val oldVersion = versionPrefs.getInt("version", 0)
+        val version = if (bumpVersion) oldVersion + 1 else oldVersion.coerceAtLeast(1)
+        val updatedAt = System.currentTimeMillis()
+        if (bumpVersion || oldVersion == 0) versionPrefs.edit()
+            .putInt("version", version).putLong("updatedAtEpoch", updatedAt).apply()
+        val assets = getSharedPreferences("branding_assets", MODE_PRIVATE)
+        val config = JSONObject().apply {
+            put("ratePs3PerHour", units.firstOrNull { it.id == 1 }?.hourlyRate ?: 5000)
+            put("ratePs4PerHour", units.firstOrNull { it.id == 5 }?.hourlyRate ?: 7000)
+            put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
+            put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")
+            put("standbyMascotBase64", assets.getString("standbyMascotBase64", "") ?: "")
+            put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
+            put("expiredTitle", assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
+            put("expiredMessage", assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.")
+        }
+        val payload = JSONObject().apply {
+            put("action", "SYNC_CONFIG")
+            put("configVersion", version)
+            put("updatedAtEpoch", updatedAt)
+            put("config", config)
+        }
+        return tvConnections.sendConfigUpdate(unitId, payload)
     }
 
     private fun settingsPanel() = LinearLayout(this).apply {
