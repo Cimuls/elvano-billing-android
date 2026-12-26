@@ -16,5 +16,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".branding.BrandingStudioActivity"
+            android:exported="false"
+            android:label="Branding Studio"
+            android:theme="@style/Theme.Elvano"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
