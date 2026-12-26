@@ -9,7 +9,8 @@ import java.io.File
 
 /** Small facade shared by screens that render brand images. */
 class CustomImageManager(context: Context) {
-    private val repository = BrandAssetRepository(context)
+    private val appContext = context.applicationContext
+    private val repository = BrandAssetRepository(appContext)
 
     fun metadata(slot: ImageSlot): BrandAssetMetadata? = repository.get(slot)
     fun observe(onChanged: () -> Unit): AutoCloseable = repository.observe(onChanged)
@@ -26,14 +27,10 @@ class CustomImageManager(context: Context) {
         if (custom != null) return custom
         if (fallbackRes == 0) return null
         return runCatching {
-            contextResources().openRawResource(fallbackRes).use { BitmapFactory.decodeStream(it) }
+            appContext.resources.openRawResource(fallbackRes).use { BitmapFactory.decodeStream(it) }
         }.getOrNull()
     }
 
     fun file(slot: ImageSlot): File? = repository.fileFor(slot)
 
-    private fun contextResources() = resources
-    private val resources get() = appResources
-    private val appResources = resourceProvider()
-    private fun resourceProvider() = android.content.res.Resources.getSystem()
 }
