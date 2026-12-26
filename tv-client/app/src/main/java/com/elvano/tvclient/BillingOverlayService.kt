@@ -50,6 +50,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private lateinit var windowManager: WindowManager
     private var overlayView: LinearLayout? = null
+    private var timerOverlaySuppressed = false
     private var lockView: View? = null
     private var standbyView: View? = null
     private var lastOverlayState = ""
@@ -123,8 +124,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
                 .getInt("unit_id", currentUnitId)
         }
+        // Set visibility state before the normal refresh path to avoid a one-frame flash.
+        when (intent?.action) {
+            "HIDE_TIMER_OVERLAY" -> timerOverlaySuppressed = true
+            "SHOW_TIMER_OVERLAY", "TEST" -> timerOverlaySuppressed = false
+        }
         if (hostServer == null) startTvHostServer()
-        if (sessionStatus == "IDLE") {
+        if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
             removeStandbyScreen()
             showStandbyScreen()
         }
@@ -140,7 +146,24 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     .putBoolean("configured", true)
                     .apply()
             }
+            "HIDE_TIMER_OVERLAY" -> {
+                timerOverlaySuppressed = true
+                // The standby/expired surfaces are also app-owned overlays and must not cover setup.
+                removeOverlayCard()
+                removeStandbyScreen()
+                removeLock()
+            }
+            "SHOW_TIMER_OVERLAY" -> {
+                timerOverlaySuppressed = false
+                when (sessionStatus) {
+                    "IDLE" -> showStandbyScreen()
+                    "EXPIRED" -> showLockScreen()
+                    else -> refreshConfiguredOverlay()
+                }
+            }
             "TEST" -> {
+                // A deliberate local test is allowed to display over the configuration screen.
+                timerOverlaySuppressed = false
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
                 startPersistedSession("Test User", seconds)
             }
@@ -158,17 +181,36 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
      */
     private fun startTvHostServer() {
         try {
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putBoolean("websocket_listening", false)
+                .putBoolean("websocket_failed", false)
+                .putBoolean("admin_connected", false)
+                .apply()
             val host = TvHostWebSocketServer(
                 port = 8080,
-                unitIdProvider = { currentUnitId }
-            ) { connection, message ->
-                mainHandler.post { handleHostCommand(connection, message) }
-            }
+                unitIdProvider = { currentUnitId },
+                onCommand = { connection, message ->
+                    mainHandler.post { handleHostCommand(connection, message) }
+                },
+                onConnectionChanged = { connected ->
+                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                        .putBoolean("admin_connected", connected)
+                        .apply()
+                }
+            )
             hostServer = host
             host.start()
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putBoolean("websocket_listening", true)
+                .putBoolean("websocket_failed", false)
+                .apply()
             registerNsdService()
         } catch (error: Exception) {
             hostServer = null
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putBoolean("websocket_listening", false)
+                .putBoolean("websocket_failed", true)
+                .apply()
             android.util.Log.e("ElvanoTvHost", "Unable to start TV WebSocket host on port 8080", error)
         }
     }
@@ -405,6 +447,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun renderConfiguredOverlay() {
+        if (timerOverlaySuppressed) {
+            removeOverlayCard()
+            return
+        }
         val config = TvDisplayConfig.load(this)
         val warningThreshold = 5L * 60L
         val status = when {
@@ -424,8 +470,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         ).apply {
             // Keep the timer anchored to the top-right on every TV and in every timer state.
             gravity = Gravity.TOP or Gravity.END
-            x = dp(12)
-            y = dp(12)
+            // Overscan-safe inset: keep every timer digit inside TV bezel margins.
+            x = dp(28)
+            y = dp(28)
         }
         removeOverlayCard()
         overlayView = card
