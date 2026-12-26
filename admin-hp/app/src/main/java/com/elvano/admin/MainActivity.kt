@@ -1250,72 +1250,75 @@ class MainActivity : AppCompatActivity() {
     private fun updateUnitUI(unit: UnitState) {
         val v = unitViews[unit.id] ?: return
         val seconds = unit.remainingSec.coerceAtLeast(0L)
-
         val statusLabel: String
         val statusText: Int
         val statusFill: Int
         val border: Int
         val actionLabel: String
         val actionFill: Int
-
         when {
+            !unit.isOnline -> {
+                statusLabel = "OFFLINE"
+                statusText = Color.WHITE
+                statusFill = ElvanoTheme.Danger
+                border = ElvanoTheme.Danger
+                actionLabel = "Hubungkan"
+                actionFill = ElvanoTheme.ElectricBlue
+            }
             unit.hasExpired -> {
-                statusLabel = "HABIS"
-                statusText = Color.rgb(255, 112, 128)
-                statusFill = Color.rgb(67, 27, 38)
-                border = Color.rgb(143, 52, 68)
+                statusLabel = "HABIS!"
+                statusText = Color.WHITE
+                statusFill = ElvanoTheme.Danger
+                border = ElvanoTheme.Danger
                 actionLabel = "Reset"
-                actionFill = Color.rgb(52, 66, 87)
+                actionFill = ElvanoTheme.Danger
             }
             unit.isRunning && seconds <= 300L -> {
                 statusLabel = "SEGERA HABIS"
-                statusText = Color.rgb(255, 199, 105)
-                statusFill = Color.rgb(72, 52, 24)
-                border = Color.rgb(153, 105, 42)
-                actionLabel = "Perpanjang"
-                actionFill = Color.rgb(205, 143, 48)
+                statusText = ElvanoTheme.OnAccent
+                statusFill = ElvanoTheme.FoxOrange
+                border = ElvanoTheme.FoxOrange
+                actionLabel = "+30m"
+                actionFill = ElvanoTheme.FoxOrange
             }
             unit.isRunning -> {
-                statusLabel = "AKTIF"
-                statusText = Color.rgb(82, 226, 164)
-                statusFill = Color.rgb(19, 62, 48)
-                border = Color.rgb(39, 125, 91)
+                statusLabel = "BERJALAN"
+                statusText = ElvanoTheme.OnAccent
+                statusFill = ElvanoTheme.LimeGreen
+                border = ElvanoTheme.ElectricBlue
                 actionLabel = "Stop"
-                actionFill = Color.rgb(190, 65, 82)
+                actionFill = ElvanoTheme.Danger
             }
             else -> {
                 statusLabel = "KOSONG"
-                statusText = Color.rgb(174, 185, 201)
-                statusFill = Color.rgb(39, 51, 68)
-                border = Color.rgb(64, 79, 99)
-                actionLabel = "Mulai"
-                actionFill = Color.rgb(22, 139, 104)
+                statusText = ElvanoTheme.TextSecondary
+                statusFill = ElvanoTheme.BgAlternative
+                border = ElvanoTheme.Border
+                actionLabel = "+ MULAI"
+                actionFill = ElvanoTheme.ElectricBlue
             }
         }
-
-        v.title.text = (if (unit.isOnline) "● " else "● ") + unit.id.toString().padStart(2, '0') + " · " + unit.label
-        v.title.setTextColor(if (unit.isOnline) ElvanoTheme.TextPrimary else ElvanoTheme.FoxOrange)
+        v.title.text = "U${unit.id} • ${unit.label}"
+        v.title.setTextColor(ElvanoTheme.TextPrimary)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
-        v.status.background = rounded(statusFill, 7)
+        v.status.background = rounded(statusFill, 999)
         v.timer.text = when {
             unit.hasExpired -> "00:00:00"
-            unit.isRunning -> String.format(
-                Locale.US, "%02d:%02d:%02d",
-                seconds / 3600L, (seconds % 3600L) / 60L, seconds % 60L
-            )
+            unit.isRunning -> String.format(Locale.US, "%02d:%02d:%02d",
+                seconds / 3600L, (seconds % 3600L) / 60L, seconds % 60L)
             else -> "--:--:--"
         }
-        v.timer.setTextColor(
-            if (unit.hasExpired) statusText
-            else if (unit.isRunning && seconds <= 300L) statusText
-            else ElvanoTheme.TextPrimary
+        v.timer.setTextColor(if (unit.isRunning && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
+        v.card.background = rounded(
+            if (unit.hasExpired || !unit.isOnline) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
+            16, border
         )
-        v.card.background = rounded(Color.rgb(16, 25, 40), 12, border)
-        v.control.text = if (unit.isOnline) actionLabel else "Coba Hubungkan"
-        v.control.setTextColor(
-            if (actionLabel == "Perpanjang") Color.rgb(28, 22, 12) else Color.WHITE
-        )
+        v.control.text = actionLabel
+        v.control.setTextColor(when (actionFill) {
+            ElvanoTheme.LimeGreen, ElvanoTheme.FoxOrange -> ElvanoTheme.OnAccent
+            else -> Color.WHITE
+        })
         v.control.background = brandedButtonBackground(actionFill)
         v.control.backgroundTintList = null
     }
