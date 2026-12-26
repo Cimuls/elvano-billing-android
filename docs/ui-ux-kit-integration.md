@@ -1,17 +1,24 @@
 # Integrasi Elvano UI Kit
 
-Design tokens dan komponen UI programatik dipasang terpisah pada dua modul:
-- `admin-hp`: package `com.elvano.admin.ui`
-- `tv-client`: package `com.elvano.tvclient.ui`
+Design tokens dan komponen native dipasang terpisah pada dua aplikasi:
+- `admin-hp`: `com.elvano.admin.ui`
+- `tv-client`: `com.elvano.tvclient.ui`
 
-Resource warna ditempatkan pada `res/values/elvano_colors.xml`, bukan `colors.xml`,
-agar resource yang mungkin sudah dimiliki aplikasi tidak tertimpa.
+Sumber warna ada di `res/values/elvano_colors.xml`; token Kotlin ada di `ElvanoTheme.kt`. Keduanya wajib disinkronkan 1:1 sesuai `docs/elvano-ui-guideline.md`.
 
-Status visual yang direkomendasikan:
-- BERJALAN: border ElectricBlue, badge LimeGreen.
-- Kurang dari 5 menit: border dan badge FoxOrange.
-- HABIS: FoxOrangeDark.
-- KOSONG: BgAlternative; tombol mulai ElectricBlue.
+Komponen umum:
+- `ElvanoUiComponents.cardBackground`
+- `ElvanoUiComponents.createStatusBadge`
+- `ElvanoUiComponents.createUnitCard`
+- `ElvanoUiComponents.attachFocusState` untuk sinyal fokus TV (ring, scale, elevation).
 
-Komponen ini merupakan helper tampilan. Logika timer, transaksi, WebSocket,
-service, dan pemulihan sesi tetap berada pada implementasi modul masing-masing.
+Resource dimensi, strings, tema, ripple HP, dan selector fokus TV berada di `res/values` serta `res/drawable` masing-masing modul.
+
+Status visual:
+- BERJALAN: border Electric Blue, badge Lime dengan teks Obsidian.
+- PERINGATAN: border dan badge Fox Orange dengan teks Obsidian.
+- HABIS: surface `#231217`, badge Danger dengan teks putih.
+- KOSONG: surface Card dan border Subtle.
+- OFFLINE: indikator Danger/Orange dan aksi Hubungkan.
+
+Komponen hanya mengatur presentasi. Logika billing, timer, transaksi, WebSocket, Room, service, kiosk, dan pemulihan sesi tetap berada di modul masing-masing. Jangan mengubah protokol LAN tanpa perubahan dan pengujian kedua aplikasi secara bersamaan.

@@ -18,6 +18,7 @@ import android.text.InputType
 import android.util.TypedValue
 import android.util.Base64
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -40,16 +41,29 @@ class MainActivity : AppCompatActivity() {
     private lateinit var unitInput: EditText
     private lateinit var tvIpValue: TextView
     private lateinit var statusText: TextView
+    private var adminSettingsVisible = false
+    private var adminHoldTriggered = false
+    private val adminHoldHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val adminHoldRunnable = Runnable {
+        if (!adminSettingsVisible && prefs.getBoolean("configured", false)) {
+            adminHoldTriggered = true
+            adminSettingsVisible = true
+            setContentView(createScreen())
+            startOverlayService(Intent(this, BillingOverlayService::class.java).apply { action = "SHOW_ADMIN_SETTINGS" })
+            unitInput.requestFocus()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
-        setContentView(createScreen())
-
-        if (prefs.getBoolean("configured", false) && checkOverlayPermission()) {
-            startHostService(prefs.getInt("unit_id", 1))
-            statusText.text = "KONFIGURASI TERSIMPAN • MENUNGGU KONEKSI ADMIN"
+        if (prefs.getBoolean("configured", false)) {
+            setContentView(View(this).apply { setBackgroundColor(ElvanoTheme.BgPrimary) })
+            if (checkOverlayPermission()) startHostService(prefs.getInt("unit_id", 1))
+        } else {
+            adminSettingsVisible = true
+            setContentView(createScreen())
         }
         enterKioskMode()
     }
@@ -65,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(34), dp(22), dp(34), dp(22))
+            setPadding(dp(48), dp(27), dp(48), dp(27))
         }
 
         val left = LinearLayout(this).apply {
@@ -73,8 +87,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val setupConfig = TvDisplayConfig.load(this)
-        val setupMascotBytes = try { Base64.decode(setupConfig.standbyMascotBase64, Base64.DEFAULT) } catch (_: Exception) { null }
-        val setupMascotBitmap = setupMascotBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val setupMascotBitmap = decodeScaledBitmap(setupConfig.standbyMascotBase64)
         val mascotView: View = if (setupMascotBitmap != null) ImageView(this).apply {
             setImageBitmap(setupMascotBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -97,8 +110,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val setupLogoBytes = try { Base64.decode(setupConfig.brandLogoBase64, Base64.DEFAULT) } catch (_: Exception) { null }
-        val setupLogoBitmap = setupLogoBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val setupLogoBitmap = decodeScaledBitmap(setupConfig.brandLogoBase64)
         val logo = ImageView(this).apply {
             if (setupLogoBitmap != null) setImageBitmap(setupLogoBitmap) else setImageResource(R.drawable.elvano_logo_header)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -208,7 +220,7 @@ class MainActivity : AppCompatActivity() {
         closeButton.nextFocusDownId = closeButton.id
         closeButton.nextFocusLeftId = unitInput.id
         closeButton.nextFocusRightId = closeButton.id
-        closeButton.setOnClickListener { finish() }
+        closeButton.setOnClickListener { returnToStandby() }
         val pairingQr = ImageView(this).apply {
             contentDescription = "QR Pairing Elvano TV"
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -240,6 +252,21 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         return root
+    }
+
+    private fun decodeScaledBitmap(encoded: String): Bitmap? {
+        if (encoded.isBlank()) return null
+        return try {
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 700) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
+        } catch (_: Exception) { null }
     }
 
     private fun createPairingQr(): Bitmap? {
@@ -389,8 +416,43 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
+        if (adminSettingsVisible && prefs.getBoolean("configured", false)) {
+            returnToStandby()
+            return
+        }
         if (!prefs.getBoolean("configured", false)) super.onBackPressed()
-        // Saat TV standby/kiosk, tombol Back ditahan agar tidak kembali ke launcher.
+        // Tombol Back di layar pelanggan ditahan agar TV tidak keluar ke launcher.
+    }
+
+    private fun returnToStandby() {
+        adminSettingsVisible = false
+        setContentView(View(this).apply { setBackgroundColor(ElvanoTheme.BgPrimary) })
+        startOverlayService(Intent(this, BillingOverlayService::class.java).apply { action = "SHOW_CUSTOMER_STANDBY" })
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (!adminSettingsVisible && prefs.getBoolean("configured", false) &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MENU)) {
+            if (event?.repeatCount == 0) {
+                adminHoldTriggered = false
+                adminHoldHandler.removeCallbacks(adminHoldRunnable)
+                adminHoldHandler.postDelayed(adminHoldRunnable, 3000L)
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MENU) {
+            adminHoldHandler.removeCallbacks(adminHoldRunnable)
+            if (adminHoldTriggered) {
+                adminHoldTriggered = false
+                return true
+            }
+            if (!adminSettingsVisible && prefs.getBoolean("configured", false)) return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onResume() {
