@@ -174,22 +174,28 @@ object TvUiComponents {
         root.addView(HexGridBackdrop(root.context), FrameLayout.LayoutParams(-1, -1))
     }
 
+    /**
+     * Fresh, static standby surface. It contains no connection badge, pulse animation,
+     * nested status panel, or independently attached child overlay.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
         val density = context.resources.displayMetrics.density
         val dp = { value: Int -> (value * density).toInt() }
         val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+
         val root = FrameLayout(context).apply {
-            setBackgroundColor(ElvanoTheme.BgPrimary)
-            clipChildren = false
-            clipToPadding = false
+            setBackground(CutCornerDrawable(ElvanoTheme.BgPrimary, ElvanoTheme.ElectricBlue, dp(24), dp(3)))
+            clipChildren = true
+            clipToPadding = true
         }
-        root.addView(StandbyHudBackdrop(context), FrameLayout.LayoutParams(-1, -1))
 
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(42), dp(26), dp(42), dp(26))
+            setPadding(dp(58), dp(34), dp(58), dp(34))
         }
+
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -200,19 +206,15 @@ object TvUiComponents {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Logo Elvano Station"
         }
-        header.addView(logo, LinearLayout.LayoutParams(dp(250), dp(82)))
-        val headerSpacer = View(context)
-        header.addView(headerSpacer, LinearLayout.LayoutParams(0, 1, 1f))
-        val unitPill = label(context, "U$unitId  •  $console", 14f, Color.WHITE, true).apply {
-            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(9), dp(1))
-            setPadding(dp(13), dp(9), dp(13), dp(9))
+        header.addView(logo, LinearLayout.LayoutParams(dp(230), dp(76)))
+        header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        val unitPill = label(context, "UNIT $unitId  •  $console", 16f, Color.WHITE, true).apply {
+            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(12), dp(1))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
             letterSpacing = 0.04f
         }
-        header.addView(unitPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
-        // Intentionally omit the top-right connection badge (MENUNGGU/TERSEDIA).
-        // Connection state remains internal; it must not create a distracting
-        // status overlay on top of the standby screen.
-        page.addView(header, LinearLayout.LayoutParams(-1, dp(86)))
+        header.addView(unitPill, LinearLayout.LayoutParams(-2, -2))
+        page.addView(header, LinearLayout.LayoutParams(-1, dp(84)))
 
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -221,47 +223,32 @@ object TvUiComponents {
         val copy = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(8), dp(12), dp(8))
+            setPadding(dp(16), dp(12), dp(12), dp(12))
         }
-        val readyBadge = label(context, "STATUS: READY", 17f, ElvanoTheme.BgPrimary, true).apply {
-            background = CutCornerDrawable(ElvanoTheme.LimeGreen, ElvanoTheme.LimeGreenLight, dp(10), dp(2))
-            setPadding(dp(18), dp(10), dp(22), dp(10))
-            letterSpacing = 0.025f
-        }
-        copy.addView(readyBadge, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(22) })
-        copy.addView(label(context, "PS SIAP", 54f, Color.WHITE, true).apply {
+        copy.addView(label(context, "SIAP", 66f, Color.WHITE, true).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            letterSpacing = -0.025f
+            letterSpacing = -0.03f
         })
-        copy.addView(label(context, "DIMAINKAN", 54f, ElvanoTheme.LimeGreen, true).apply {
+        copy.addView(label(context, "DIMAINKAN", 66f, ElvanoTheme.LimeGreen, true).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            letterSpacing = -0.025f
-            setShadowLayer(dp(7).toFloat(), 0f, 0f, 0x5578B900)
+            letterSpacing = -0.03f
         })
-        copy.addView(label(context, "Ambil stik dan selamat bermain", 20f, ElvanoTheme.TextSecondary).apply {
-            setPadding(0, dp(9), 0, 0)
+        copy.addView(label(context, "Ambil stik dan selamat bermain", 22f, ElvanoTheme.TextSecondary).apply {
+            setPadding(0, dp(14), 0, 0)
         })
-        val strip = ControllerCheckStrip(context)
-        copy.addView(strip, LinearLayout.LayoutParams(dp(176), dp(52)).apply { topMargin = dp(27) })
 
-        val mascotColumn = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
-        mascotColumn.addView(StandbyReticleView(context), FrameLayout.LayoutParams(-1, -1))
         val mascotBitmap = bitmapFromBase64(config.standbyMascotBase64)
         val mascot: View = if (mascotBitmap != null) ImageView(context).apply {
             setImageBitmap(mascotBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Maskot rubah Elvano Station"
+            contentDescription = "Maskot Elvano Station"
         } else FoxMascotView(context).apply {
             contentDescription = "Maskot Elvano Station"
         }
-        mascotColumn.addView(mascot, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
-            Gravity.CENTER
-        ).apply { setMargins(dp(12), dp(2), dp(8), dp(2)) })
-
-        body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.08f))
-        body.addView(mascotColumn, LinearLayout.LayoutParams(0, -1, 0.92f))
+        body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.12f))
+        body.addView(mascot, LinearLayout.LayoutParams(0, -1, 0.88f))
         page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+
         root.addView(page, FrameLayout.LayoutParams(-1, -1))
         return root
     }
@@ -470,37 +457,6 @@ private class StandbyPulseDot(context: Context, connected: Boolean) : View(conte
         pulse?.cancel(); pulse = null
         alpha = 1f
         super.onDetachedFromWindow()
-    }
-}
-
-/** Lightweight gamepad + confirmation strip, drawn without external icon dependencies. */
-private class ControllerCheckStrip(context: Context) : View(context) {
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ElvanoTheme.TextSecondary; style = Paint.Style.STROKE; strokeWidth = 3f
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-    }
-    private val lime = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ElvanoTheme.LimeGreen; style = Paint.Style.STROKE; strokeWidth = 5f
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-    }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ElvanoTheme.BgSecondary }
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val d = resources.displayMetrics.density
-        val w = width.toFloat(); val h = height.toFloat()
-        val box = RectF(1f, 1f, w - 1f, h - 1f)
-        canvas.drawRoundRect(box, 10f*d, 10f*d, fill)
-        stroke.color = ElvanoTheme.BgAlternative
-        canvas.drawRoundRect(box, 10f*d, 10f*d, stroke)
-        val cx = 45f*d; val cy = h/2f
-        stroke.color = ElvanoTheme.TextSecondary; stroke.strokeWidth = 2.6f*d
-        val pad = Path().apply { moveTo(cx-15*d,cy); lineTo(cx+15*d,cy); moveTo(cx,cy-15*d); lineTo(cx,cy+15*d) }
-        canvas.drawRoundRect(RectF(cx-29*d,cy-14*d,cx+29*d,cy+14*d), 12f*d,12f*d,stroke)
-        canvas.drawPath(pad, stroke)
-        canvas.drawCircle(cx+42*d,cy-7*d,3*d,stroke); canvas.drawCircle(cx+50*d,cy+5*d,3*d,stroke)
-        val check = Path().apply { moveTo(w-48*d,h*.52f); lineTo(w-37*d,h*.70f); lineTo(w-15*d,h*.31f) }
-        lime.strokeWidth = 4.5f*d
-        canvas.drawPath(check,lime)
     }
 }
 

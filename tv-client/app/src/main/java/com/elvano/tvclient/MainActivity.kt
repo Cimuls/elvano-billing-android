@@ -406,6 +406,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        // Suppress overlays before any service command can redraw standby on resume.
+        setConfigOverlaySuppressed(true)
         if (prefs.getBoolean("configured", false)) {
             try { startService(Intent(this, BillingOverlayService::class.java).setAction("RESUME_OTA_INSTALL")) } catch (_: Exception) { }
         }
@@ -421,7 +423,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        setConfigOverlaySuppressed(true)
         if (::ipValue.isInitialized) ipValue.text = getLocalIpv4()
         if (::portPill.isInitialized) portPill.text = connectionAddress()
         if (::qrView.isInitialized) qrView.setImageBitmap(createPairingQr())
@@ -435,8 +436,16 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         isActivityResumed = false
         readinessHandler.removeCallbacks(readinessRefresh)
-        setConfigOverlaySuppressed(false)
+        // onPause can happen while this configuration screen is still visible
+        // (system dialogs, kiosk transitions, or temporary focus changes).
+        // Keep overlays hidden until the Activity is actually no longer visible.
         super.onPause()
+    }
+
+    override fun onStop() {
+        // Restore the TV surface only after configuration has left the screen.
+        setConfigOverlaySuppressed(false)
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

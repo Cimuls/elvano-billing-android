@@ -94,6 +94,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var pausedRemainingMs = 0L
     private var sessionStatus = "IDLE"
     private var sessionRestoreStarted = false
+    private var sessionRestoreCompleted = false
     // Invalidates timer/restore callbacks that started before a newer session command.
     @Volatile private var sessionCommandGeneration = 0L
     private val hdmiController by lazy { HdmiController(this) }
@@ -189,12 +190,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         if (hostServer == null) startTvHostServer()
         if (intent?.action == "RESUME_OTA_INSTALL") otaUpdater.resumePendingInstall()
-        if (sessionStatus == "IDLE" && uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
-            showStandbyScreen()
-        }
         if (!sessionRestoreStarted) {
+            // Never render an idle screen until Room has told us whether a session is active.
             sessionRestoreStarted = true
             restorePersistedSession()
+        } else if (sessionRestoreCompleted) {
+            renderCurrentFullScreenState()
         }
         refreshConfiguredOverlay()
         when (intent?.action) {
@@ -213,11 +214,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             "SHOW_TIMER_OVERLAY" -> {
                 timerOverlaySuppressed = false
-                when (sessionStatus) {
-                    "IDLE" -> showStandbyScreen()
-                    "EXPIRED" -> showLockScreen()
-                    else -> refreshConfiguredOverlay()
-                }
+                if (sessionRestoreCompleted) renderCurrentFullScreenState()
             }
             "TEST" -> {
                 // Keep setup clear during the preview; onPause() restores the HUD.
@@ -263,8 +260,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         .putBoolean("admin_connected", connected)
                         .apply()
                     mainHandler.post {
-                        if (sessionStatus == "IDLE" && uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
-                            removeStandbyScreen()
+                        if (sessionRestoreCompleted && sessionStatus == "IDLE" &&
+                            uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
                             showStandbyScreen()
                         }
                     }
@@ -413,9 +410,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     .putLong("config_updated_at", json.optLong("updatedAtEpoch", System.currentTimeMillis())).apply()
                 mainHandler.post {
                     refreshConfiguredOverlay()
-                    when (sessionStatus) {
-                        "IDLE" -> { removeStandbyScreen(); showStandbyScreen() }
-                        "EXPIRED" -> { removeLock(); showLockScreen() }
+                    // SYNC_CONFIG may arrive while MainActivity is still visible.
+                    // Configuration suppression always wins over an idle/expired redraw.
+                    if (sessionRestoreCompleted && !timerOverlaySuppressed) {
+                        renderCurrentFullScreenState()
                     }
                 }
             }
@@ -656,9 +654,33 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun renderCurrentFullScreenState() {
+        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
+            (uiState == TvUiState.SESSION_ACTIVE && sessionStatus == "IDLE")) {
+            // Also keep standby hidden while START/STOP persistence is in flight.
+            removeOverlayCard()
+            removeExistingStandbyIfAny()
+            return
+        }
+        when (sessionStatus) {
+            "RUNNING", "PAUSED" -> {
+                removeExistingStandbyIfAny()
+                refreshConfiguredOverlay()
+            }
+            "EXPIRED" -> {
+                removeOverlayCard()
+                showLockScreen()
+            }
+            else -> {
+                removeOverlayCard()
+                showStandbyScreen()
+            }
+        }
+    }
+
     private fun showStandbyScreen() {
-        // Both the UI state and persisted session status protect against delayed
-        // reconnect/config callbacks re-adding standby after START has been accepted.
+        // One guarded entry point for the new standby surface.
+        if (timerOverlaySuppressed || !sessionRestoreCompleted) return
         if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
             sessionStatus == "RUNNING" || sessionStatus == "PAUSED" || sessionStatus == "EXPIRED") return
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -880,12 +902,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "CONFIG_UPDATE" -> {
                     TvDisplayConfig.save(this, rawJson)
                     refreshConfiguredOverlay()
-                    if (sessionStatus == "IDLE") {
-                        removeStandbyScreen()
-                        showStandbyScreen()
-                    } else if (sessionStatus == "EXPIRED") {
-                        removeLock()
-                        showLockScreen()
+                    if (sessionRestoreCompleted && !timerOverlaySuppressed) {
+                        renderCurrentFullScreenState()
                     }
                     applyOverlayStyle(json, true)
                 }
@@ -930,15 +948,43 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun restorePersistedSession() {
+        val restoreGeneration = sessionCommandGeneration
         serviceScope.launch {
-            val state = sessionRepository.current(currentUnitId)
-            withContext(Dispatchers.Main) {
-                if (state != null) applySessionState(state)
+            try {
+                val state = sessionRepository.current(currentUnitId)
+                withContext(Dispatchers.Main) {
+                    // A START/STOP received during the Room read is newer than this snapshot.
+                    if (restoreGeneration != sessionCommandGeneration) {
+                        sessionRestoreCompleted = true
+                        return@withContext
+                    }
+                    sessionRestoreCompleted = true
+                    if (state != null) {
+                        applySessionState(state)
+                    } else {
+                        sessionStatus = "IDLE"
+                        remainingSec = 0L
+                        renderCurrentFullScreenState()
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.e("ElvanoSession", "Unable to restore persisted session; standby remains hidden", error)
+                withContext(Dispatchers.Main) {
+                    // Fail closed. An unknown persisted state must never be shown as idle/ready.
+                    sessionRestoreStarted = false
+                    sessionRestoreCompleted = false
+                    removeOverlayCard()
+                    removeExistingStandbyIfAny()
+                }
             }
         }
     }
 
     private fun startPersistedSession(label: String, seconds: Long, mode: String = "PAKET", startTimeMillis: Long = 0L) {
+        uiState = TvUiState.SESSION_ACTIVE
+        mainHandler.removeCallbacks(timerRunnable)
+        removeExistingStandbyIfAny()
+        removeOverlayCard()
         serviceScope.launch {
             val state = sessionRepository.start(currentUnitId, label, seconds, mode, startTimeMillis)
             withContext(Dispatchers.Main) { applySessionState(state, showOpening = true) }
@@ -955,6 +1001,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun applySessionState(state: SessionEntity, showOpening: Boolean = false) {
+        sessionRestoreCompleted = true
         sessionStartedAtEpoch = state.startedAtEpoch
         sessionEndAtEpoch = state.endAtEpoch
         sessionMode = if (state.mode.equals("OPEN", true)) "OPEN" else "PAKET"
@@ -1019,7 +1066,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     android.util.Log.e("ElvanoSession", "Standby HDMI policy failed; showing idle surface safely", error)
                     true
                 }
-                if (shouldShowStandby) showStandbyScreen() else removeStandbyScreen()
+                if (timerOverlaySuppressed || !sessionRestoreCompleted || !shouldShowStandby) {
+                    removeStandbyScreen()
+                } else {
+                    showStandbyScreen()
+                }
             }
         }
         overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
@@ -1193,24 +1244,20 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isTimerTest = false
         sessionMode = "PAKET"
         stopHudBlink()
-        mutateSession { sessionRepository.stop(currentUnitId) }
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         remainingSec = 0L
         isPaused = false
-        removeLock()
         removeOverlayCard()
-        val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-            .getBoolean("admin_connected", false)
-        uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
-        if (hdmiController.shouldReturnToStandby()) showStandbyScreen()
-        else removeStandbyScreen()
-        updateHeader("STANDBY")
+        removeExistingStandbyIfAny()
+        // The persisted IDLE result is the only event allowed to bring standby back.
+        mutateSession { sessionRepository.stop(currentUnitId) }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showLockScreen() {
+        if (timerOverlaySuppressed || !sessionRestoreCompleted) return
         uiState = TvUiState.SESSION_TIME_UP
         if (fullScreenSurface == FullScreenSurface.LOCK &&
             fullScreenView?.isAttachedToWindow == true) return
