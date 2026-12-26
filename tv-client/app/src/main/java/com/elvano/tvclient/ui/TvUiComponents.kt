@@ -69,14 +69,10 @@ object TvUiComponents {
         panel.addView(accentStrip, LinearLayout.LayoutParams(dp(3), dp(29)).apply {
             rightMargin = dp(7)
         })
-        val emblem = TextView(context).apply {
-            text = "ES"
-            textSize = 9f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setTextColor(Color.WHITE)
-            background = CutCornerDrawable(Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent)), accent, dp(6), dp(1))
+        val emblem = ImageView(context).apply {
+            setImageResource(R.drawable.elvano_emblem_es)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Emblem ES Elvano Station"
         }
         panel.addView(emblem, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(4) })
         val statusDot = View(context).apply {
