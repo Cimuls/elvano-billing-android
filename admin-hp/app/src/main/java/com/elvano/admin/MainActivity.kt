@@ -27,6 +27,7 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.media.AudioManager
+import android.media.AudioAttributes
 import android.media.ToneGenerator
 import android.speech.tts.TextToSpeech
 import android.Manifest
@@ -288,8 +289,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun initDashboard() {
         if (tts == null) tts = TextToSpeech(applicationContext) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) tts?.language = Locale("id", "ID")
+            if (status == TextToSpeech.SUCCESS) {
+                try {
+                    tts?.setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build())
+                    val idLanguage = tts?.setLanguage(Locale("id", "ID")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                    if (idLanguage == TextToSpeech.LANG_MISSING_DATA || idLanguage == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        val fallback = tts?.setLanguage(Locale.getDefault()) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                        ttsReady = fallback != TextToSpeech.LANG_MISSING_DATA && fallback != TextToSpeech.LANG_NOT_SUPPORTED
+                    } else {
+                        ttsReady = true
+                    }
+                    tts?.setSpeechRate(0.96f)
+                } catch (_: Exception) {
+                    ttsReady = false
+                }
+            } else {
+                ttsReady = false
+            }
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
