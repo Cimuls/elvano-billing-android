@@ -431,7 +431,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun scheduleOfflineBadge() {
         offlineBadgeRunnable?.let { mainHandler.removeCallbacks(it) }
         if (adminConnected || sessionStatus != "IDLE") return
-        val remaining = (lastAdminDisconnectedAt + 60_000L - System.currentTimeMillis()).coerceAtLeast(0L)
+        val offlineDuration = System.currentTimeMillis() - lastAdminDisconnectedAt
+        if (offlineDuration >= 60_000L) return
+        val remaining = 60_000L - offlineDuration
         val job = Runnable {
             offlineBadgeRunnable = null
             if (!adminConnected && sessionStatus == "IDLE") {
