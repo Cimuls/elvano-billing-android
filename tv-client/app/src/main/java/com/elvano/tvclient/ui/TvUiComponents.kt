@@ -140,7 +140,7 @@ object TvUiComponents {
     }
 
     fun createLockScreen(context: Context, unitId: Int, summary: String, config: TvDisplayConfig = TvDisplayConfig()): View {
-        val root = FrameLayout(context).apply { setBackgroundColor(ElvanoTheme.BgPrimary) }
+        val root = FrameLayout(context).apply { setBackgroundColor(ElvanoTheme.BgPrimary); setPadding(dpToPx(context, 48), dpToPx(context, 27), dpToPx(context, 48), dpToPx(context, 27)) }
         applyFullScreenBackground(root, config.expiredBackgroundBase64)
         addEdgeAccents(context, root)
         val panel = LinearLayout(context).apply {
@@ -169,7 +169,7 @@ object TvUiComponents {
             gravity=Gravity.CENTER_VERTICAL
             setPadding(dpToPx(context,24),0,0,0)
         }
-        details.addView(label(context,"UNIT "+unitId.toString().padStart(2,'0'),18f,ElvanoTheme.LimeGreen,true).apply {
+        details.addView(label(context,"UNIT "+unitId.toString().padStart(2,'0'),22f,ElvanoTheme.LimeGreen,true).apply {
             background=CutCornerDrawable(ElvanoTheme.BgPrimary,ElvanoTheme.LimeGreenDark,dpToPx(context,8),dpToPx(context,1))
             setPadding(dpToPx(context,12),dpToPx(context,7),dpToPx(context,12),dpToPx(context,7))
         },LinearLayout.LayoutParams(-2,-2))
@@ -177,8 +177,13 @@ object TvUiComponents {
             typeface=Typeface.create("sans-serif-black",Typeface.BOLD)
             setPadding(0,dpToPx(context,13),0,dpToPx(context,9))
         })
+        details.addView(label(context,"00:00:00",76f,ElvanoTheme.TextPrimary,true).apply {
+            typeface=Typeface.create("monospace",Typeface.BOLD)
+            if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
+            setPadding(0,0,0,dpToPx(context,12))
+        })
         if (summary.isNotBlank()) details.addView(label(context,summary,19f,Color.WHITE,true).apply { setPadding(0,0,0,dpToPx(context,12)) })
-        details.addView(label(context,config.expiredMessage.ifBlank { "Silakan ke kasir untuk melanjutkan bermain atau periksa barang bawaan Anda." },20f,ElvanoTheme.TextSecondary))
+        details.addView(label(context,"Hubungi kasir untuk tambah waktu • Cek barang bawaan Anda",20f,ElvanoTheme.TextSecondary))
         panel.addView(details,LinearLayout.LayoutParams(0,-2,1f))
         root.addView(panel,FrameLayout.LayoutParams(
             (context.resources.displayMetrics.widthPixels*.88f).toInt().coerceAtMost(dpToPx(context,900)),-2,Gravity.CENTER))
