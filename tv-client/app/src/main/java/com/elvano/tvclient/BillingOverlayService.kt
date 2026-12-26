@@ -169,14 +169,29 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
      */
     private fun startTvHostServer() {
         try {
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putBoolean("websocket_listening", false)
+                .putBoolean("websocket_failed", false)
+                .putBoolean("admin_connected", false)
+                .apply()
             val host = TvHostWebSocketServer(
                 port = 8080,
-                unitIdProvider = { currentUnitId }
-            ) { connection, message ->
-                mainHandler.post { handleHostCommand(connection, message) }
-            }
+                unitIdProvider = { currentUnitId },
+                onCommand = { connection, message ->
+                    mainHandler.post { handleHostCommand(connection, message) }
+                },
+                onConnectionChanged = { connected ->
+                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                        .putBoolean("admin_connected", connected)
+                        .apply()
+                }
+            )
             hostServer = host
             host.start()
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putBoolean("websocket_listening", true)
+                .putBoolean("websocket_failed", false)
+                .apply()
             registerNsdService()
         } catch (error: Exception) {
             hostServer = null
