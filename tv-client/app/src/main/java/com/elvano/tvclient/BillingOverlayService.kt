@@ -807,9 +807,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun currentCostText(): String {
         val config = TvDisplayConfig.load(this)
         val rate = when (currentUnitId) {
-            in 1..4 -> config.ratePs3PerHour
-            5 -> config.ratePs4PerHour
-            else -> config.rateSteamDeckPerHour
+            1 -> config.rateUnit1PerHour
+            2 -> config.rateUnit2PerHour
+            3 -> config.rateUnit3PerHour
+            4 -> config.rateUnit4PerHour
+            5 -> config.rateUnit5PerHour
+            else -> config.rateUnit6PerHour
         }
         val elapsed = if (sessionMode == "OPEN") remainingSec else (sessionTotalSec - remainingSec).coerceAtLeast(0L)
         val halfHours = kotlin.math.ceil(elapsed / 1800.0).toLong()
