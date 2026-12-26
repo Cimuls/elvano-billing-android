@@ -1,5 +1,6 @@
 package com.elvano.tvclient.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -17,9 +18,9 @@ data class SessionEntity(
     val updatedAtEpoch: Long,
     val revision: Long,
     /** PAKET counts down to endAtEpoch; OPEN counts up without a synthetic end time. */
-    val mode: String = "PAKET",
-    val accumulatedPausedMillis: Long = 0L,
-    val pausedAtEpoch: Long = 0L
+    @ColumnInfo(defaultValue = "'PAKET'") val mode: String = "PAKET",
+    @ColumnInfo(defaultValue = "0") val accumulatedPausedMillis: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val pausedAtEpoch: Long = 0L
 ) {
     fun remainingMs(nowEpoch: Long = System.currentTimeMillis()): Long = when {
         mode == "OPEN" && status == "PAUSED" -> 0L
