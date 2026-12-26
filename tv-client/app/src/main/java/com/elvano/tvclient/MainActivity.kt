@@ -51,6 +51,8 @@ class MainActivity : AppCompatActivity() {
     private val readinessHandler = Handler(Looper.getMainLooper())
     private var isActivityResumed = false
     private var waitingForOverlayPermission = false
+    // True only when the explicit 15-second preview button initiated the Activity exit.
+    private var closingForTimerTest = false
     private val readinessRefresh = object : Runnable {
         override fun run() {
             updateReadiness()
@@ -376,7 +378,8 @@ class MainActivity : AppCompatActivity() {
             action = "TEST"; putExtra("unit_id", unit); putExtra("seconds", 15L)
         }
         startOverlayService(intent)
-        // Close setup for the preview; onPause() restores the overlay in the safe corner.
+        // Mark this as an intentional preview exit; ordinary app exit must never launch a test.
+        closingForTimerTest = true
         finish()
     }
 
@@ -393,11 +396,11 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
-    private fun setConfigOverlaySuppressed(hidden: Boolean) {
+    private fun setConfigOverlaySuppressed(hidden: Boolean, actionOverride: String? = null) {
         // Do not start the foreground service merely because an unconfigured TV opened setup.
         if (!isServiceRunning()) return
         val intent = Intent(this, BillingOverlayService::class.java).apply {
-            action = if (hidden) "HIDE_TIMER_OVERLAY" else "SHOW_TIMER_OVERLAY"
+            action = actionOverride ?: if (hidden) "HIDE_TIMER_OVERLAY" else "SHOW_TIMER_OVERLAY"
             putExtra("unit_id", prefs.getInt("unit_id", 1))
         }
         try { startService(intent) } catch (_: Exception) { }
@@ -443,8 +446,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
-        // Restore the TV surface only after configuration has left the screen.
-        setConfigOverlaySuppressed(false)
+        // Normal exit restores only the real billing state. The TEST action is allowed
+        // to show its preview only when the dedicated test button explicitly requested it.
+        val action = if (closingForTimerTest) "SHOW_TIMER_OVERLAY" else "CLOSE_CONFIG"
+        closingForTimerTest = false
+        setConfigOverlaySuppressed(false, action)
         super.onStop()
     }
 
