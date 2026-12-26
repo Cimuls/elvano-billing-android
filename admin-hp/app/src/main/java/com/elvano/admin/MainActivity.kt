@@ -117,6 +117,82 @@ private class HudPanelDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+private const val ENABLE_FNB_TAB = false
+
+private enum class CashierTab(val route: String, val label: String, val icon: String) {
+    UNIT("unit", "Unit", "unit"),
+    HISTORY("riwayat", "Riwayat", "history"),
+    SETTINGS("pengaturan", "Pengaturan", "settings"),
+    PACKAGE("paket", "Paket", "package")
+}
+
+/** Simple vector-style icons drawn at runtime: active = filled, inactive = outlined. */
+private class CashierNavIcon(
+    private val kind: String,
+    private val active: Boolean,
+    private val activeColor: Int,
+    private val inactiveColor: Int
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        val side = minOf(b.width(), b.height()).toFloat()
+        val save = canvas.save()
+        canvas.translate(b.left + (b.width()-side)/2f, b.top + (b.height()-side)/2f)
+        canvas.scale(side/24f, side/24f)
+        paint.color = if (active) activeColor else inactiveColor
+        paint.strokeWidth = 1.9f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        paint.style = if (active) Paint.Style.FILL else Paint.Style.STROKE
+        val p = Path()
+        when (kind) {
+            "unit" -> {
+                p.moveTo(3f,11f); p.lineTo(12f,3.5f); p.lineTo(21f,11f)
+                p.lineTo(19f,11f); p.lineTo(19f,20f); p.lineTo(5f,20f); p.lineTo(5f,11f); p.close()
+                if (active) canvas.drawPath(p,paint) else canvas.drawPath(p,paint)
+                paint.style = if(active) Paint.Style.FILL else Paint.Style.STROKE
+                paint.color = if(active) 0xFF080B12.toInt() else inactiveColor
+                canvas.drawRoundRect(RectF(10f,13f,14f,20f),1f,1f,paint)
+            }
+            "history" -> {
+                canvas.drawCircle(12f,12f,9f,paint)
+                paint.style = Paint.Style.STROKE
+                paint.color = if(active) 0xFF080B12.toInt() else inactiveColor
+                canvas.drawLine(12f,7f,12f,12f,paint)
+                canvas.drawLine(12f,12f,16f,14f,paint)
+            }
+            "settings" -> {
+                canvas.drawCircle(12f,12f,8.5f,paint)
+                paint.style = Paint.Style.STROKE
+                paint.color = if(active) 0xFF080B12.toInt() else inactiveColor
+                canvas.drawCircle(12f,12f,3f,paint)
+                paint.color = if(active) activeColor else inactiveColor
+                paint.strokeWidth = 2.6f
+                for (i in 0..7) {
+                    val a = Math.toRadians(i*45.0)
+                    val x1 = 12f + kotlin.math.cos(a).toFloat()*9f
+                    val y1 = 12f + kotlin.math.sin(a).toFloat()*9f
+                    val x2 = 12f + kotlin.math.cos(a).toFloat()*11f
+                    val y2 = 12f + kotlin.math.sin(a).toFloat()*11f
+                    canvas.drawLine(x1,y1,x2,y2,paint)
+                }
+            }
+            else -> {
+                canvas.drawRoundRect(RectF(3f,5f,21f,19f),3f,3f,paint)
+                paint.style = Paint.Style.STROKE
+                paint.color = if(active) 0xFF080B12.toInt() else inactiveColor
+                canvas.drawLine(3f,10f,21f,10f,paint)
+            }
+        }
+        canvas.restoreToCount(save)
+    }
+    override fun setAlpha(alpha: Int) { paint.alpha=alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter=colorFilter; invalidateSelf() }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 data class UnitState(
     val id: Int,
     val label: String,
@@ -139,7 +215,7 @@ class MainActivity : AppCompatActivity() {
         UnitState(2, "PS3", 5000),
         UnitState(3, "PS3", 5000),
         UnitState(4, "PS3", 5000),
-        UnitState(5, "PS4", 5000),
+        UnitState(5, "PS4", 7000),
         UnitState(6, "Steam Deck", 7000)
     )
     private lateinit var tvConnections: TvDirectConnectionManager
@@ -184,129 +260,306 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var navHost: FrameLayout
     private lateinit var navBar: LinearLayout
-    private val navScreens = mutableMapOf<Int, View>()
-    private val navButtons = mutableMapOf<Int, LinearLayout>()
-    private var activeTab = 0
+    private val navScreens = mutableMapOf<CashierTab, View>()
+    private val navButtons = mutableMapOf<CashierTab, LinearLayout>()
+    private var activeTab = CashierTab.UNIT
+    private val visibleTabs: List<CashierTab>
+        get() = CashierTab.values().filter { it != CashierTab.PACKAGE || ENABLE_FNB_TAB }
 
     private fun initDashboard() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(8,13,23)) }
-        navHost = FrameLayout(this).apply { setBackgroundColor(Color.rgb(8,13,23)) }
-        root.addView(navHost, LinearLayout.LayoutParams(-1,0,1f))
-        navBar = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setBackgroundColor(Color.rgb(12,20,33)) }
-        root.addView(navBar, LinearLayout.LayoutParams(-1,dp(68)))
-        navScreens[0] = buildUnitTab()
-        navScreens[1] = buildHistoryTab()
-        navScreens[2] = buildSettingsTab()
-        navScreens.values.forEach { navHost.addView(it,FrameLayout.LayoutParams(-1,-1)) }
-        addNavButton(0,"Unit","⌂")
-        addNavButton(1,"Riwayat","◷")
-        addNavButton(2,"Pengaturan","⚙")
-        selectNavTab(0)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(8, 11, 18))
+        }
+        navHost = FrameLayout(this).apply { setBackgroundColor(Color.rgb(8, 11, 18)) }
+        root.addView(navHost, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        navBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.rgb(8, 11, 18))
+            setPadding(dp(4), 0, dp(4), 0)
+            elevation = dp(8).toFloat()
+        }
+        // Subtle top divider, independent from the navigation items.
+        val navContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(8, 11, 18))
+            addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(35, 45, 61)) },
+                LinearLayout.LayoutParams(-1, dp(1)))
+            addView(navBar, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        root.addView(navContainer, LinearLayout.LayoutParams(-1, dp(68)))
+
+        visibleTabs.forEach { tab ->
+            val screen = when (tab) {
+                CashierTab.UNIT -> buildUnitTab()
+                CashierTab.HISTORY -> buildHistoryTab()
+                CashierTab.SETTINGS -> buildSettingsTab()
+                CashierTab.PACKAGE -> buildPackageTab()
+            }
+            navScreens[tab] = screen
+            navHost.addView(screen, FrameLayout.LayoutParams(-1, -1))
+        }
+        visibleTabs.forEach { tab -> addNavButton(tab) }
+        selectNavTab(CashierTab.UNIT)
         setContentView(root)
     }
 
     private fun buildUnitTab(): View {
-        val grid=GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,13,23)); setPadding(dp(8),dp(8),dp(8),dp(8)) }
-        units.forEachIndexed { index,unit ->
-            val lp=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply { width=0; height=0; setMargins(dp(4),dp(4),dp(4),dp(4)) }
-            grid.addView(buildUnitCard(unit),lp)
+        val grid = GridLayout(this).apply {
+            columnCount = 2
+            rowCount = 3
+            setBackgroundColor(Color.rgb(8, 11, 18))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        units.forEachIndexed { index, unit ->
+            val lp = GridLayout.LayoutParams(
+                GridLayout.spec(index / 2, 1, 1f),
+                GridLayout.spec(index % 2, 1, 1f)
+            ).apply {
+                width = 0
+                height = 0
+                setMargins(dp(4), dp(4), dp(4), dp(4))
+            }
+            grid.addView(buildUnitCard(unit), lp)
         }
         return grid
     }
 
-    private fun addNavButton(index:Int,label:String,glyph:String) {
-        val item=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; isClickable=true; isFocusable=true; minimumHeight=dp(48); setOnClickListener { selectNavTab(index) } }
-        item.addView(TextView(this).apply { text=glyph; textSize=21f; gravity=Gravity.CENTER; includeFontPadding=false },LinearLayout.LayoutParams(-1,dp(29)))
-        item.addView(TextView(this).apply { text=label; textSize=10f; typeface=Typeface.DEFAULT_BOLD; gravity=Gravity.CENTER; includeFontPadding=false },LinearLayout.LayoutParams(-1,dp(18)))
-        navBar.addView(item,LinearLayout.LayoutParams(0,-1,1f)); navButtons[index]=item
-    }
-
-    private fun selectNavTab(index:Int) {
-        activeTab=index
-        navScreens.forEach { (key,view) -> view.visibility=if(key==index) View.VISIBLE else View.GONE }
-        navButtons.forEach { (key,item) ->
-            val on=key==index
-            item.setBackground(rounded(if(on) Color.rgb(22,48,69) else Color.TRANSPARENT,10,if(on) ElvanoTheme.ElectricBlueGlow else Color.TRANSPARENT))
-            (item.getChildAt(0) as TextView).setTextColor(if(on) ElvanoTheme.LimeGreen else ElvanoTheme.TextMuted)
-            (item.getChildAt(1) as TextView).setTextColor(if(on) ElvanoTheme.TextPrimary else ElvanoTheme.TextMuted)
+    private fun addNavButton(tab: CashierTab) {
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
+            contentDescription = tab.label
+            setPadding(dp(2), dp(3), dp(2), dp(3))
+            setOnClickListener { selectNavTab(tab) }
         }
-        if(index==1) refreshHistoryTab()
+        val icon = ImageView(this).apply {
+            tag = "nav_icon"
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+        }
+        item.addView(icon, LinearLayout.LayoutParams(dp(25), dp(25)))
+        val label = TextView(this).apply {
+            tag = "nav_label"
+            text = tab.label
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
+            isSingleLine = true
+        }
+        item.addView(label, LinearLayout.LayoutParams(-1, dp(17)))
+        navBar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        navButtons[tab] = item
     }
 
-    private fun buildHistoryTab():View {
-        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(8)); setBackgroundColor(Color.rgb(8,13,23)) }
-        panel.addView(TextView(this).apply { tag="income_today"; textSize=18f; typeface=Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen); setPadding(dp(12),dp(12),dp(12),dp(12)); background=HudPanelDrawable(Color.rgb(13,35,44),Color.rgb(54,83,112),ElvanoTheme.LimeGreen,resources.displayMetrics.density) })
-        val filters=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; setPadding(0,dp(8),0,dp(8)) }
-        filters.addView(actionButton("TANGGAL",ElvanoTheme.ElectricBlue) { chooseHistoryDate() },LinearLayout.LayoutParams(0,dp(42),1f).apply { rightMargin=dp(6) })
-        val spinner=Spinner(this).apply {
-            tag="unit_filter"
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit")+units.map { "Unit "+it.id+" · "+it.label })
-            onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent:AdapterView<*>?) {}
-                override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) { historyUnitFilter=position; refreshHistoryTab() }
+    private fun selectNavTab(tab: CashierTab) {
+        if (!navScreens.containsKey(tab)) return
+        // SingleTop behavior: never create a second screen; tapping the active tab is a no-op.
+        if (activeTab == tab && navScreens[tab]?.visibility == View.VISIBLE) return
+        activeTab = tab
+        navScreens.forEach { (route, screen) ->
+            screen.visibility = if (route == tab) View.VISIBLE else View.GONE
+        }
+        navButtons.forEach { (route, item) ->
+            val selected = route == tab
+            val icon = item.findViewWithTag<ImageView>("nav_icon")
+            val label = item.findViewWithTag<TextView>("nav_label")
+            icon?.setImageDrawable(CashierNavIcon(
+                route.icon, selected, Color.rgb(8, 102, 255), Color.rgb(145, 154, 169)
+            ))
+            label?.setTextColor(if (selected) Color.rgb(8, 102, 255) else Color.rgb(145, 154, 169))
+            item.background = if (selected) rounded(Color.rgb(15, 27, 45), 10, Color.TRANSPARENT) else null
+        }
+        if (tab == CashierTab.HISTORY) refreshHistoryTab()
+    }
+
+    override fun onBackPressed() {
+        if (activeTab != CashierTab.UNIT) {
+            selectNavTab(CashierTab.UNIT)
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    private fun buildHistoryTab(): View {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(8, 11, 18))
+        }
+        panel.addView(TextView(this).apply {
+            tag = "income_today"
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(183, 255, 0))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = HudPanelDrawable(Color.rgb(13, 35, 44), Color.rgb(54, 83, 112),
+                Color.rgb(8, 102, 255), resources.displayMetrics.density)
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        val filters = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        filters.addView(actionButton("TANGGAL", Color.rgb(8, 102, 255)) { chooseHistoryDate() }.apply { tag = "history_date_button" },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6) })
+        val spinner = Spinner(this).apply {
+            tag = "unit_filter"
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Semua unit") + units.map { "Unit " + it.id + " · " + it.label })
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    historyUnitFilter = position
+                    refreshHistoryTab()
+                }
             }
         }
-        filters.addView(spinner,LinearLayout.LayoutParams(0,dp(42),1f)); panel.addView(filters)
-        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; tag="transaction_list" }
-        panel.addView(ScrollView(this).apply { isFillViewport=true; addView(list) },LinearLayout.LayoutParams(-1,0,1f))
+        filters.addView(spinner, LinearLayout.LayoutParams(0, dp(42), 1f))
+        panel.addView(filters)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "transaction_list" }
+        panel.addView(ScrollView(this).apply { isFillViewport = true; addView(list) },
+            LinearLayout.LayoutParams(-1, 0, 1f))
         return panel
     }
 
-    private var historyDate = java.text.SimpleDateFormat("yyyy-MM-dd",Locale.US).format(java.util.Date())
+    private var historyDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
     private var historyUnitFilter = 0
 
     private fun chooseHistoryDate() {
-        val cal=Calendar.getInstance()
-        DatePickerDialog(this,{ _,year,month,day ->
-            historyDate=String.format(Locale.US,"%04d-%02d-%02d",year,month+1,day)
+        val parts = historyDate.split("-").mapNotNull { it.toIntOrNull() }
+        val year = parts.getOrNull(0) ?: Calendar.getInstance().get(Calendar.YEAR)
+        val month = ((parts.getOrNull(1) ?: 1) - 1).coerceIn(0, 11)
+        val day = parts.getOrNull(2) ?: 1
+        DatePickerDialog(this, { _, y, m, d ->
+            historyDate = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
             refreshHistoryTab()
-        },cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
+        }, year, month, day).show()
     }
 
     private fun refreshHistoryTab() {
-        val panel=navScreens[1] as? LinearLayout ?: return
-        panel.findViewWithTag<TextView>("income_today")?.text="PENDAPATAN HARI INI\n"+rupiah(db.todayIncome())
-        val list=panel.findViewWithTag<LinearLayout>("transaction_list") ?: return
+        val panel = navScreens[CashierTab.HISTORY] as? LinearLayout ?: return
+        panel.findViewWithTag<TextView>("income_today")?.text =
+            "PENDAPATAN HARI INI\n" + rupiah(db.todayIncome())
+        panel.findViewWithTag<Button>("history_date_button")?.text = historyDate
+        val list = panel.findViewWithTag<LinearLayout>("transaction_list") ?: return
         list.removeAllViews()
-        val rows=db.transactionsForDate(historyDate,historyUnitFilter)
-        if(rows.isEmpty()) list.addView(TextView(this).apply { text="Belum ada transaksi."; setTextColor(ElvanoTheme.TextSecondary); gravity=Gravity.CENTER; setPadding(dp(12),dp(28),dp(12),dp(28)) })
+        val rows = db.transactionsForDate(historyDate, historyUnitFilter)
+        if (rows.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "Belum ada transaksi."
+                setTextColor(ElvanoTheme.TextSecondary)
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(28), dp(12), dp(28))
+            })
+        }
         rows.forEach { row ->
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(10),dp(12),dp(10)); background=HudPanelDrawable(Color.rgb(15,25,40),Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density) }
-            card.addView(TextView(this).apply { text=row.first+" • "+rupiah(row.fourth); textSize=12f; typeface=Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen) })
-            card.addView(TextView(this).apply { text=row.second+" • "+row.third; textSize=10f; setTextColor(Color.WHITE); setPadding(0,dp(4),0,0) })
-            list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(6) })
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = HudPanelDrawable(Color.rgb(15, 25, 40), Color.rgb(48, 73, 100),
+                    Color.rgb(8, 102, 255), resources.displayMetrics.density)
+            }
+            card.addView(TextView(this).apply {
+                text = row.first + " • " + rupiah(row.fourth)
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(183, 255, 0))
+            })
+            card.addView(TextView(this).apply {
+                text = row.second + " • " + row.third
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(4), 0, 0)
+            })
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
     }
 
-    private fun buildSettingsTab():View {
-        val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(Color.rgb(8,13,23)) }
-        fun row(title:String,subtitle:String,action:()->Unit) {
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(14),dp(12),dp(14),dp(12)); background=HudPanelDrawable(Color.rgb(16,27,43),Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density); isClickable=true; isFocusable=true; setOnClickListener { action() } }
-            card.addView(TextView(this).apply { text=title; textSize=12f; typeface=Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
-            card.addView(TextView(this).apply { text=subtitle; textSize=10f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0,dp(3),0,0) })
-            panel.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+    private fun buildSettingsTab(): View {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(Color.rgb(8, 11, 18))
         }
-        row("TARIF PER JAM","Edit tarif masing-masing unit",::showHourlyRateEditor)
-        row("PESAN PEMBUKA","Edit teks pesan saat sesi dimulai",{ showMessageEditor("opening") })
-        row("PESAN PENUTUP","Edit teks pesan saat sesi berakhir",{ showMessageEditor("closing") })
-        row("TEMA TV","Pengaturan tampilan overlay",::showOverlayStyleDialog)
-        row("PAIRING IP","Koneksi IP masing-masing TV",::showTvConnectionsDialog)
-        row("PENGATURAN LANJUTAN","PIN, peringatan, dan branding",::showSettingsMenu)
-        return ScrollView(this).apply { isFillViewport=true; addView(panel) }
+        fun row(title: String, subtitle: String, action: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = HudPanelDrawable(Color.rgb(16, 27, 43), Color.rgb(48, 73, 100),
+                    Color.rgb(8, 102, 255), resources.displayMetrics.density)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+            card.addView(TextView(this).apply {
+                text = title; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+            })
+            card.addView(TextView(this).apply {
+                text = subtitle; textSize = 10f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(3), 0, 0)
+            })
+            panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        row("TARIF PER JAM", "PS3 Rp5.000/jam • PS4 & Steam Deck Rp7.000/jam", ::showHourlyRateEditor)
+        row("PESAN PEMBUKA", "Edit teks pengumuman saat sesi dimulai", { showMessageEditor("opening") })
+        row("PESAN PENUTUP", "Edit teks pengumuman saat sesi berakhir", { showMessageEditor("closing") })
+        row("TEMA TV", "Atur tampilan overlay TV", ::showOverlayStyleDialog)
+        row("PAIRING IP", "Android TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
+        row("PENGATURAN LANJUTAN", "PIN, peringatan, dan branding", ::showSettingsMenu)
+        return ScrollView(this).apply { isFillViewport = true; addView(panel) }
+    }
+
+    private fun buildPackageTab(): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.rgb(8, 11, 18))
+            addView(TextView(this@MainActivity).apply {
+                text = "PAKET / F&B"
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(183, 255, 0))
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Fitur pesanan snack dan paket akan tersedia di sini."
+                textSize = 12f
+                setTextColor(ElvanoTheme.TextSecondary)
+            })
+        }
     }
 
     private fun showHourlyRateEditor() {
-        val panel=settingsPanel()
-        val fields=linkedMapOf<UnitState,EditText>()
-        units.forEach { unit -> fields[unit]=settingsField(panel,"UNIT "+unit.id+" · "+unit.label,"Tarif per jam",unit.hourlyRate.toString(),true) }
-        val dialog=AlertDialog.Builder(this).setTitle("TARIF PER JAM").setView(ScrollView(this).apply { addView(panel) }).setPositiveButton("SIMPAN",null).setNegativeButton("BATAL",null).create()
+        val panel = settingsPanel()
+        val fields = linkedMapOf<UnitState, EditText>()
+        units.forEach { unit ->
+            fields[unit] = settingsField(panel, "UNIT " + unit.id + " · " + unit.label,
+                "Tarif per jam", unit.hourlyRate.toString(), true)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("TARIF PER JAM")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setPositiveButton("SIMPAN", null).setNegativeButton("BATAL", null).create()
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
-                if(fields.values.any { (it.text.toString().toIntOrNull() ?: -1)<0 }) { Toast.makeText(this,"Periksa tarif",Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-                val edit=getSharedPreferences("billing_rates",MODE_PRIVATE).edit()
-                fields.forEach { (unit,field) -> unit.hourlyRate=field.text.toString().toInt(); edit.putInt("unit_"+unit.id,unit.hourlyRate) }
-                edit.apply(); dialog.dismiss()
+                if (fields.values.any { (it.text.toString().toIntOrNull() ?: -1) < 0 }) {
+                    Toast.makeText(this, "Periksa tarif", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val edit = getSharedPreferences("billing_rates", MODE_PRIVATE).edit()
+                fields.forEach { (unit, field) ->
+                    unit.hourlyRate = field.text.toString().toInt()
+                    edit.putInt("unit_" + unit.id, unit.hourlyRate)
+                }
+                edit.apply()
+                dialog.dismiss()
             }
         }
         dialog.show()
