@@ -255,6 +255,7 @@ class MainActivity : AppCompatActivity() {
     private val announcedExpiry = mutableSetOf<Int>()
     private val pendingStopReasons = mutableMapOf<Int, String>()
     private val pendingStartUnits = mutableSetOf<Int>()
+    private val openUnitDialogs = mutableSetOf<String>()
     private val tvVersions = mutableMapOf<Int, String>()
     private val tvOtaStates = mutableMapOf<Int, String>()
     private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
@@ -269,7 +270,8 @@ class MainActivity : AppCompatActivity() {
         val control: Button,
         val syncStatus: TextView,
         val cost: TextView,
-        val more: Button
+        val more: Button,
+        val hdmi: Button
     )
     private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int)
     private data class HistoryDisplayItem(
@@ -1004,14 +1006,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val control = actionButton(if (unit.isRunning) "+ Waktu" else "+ MULAI", ElvanoTheme.ElectricBlue) {
-            if (unit.isRunning) {
-                addTime(unit, 900L)
-            } else if (!unit.isOnline) {
-                val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE)
-                    .getString("unit_" + unit.id + "_ip", "").orEmpty()
-                if (savedIp.isNotBlank()) tvConnections.connect(unit.id, savedIp)
-                Toast.makeText(this@MainActivity, "Menghubungkan Unit " + unit.id, Toast.LENGTH_SHORT).show()
-            } else when {
+            when {
+                unit.isRunning && unit.mode == "OPEN" -> showSessionActions(unit)
+                unit.isRunning -> addTime(unit, 900L)
+                !unit.isOnline -> showUnitConnectionOptions(unit)
                 unit.hasExpired -> {
                     unit.hasExpired = false
                     unit.lastPrice = 0L
@@ -1025,17 +1023,16 @@ class MainActivity : AppCompatActivity() {
             minHeight = dp(44); minimumHeight = dp(44)
             setPadding(dp(5), 0, dp(5), 0)
         }
-        val more = actionButton("•••", ElvanoTheme.BgAlternative) {
-            if (unit.isRunning) showSessionActions(unit)
-            else if (!unit.isOnline) {
-                val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE)
-                    .getString("unit_" + unit.id + "_ip", "").orEmpty()
-                if (savedIp.isNotBlank()) tvConnections.connect(unit.id, savedIp)
-            } else showStartDialog(unit)
+        val more = actionButton("⋯", ElvanoTheme.BgAlternative) {
+            if (unit.isRunning) showSessionActions(unit) else showUnitOptions(unit)
         }.apply {
             textSize = 13f
             minHeight = dp(44); minimumHeight = dp(44)
             setPadding(dp(4), 0, dp(4), 0)
+            isFocusable = false
+            isFocusableInTouchMode = false
+            background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
+            backgroundTintList = null
         }
         actions.addView(control, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) })
         actions.addView(more, LinearLayout.LayoutParams(0, dp(46), 0.42f))
@@ -1058,9 +1055,13 @@ class MainActivity : AppCompatActivity() {
             textSize = 11f
             minHeight = dp(34); minimumHeight = dp(34)
             setPadding(dp(4), 0, dp(4), 0)
+            isFocusable = false
+            isFocusableInTouchMode = false
+            background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
+            backgroundTintList = null
         }
         card.addView(hdmiControl, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
-        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, more)
+        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, more, hdmiControl)
         updateUnitUI(unit)
         return card
     }
@@ -1813,7 +1814,11 @@ class MainActivity : AppCompatActivity() {
             if (unit.hasExpired || !unit.isOnline) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
             16, border
         )
-        v.control.text = if (unit.isRunning) "+ Waktu" else actionLabel
+        v.control.text = when {
+            unit.isRunning && unit.mode == "OPEN" -> "Kelola Sesi"
+            unit.isRunning -> "+ Waktu"
+            else -> actionLabel
+        }
         v.more.text = if (unit.isRunning) "•••" else "⋯"
         v.control.setTextColor(when (actionFill) {
             ElvanoTheme.LimeGreen, ElvanoTheme.FoxOrange -> ElvanoTheme.OnAccent
@@ -1821,6 +1826,14 @@ class MainActivity : AppCompatActivity() {
         })
         v.control.background = brandedButtonBackground(actionFill)
         v.control.backgroundTintList = null
+        v.hdmi.isEnabled = unit.isOnline
+        v.hdmi.alpha = if (unit.isOnline) 1f else 0.38f
+        v.hdmi.background = rounded(
+            if (unit.isOnline) ElvanoTheme.BgAlternative else ElvanoTheme.BgPrimary,
+            10,
+            if (unit.isOnline) ElvanoTheme.Border else ElvanoTheme.BgAlternative
+        )
+        v.hdmi.backgroundTintList = null
     }
 
     private fun sendOverlayStyleToUnit(unitId: Int) {
