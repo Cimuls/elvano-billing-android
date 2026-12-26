@@ -1775,28 +1775,7 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        if (requestCode != 7102) return
-        try {
-            val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
-                ?: throw IllegalArgumentException("Gambar tidak dapat dibaca")
-            val maxSide = 1280
-            val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
-            val resized = if (scale < 1f) Bitmap.createScaledBitmap(
-                bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
-                (bitmap.height * scale).toInt().coerceAtLeast(1), true
-            ) else bitmap
-            val output = java.io.ByteArrayOutputStream()
-            resized.compress(Bitmap.CompressFormat.JPEG, 78, output)
-            val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-            val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
-            val old = try { JSONObject(prefs.getString(pendingMessageType, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-            pendingImageBase64 = encoded
-            old.put("imageBase64", encoded)
-            prefs.edit().putString(pendingMessageType, old.toString()).apply()
-            Toast.makeText(this, "Gambar dipilih. Buka kembali pengaturan pesan lalu simpan.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal memuat gambar: ${e.message}", Toast.LENGTH_LONG).show()
-        }
+        return
     }
 
     private fun sendSavedDisplayMessage(unitId: Int, type: String, action: String) {
