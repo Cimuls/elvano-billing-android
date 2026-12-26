@@ -350,8 +350,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,11,18)); setPadding(dp(8),dp(8),dp(8),dp(8)) }
-        fun params(index:Int)=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply{width=0;height=0;setMargins(dp(4),dp(4),dp(4),dp(4))}
+        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,11,18)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
+        fun params(index:Int)=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply{width=0;height=0;setMargins(dp(6),dp(6),dp(6),dp(6))}
         repeat(6){index->
             val skeleton=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(Color.rgb(21,27,39),12,Color.rgb(39,52,72))
@@ -906,7 +906,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
         card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
-        card.addView(control, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(6) })
+        card.addView(control, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control)
         updateUnitUI(unit)
         return card
