@@ -416,19 +416,28 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
         val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
         val card = TvUiComponents.createOverlayCard(this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status)
-        val warning = status == "WARNING"
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = if (warning) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; x = if (warning) 0 else dp(52); y = dp(48) }
+        ).apply {
+            // Keep the timer anchored to the top-right on every TV and in every timer state.
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(12)
+            y = dp(12)
+        }
         removeOverlayCard()
         overlayView = card
         tvHeader = card.findViewWithTag("tv_header")
         tvStatus = card.findViewWithTag("tv_status")
         tvTimer = card.findViewWithTag("tv_timer")
-        try { windowManager.addView(card, params) } catch (_: Exception) { overlayView = null }
+        try {
+            windowManager.addView(card, params)
+        } catch (error: Exception) {
+            android.util.Log.e("ElvanoOverlay", "Failed to attach timer overlay. Check display-over-other-apps permission and TV firmware.", error)
+            overlayView = null
+        }
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
