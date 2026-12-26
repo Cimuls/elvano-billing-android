@@ -124,8 +124,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
                 .getInt("unit_id", currentUnitId)
         }
+        // Set visibility state before the normal refresh path to avoid a one-frame flash.
+        when (intent?.action) {
+            "HIDE_TIMER_OVERLAY" -> timerOverlaySuppressed = true
+            "SHOW_TIMER_OVERLAY", "TEST" -> timerOverlaySuppressed = false
+        }
         if (hostServer == null) startTvHostServer()
-        if (sessionStatus == "IDLE") {
+        if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
             removeStandbyScreen()
             showStandbyScreen()
         }
