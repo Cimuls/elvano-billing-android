@@ -87,8 +87,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val setupConfig = TvDisplayConfig.load(this)
-        val setupMascotBytes = try { Base64.decode(setupConfig.standbyMascotBase64, Base64.DEFAULT) } catch (_: Exception) { null }
-        val setupMascotBitmap = setupMascotBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val setupMascotBitmap = decodeScaledBitmap(setupConfig.standbyMascotBase64)
         val mascotView: View = if (setupMascotBitmap != null) ImageView(this).apply {
             setImageBitmap(setupMascotBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -111,8 +110,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val setupLogoBytes = try { Base64.decode(setupConfig.brandLogoBase64, Base64.DEFAULT) } catch (_: Exception) { null }
-        val setupLogoBitmap = setupLogoBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        val setupLogoBitmap = decodeScaledBitmap(setupConfig.brandLogoBase64)
         val logo = ImageView(this).apply {
             if (setupLogoBitmap != null) setImageBitmap(setupLogoBitmap) else setImageResource(R.drawable.elvano_logo_header)
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -254,6 +252,21 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
         return root
+    }
+
+    private fun decodeScaledBitmap(encoded: String): Bitmap? {
+        if (encoded.isBlank()) return null
+        return try {
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 1200 || bounds.outHeight / sample > 700) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
+        } catch (_: Exception) { null }
     }
 
     private fun createPairingQr(): Bitmap? {
