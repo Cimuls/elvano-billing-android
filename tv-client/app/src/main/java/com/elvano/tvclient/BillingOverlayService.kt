@@ -73,7 +73,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var tone: ToneGenerator? = null
     private var hudBlinkAnimator: android.animation.ValueAnimator? = null
     private var isTimerTest = false
-    private val localTimerTestLabel = "ELVANO_TIMER_TEST_PREVIEW"
+    private val localTimerTestLabel = "Test User"
     private var hudBlinkCritical = false
     private var sessionMode = "PAKET"
 
