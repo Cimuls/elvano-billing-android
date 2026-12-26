@@ -15,6 +15,9 @@ abstract class ElvanoSessionDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE billing_sessions ADD COLUMN mode TEXT NOT NULL DEFAULT 'PAKET'")
                 database.execSQL("ALTER TABLE billing_sessions ADD COLUMN accumulatedPausedMillis INTEGER NOT NULL DEFAULT 0")
                 database.execSQL("ALTER TABLE billing_sessions ADD COLUMN pausedAtEpoch INTEGER NOT NULL DEFAULT 0")
+                // Legacy Admin OPEN TIME was represented as a synthetic 24-hour package.
+                // Preserve those active sessions as OPEN during migration instead of expiring them.
+                database.execSQL("UPDATE billing_sessions SET mode = 'OPEN', endAtEpoch = 0, totalDurationMs = 0 WHERE status IN ('RUNNING','PAUSED') AND totalDurationMs = 86400000 AND endAtEpoch - startedAtEpoch = 86400000")
             }
         }
         @Volatile private var INSTANCE: ElvanoSessionDatabase? = null
