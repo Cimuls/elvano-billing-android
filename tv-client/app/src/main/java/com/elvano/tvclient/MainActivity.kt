@@ -406,6 +406,8 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        // Suppress overlays before any service command can redraw standby on resume.
+        setConfigOverlaySuppressed(true)
         if (prefs.getBoolean("configured", false)) {
             try { startService(Intent(this, BillingOverlayService::class.java).setAction("RESUME_OTA_INSTALL")) } catch (_: Exception) { }
         }
@@ -421,7 +423,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        setConfigOverlaySuppressed(true)
         if (::ipValue.isInitialized) ipValue.text = getLocalIpv4()
         if (::portPill.isInitialized) portPill.text = connectionAddress()
         if (::qrView.isInitialized) qrView.setImageBitmap(createPairingQr())
