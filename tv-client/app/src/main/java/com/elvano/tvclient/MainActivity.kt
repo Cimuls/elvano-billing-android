@@ -374,6 +374,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setConfigOverlaySuppressed(hidden: Boolean) {
+        // Do not start the foreground service merely because an unconfigured TV opened setup.
+        if (!isServiceRunning()) return
         val intent = Intent(this, BillingOverlayService::class.java).apply {
             action = if (hidden) "HIDE_TIMER_OVERLAY" else "SHOW_TIMER_OVERLAY"
             putExtra("unit_id", prefs.getInt("unit_id", 1))
