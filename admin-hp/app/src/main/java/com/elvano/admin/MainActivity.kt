@@ -467,6 +467,7 @@ class MainActivity : AppCompatActivity() {
         row("PESAN PEMBUKA", "Edit teks pengumuman saat sesi dimulai", { showMessageEditor("opening") })
         row("PESAN PENUTUP", "Edit teks pengumuman saat sesi berakhir", { showMessageEditor("closing") })
         row("TEMA TV", "Atur tampilan overlay TV", ::showOverlayStyleDialog)
+        row("SCAN QR PAIRING TV", "Pindai QR dari layar Pengaturan Admin TV", ::startQrPairingScan)
         row("PAIRING IP", "Android TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
         row("PENGATURAN LANJUTAN", "PIN, peringatan, dan branding", ::showSettingsMenu)
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
@@ -690,6 +691,44 @@ class MainActivity : AppCompatActivity() {
             expiredMessage = assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
         )
         return tvConnections.sendConfigUpdate(null, JSONObject(config.toJson()))
+    }
+
+    private fun startQrPairingScan() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), QR_CAMERA_REQUEST)
+            return
+        }
+        IntentIntegrator(this).setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+            .setPrompt("Arahkan kamera ke QR TV Elvano").setBeepEnabled(false).setOrientationLocked(false).initiateScan()
+    }
+
+    private fun handlePairingQr(raw:String) {
+        try {
+            val uri=android.net.Uri.parse(raw.trim())
+            val ip:String
+            val port:Int
+            val unitId:Int
+            if(uri.scheme=="elvano"){
+                ip=uri.getQueryParameter("ip").orEmpty()
+                port=uri.getQueryParameter("port")?.toIntOrNull()?:8080
+                unitId=uri.getQueryParameter("unit")?.toIntOrNull()?:1
+            }else{
+                val json=JSONObject(raw)
+                ip=json.optString("ip")
+                port=json.optInt("port",8080)
+                unitId=json.optInt("unitId",1)
+            }
+            if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches() || port !in 1..65535 || unitId !in 1..6) throw IllegalArgumentException("QR berisi IP, port, atau nomor unit tidak valid")
+            getSharedPreferences("tv_connections",MODE_PRIVATE).edit().putString("unit_"+unitId+"_ip",ip).putInt("unit_"+unitId+"_port",port).apply()
+            tvConnections.connect(unitId,ip)
+            Toast.makeText(this,"Pairing Unit "+unitId+" • "+ip+":"+port+" sedang dihubungkan",Toast.LENGTH_LONG).show()
+        }catch(e:Exception){Toast.makeText(this,"QR pairing tidak valid: "+(e.message?: "format salah"),Toast.LENGTH_LONG).show()}
+    }
+
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==QR_CAMERA_REQUEST && grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) startQrPairingScan()
+        else if(requestCode==QR_CAMERA_REQUEST) Toast.makeText(this,"Izin kamera diperlukan untuk scan QR",Toast.LENGTH_SHORT).show()
     }
 
     private fun showTvConnectionsDialog() {
@@ -1504,6 +1543,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
+        if (scan != null) { if (!scan.contents.isNullOrBlank()) handlePairingQr(scan.contents); return }
         if (resultCode != RESULT_OK || data?.data == null) return
         if (requestCode == 7102) {
             try {
