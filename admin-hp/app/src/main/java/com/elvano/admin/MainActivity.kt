@@ -1361,6 +1361,7 @@ class MainActivity : AppCompatActivity() {
         })
         var durationMinutes = 60L
         var openTime = false
+        var startInFlight = false
         val durationLabel = TextView(this).apply {
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
@@ -1431,7 +1432,10 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE); background = rounded(ElvanoTheme.ElectricBlue, 12)
             setOnClickListener {
+                if (startInFlight || unit.isRunning) return@setOnClickListener
+                startInFlight = true
                 if (!tvConnections.isUnitOnline(unit.id)) {
+                    startInFlight = false
                     Toast.makeText(this@MainActivity, "TV Unit ${unit.id} offline. Hubungkan dulu.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
@@ -1440,6 +1444,7 @@ class MainActivity : AppCompatActivity() {
                 val customerName = customer.text.toString().trim().ifBlank { "Player" }
                 val mode = if (openTime) "OPEN" else "PAKET"
                 if (!tvConnections.sendAction(unit.id, "START", customerName, seconds, mode, startAt)) {
+                    startInFlight = false
                     Toast.makeText(this@MainActivity, "Perintah MULAI gagal dikirim.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
