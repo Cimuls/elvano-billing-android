@@ -232,6 +232,7 @@ class MainActivity : AppCompatActivity() {
         UnitState(5, "PS4", 7000),
         UnitState(6, "Steam Deck", 7000)
     )
+    private val QR_CAMERA_REQUEST = 8201
     private lateinit var tvConnections: TvDirectConnectionManager
     private lateinit var db: BillingDb
     private val handler = Handler(Looper.getMainLooper())
@@ -259,9 +260,10 @@ class MainActivity : AppCompatActivity() {
         val card: LinearLayout,
         val control: Button
     )
+    private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int)
     private data class HistoryDisplayItem(
         val header: String? = null,
-        val row: BillingDb.HistoryRow? = null,
+        val row: HistoryRow? = null,
         val emptyMessage: String? = null
     )
     private lateinit var historyAdapter: HistoryAdapter
@@ -1038,7 +1040,7 @@ class MainActivity : AppCompatActivity() {
                     val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE)
                         .getString("unit_" + unit.id + "_ip", "").orEmpty()
                     if (savedIp.isNotBlank()) tvConnections.connect(unit.id, savedIp)
-                    Toast.makeText(this, "Menghubungkan Unit " + unit.id, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "Menghubungkan Unit " + unit.id, Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 when {
@@ -1299,7 +1301,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ElvanoTheme.TextPrimary)
         })
         root.addView(TextView(this).apply {
-            text = unit.label + " • " + rupiah(unit.hourlyRate) + "/jam"
+            text = unit.label + " • " + rupiah(unit.hourlyRate.toLong()) + "/jam"
             textSize = 14f
             setTextColor(ElvanoTheme.TextSecondary)
             setPadding(0, dp(4), 0, dp(14))
@@ -1515,13 +1517,6 @@ class MainActivity : AppCompatActivity() {
         try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80).apply { startTone(ToneGenerator.TONE_PROP_BEEP, 180); handler.postDelayed({ release() }, 300) } } catch (_: Exception) { }
         try { Toast.makeText(this, "WAKTU HABIS • UNIT " + unit.id, Toast.LENGTH_LONG).show() } catch (_: Exception) { }
         if (ttsReady) try { tts?.speak("Unit " + unit.id + " sudah habis", TextToSpeech.QUEUE_ADD, null, "expiry-unit-" + unit.id) } catch (_: Exception) { }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
-        tts = null
-        ttsReady = false
     }
 
     private fun calculatePrice(unit: UnitState): Long {
@@ -2036,6 +2031,9 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (::tvConnections.isInitialized) tvConnections.close()
+        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
+        tts = null
+        ttsReady = false
         super.onDestroy()
     }
 
@@ -2072,7 +2070,6 @@ class MainActivity : AppCompatActivity() {
             readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount FROM transactions WHERE date(created_at/1000,'unixepoch','localtime')=?"+extra+" ORDER BY id DESC",args).use { c -> while(c.moveToNext()) out.add(Quad(c.getString(0),c.getString(1),c.getString(2),c.getLong(3))) }
             return out
         }
-        data class HistoryRow(val first:String,val second:String,val third:String,val fourth:Long,val fifth:Long,val sixth:Int)
         fun searchTransactions(period:Int,type:String,query:String,offset:Int,limit:Int):List<HistoryRow>{
             val clauses=mutableListOf<String>(); val args=mutableListOf<String>()
             if(period==0) clauses.add("date(created_at/1000,'unixepoch','localtime')=date('now','localtime')")
