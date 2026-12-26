@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(34), dp(22), dp(34), dp(22))
+            setPadding(dp(48), dp(27), dp(48), dp(27))
         }
 
         val left = LinearLayout(this).apply {
