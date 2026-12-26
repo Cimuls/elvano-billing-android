@@ -1970,7 +1970,7 @@ class MainActivity : AppCompatActivity() {
                 u.startTimeMillis = item.optLong("startTimeMillis", if (legacyOpen24h) u.endAtMillis - 86400000L else 0L)
                 if (legacyOpen24h) u.endAtMillis = 0L
                 u.accumulatedPausedMillis = item.optLong("accumulatedPausedMillis", 0L)
-                u.pausedAtMillis = item.optLong("pausedAtMillis", 0L)
+                u.pausedAtMillis = item.optLong("pausedAtMillis", if (legacyOpen24h && item.optBoolean("paused")) System.currentTimeMillis() else 0L)
                 u.hasExpired = item.optBoolean("expired")
                 u.lastPrice = item.optLong("lastPrice")
                 if (u.isRunning && u.mode == "OPEN" && u.startTimeMillis > 0L) {
