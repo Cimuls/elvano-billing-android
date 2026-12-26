@@ -143,11 +143,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             "HIDE_TIMER_OVERLAY" -> {
                 timerOverlaySuppressed = true
+                // The standby/expired surfaces are also app-owned overlays and must not cover setup.
                 removeOverlayCard()
+                removeStandbyScreen()
+                removeLock()
             }
             "SHOW_TIMER_OVERLAY" -> {
                 timerOverlaySuppressed = false
-                refreshConfiguredOverlay()
+                when (sessionStatus) {
+                    "IDLE" -> showStandbyScreen()
+                    "EXPIRED" -> showLockScreen()
+                    else -> refreshConfiguredOverlay()
+                }
             }
             "TEST" -> {
                 // A deliberate local test is allowed to display over the configuration screen.
