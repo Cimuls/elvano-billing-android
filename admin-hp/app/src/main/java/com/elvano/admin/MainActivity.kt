@@ -219,7 +219,11 @@ data class UnitState(
     var billedSec: Long = 0L,
     var endAtMillis: Long = 0L,
     var hasExpired: Boolean = false,
-    var lastPrice: Long = 0L
+    var lastPrice: Long = 0L,
+    var mode: String = "PAKET",
+    var startTimeMillis: Long = 0L,
+    var accumulatedPausedMillis: Long = 0L,
+    var pausedAtMillis: Long = 0L
 )
 
 class MainActivity : AppCompatActivity() {
@@ -427,8 +431,13 @@ class MainActivity : AppCompatActivity() {
             navHost.addView(screen, FrameLayout.LayoutParams(-1, -1))
         }
         visibleTabs.forEach { tab -> addNavButton(tab) }
-        selectNavTab(CashierTab.UNIT)
+        // Attach the complete dashboard before applying visibility/selection state.
+        // Previously selectNavTab() ran while Unit was already VISIBLE, returned early,
+        // and left every screen layered over one another on the first frame.
         setContentView(root)
+        navScreens.values.forEach { it.visibility = View.GONE }
+        activeTab = CashierTab.SETTINGS
+        selectNavTab(CashierTab.UNIT)
     }
 
     private fun buildUnitTab(): View {
@@ -1263,9 +1272,15 @@ class MainActivity : AppCompatActivity() {
             override fun run() {
                 val now = System.currentTimeMillis()
                 units.forEach { unit ->
-                    if (unit.isRunning && !unit.isPaused) {
-                        unit.remainingSec = ceil(((unit.endAtMillis - now).coerceAtLeast(0L)) / 1000.0).toLong()
-                        if (unit.remainingSec == 0L) finishSession(unit, "Waktu habis")
+                    if (unit.isRunning) {
+                        if (unit.mode == "OPEN") {
+                            val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else now
+                            unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+                            unit.remainingSec = unit.billedSec
+                        } else if (!unit.isPaused) {
+                            unit.remainingSec = ceil(((unit.endAtMillis - now).coerceAtLeast(0L)) / 1000.0).toLong()
+                            if (unit.remainingSec == 0L) finishSession(unit, "Waktu habis")
+                        }
                         updateUnitUI(unit)
                     }
                 }
@@ -1342,9 +1357,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(12))
         }
         fun refreshEstimate() {
-            durationLabel.text = if (openTime) "OPEN TIME • 24 JAM" else "${durationMinutes} MENIT"
-            val estimate = if (openTime) unit.hourlyRate * 24L else ceil(durationMinutes / 30.0).toLong() * (unit.hourlyRate / 2L)
-            priceLabel.text = "ESTIMASI  ${rupiah(estimate)}"
+            durationLabel.text = if (openTime) "OPEN BILLING • TANPA BATAS WAKTU" else "${durationMinutes} MENIT"
+            val estimate = ceil(durationMinutes / 30.0).toLong() * ((unit.hourlyRate + 1L) / 2L)
+            priceLabel.text = if (openTime) "BIAYA BERJALAN  ${rupiah(0L)}" else "ESTIMASI  ${rupiah(estimate)}"
         }
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val presets = listOf(30L to "30m", 60L to "1 Jam", 120L to "2 Jam", 180L to "3 Jam")
@@ -1400,19 +1415,24 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "TV Unit ${unit.id} offline. Hubungkan dulu.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
-                val minutes = if (openTime) 1440L else durationMinutes
-                val seconds = minutes * 60L
+                val startAt = System.currentTimeMillis()
+                val seconds = if (openTime) 0L else durationMinutes * 60L
                 val customerName = customer.text.toString().trim().ifBlank { "Player" }
-                if (!tvConnections.sendAction(unit.id, "START", customerName, seconds)) {
+                val mode = if (openTime) "OPEN" else "PAKET"
+                if (!tvConnections.sendAction(unit.id, "START", customerName, seconds, mode, startAt)) {
                     Toast.makeText(this@MainActivity, "Perintah MULAI gagal dikirim.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
                 unit.customerName = customerName
                 unit.hasExpired = false
                 unit.lastPrice = 0L
-                unit.billedSec = seconds
+                unit.mode = mode
+                unit.startTimeMillis = startAt
+                unit.accumulatedPausedMillis = 0L
+                unit.pausedAtMillis = 0L
+                unit.billedSec = 0L
                 unit.remainingSec = seconds
-                unit.endAtMillis = System.currentTimeMillis() + seconds * 1000L
+                unit.endAtMillis = if (openTime) 0L else startAt + seconds * 1000L
                 unit.isRunning = true
                 unit.isPaused = false
                 persistSessions()
@@ -1443,15 +1463,26 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (!unit.isPaused) {
-            val remaining = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
-            if (remaining == 0L) { finishSession(unit, "Waktu habis"); return }
-            if (!tvConnections.sendAction(unit.id, "PAUSE")) return
-            unit.remainingSec = remaining
-            unit.isPaused = true
+            if (unit.mode == "OPEN") {
+                if (!tvConnections.sendAction(unit.id, "PAUSE")) return
+                unit.pausedAtMillis = System.currentTimeMillis()
+                unit.isPaused = true
+            } else {
+                val remaining = ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+                if (remaining == 0L) { finishSession(unit, "Waktu habis"); return }
+                if (!tvConnections.sendAction(unit.id, "PAUSE")) return
+                unit.remainingSec = remaining
+                unit.isPaused = true
+            }
         } else {
             if (!tvConnections.sendAction(unit.id, "RESUME")) return
+            if (unit.mode == "OPEN" && unit.pausedAtMillis > 0L) {
+                unit.accumulatedPausedMillis += (System.currentTimeMillis() - unit.pausedAtMillis).coerceAtLeast(0L)
+                unit.pausedAtMillis = 0L
+            } else if (unit.mode != "OPEN") {
+                unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
+            }
             unit.isPaused = false
-            unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
         }
         persistSessions(); updateUnitUI(unit)
     }
@@ -1493,6 +1524,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Perintah STOP gagal dikirim ke TV.", Toast.LENGTH_LONG).show()
             return
         }
+        if (unit.mode == "OPEN") {
+            val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else System.currentTimeMillis()
+            unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+        }
         val price = calculatePrice(unit)
         db.insertTransaction(unit.id, unit.label, unit.customerName, unit.billedSec, price, reason)
         totalIncome = db.totalIncome()
@@ -1504,6 +1539,7 @@ class MainActivity : AppCompatActivity() {
         sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L
+        unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
         persistSessions(); updateUnitUI(unit)
         Toast.makeText(this, "Transaksi tersimpan: ${rupiah(price)}", Toast.LENGTH_SHORT).show()
     }
@@ -1522,7 +1558,7 @@ class MainActivity : AppCompatActivity() {
     private fun calculatePrice(unit: UnitState): Long {
         if (unit.billedSec <= 0L) return 0L
         val halfHours = ceil(unit.billedSec / 1800.0).toLong()
-        return halfHours * (unit.hourlyRate / 2L)
+        return halfHours * ((unit.hourlyRate.toLong() + 1L) / 2L)
     }
 
     private fun updateUnitUI(unit: UnitState) {
@@ -1551,7 +1587,7 @@ class MainActivity : AppCompatActivity() {
                 actionLabel = "Reset"
                 actionFill = ElvanoTheme.Danger
             }
-            unit.isRunning && seconds <= 300L -> {
+            unit.isRunning && unit.mode != "OPEN" && seconds <= 300L -> {
                 statusLabel = "SEGERA HABIS"
                 statusText = ElvanoTheme.OnAccent
                 statusFill = ElvanoTheme.FoxOrange
@@ -1576,7 +1612,7 @@ class MainActivity : AppCompatActivity() {
                 actionFill = ElvanoTheme.ElectricBlue
             }
         }
-        v.title.text = "U${unit.id} • ${unit.label}"
+        v.title.text = "U${unit.id} • " + if (unit.mode == "OPEN" && unit.isRunning) "OPEN" else unit.label
         v.title.setTextColor(ElvanoTheme.TextPrimary)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
@@ -1587,7 +1623,7 @@ class MainActivity : AppCompatActivity() {
                 seconds / 3600L, (seconds % 3600L) / 60L, seconds % 60L)
             else -> "--:--:--"
         }
-        v.timer.setTextColor(if (unit.isRunning && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
+        v.timer.setTextColor(if (unit.isRunning && unit.mode != "OPEN" && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
         v.card.background = rounded(
             if (unit.hasExpired || !unit.isOnline) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
             16, border
@@ -1982,6 +2018,8 @@ class MainActivity : AppCompatActivity() {
                 put("id", u.id); put("running", u.isRunning); put("paused", u.isPaused)
                 put("name", u.customerName); put("remaining", u.remainingSec)
                 put("billed", u.billedSec); put("end", u.endAtMillis)
+                put("mode", u.mode); put("startTimeMillis", u.startTimeMillis)
+                put("accumulatedPausedMillis", u.accumulatedPausedMillis); put("pausedAtMillis", u.pausedAtMillis)
                 put("expired", u.hasExpired); put("lastPrice", u.lastPrice)
             })
         }
@@ -2001,9 +2039,17 @@ class MainActivity : AppCompatActivity() {
                 u.remainingSec = item.optLong("remaining")
                 u.billedSec = item.optLong("billed")
                 u.endAtMillis = item.optLong("end")
+                u.mode = item.optString("mode", "PAKET").uppercase(Locale.US).let { if (it == "OPEN") "OPEN" else "PAKET" }
+                u.startTimeMillis = item.optLong("startTimeMillis", 0L)
+                u.accumulatedPausedMillis = item.optLong("accumulatedPausedMillis", 0L)
+                u.pausedAtMillis = item.optLong("pausedAtMillis", 0L)
                 u.hasExpired = item.optBoolean("expired")
                 u.lastPrice = item.optLong("lastPrice")
-                if (u.isRunning && !u.isPaused) {
+                if (u.isRunning && u.mode == "OPEN" && u.startTimeMillis > 0L) {
+                    val stopAt = if (u.isPaused && u.pausedAtMillis > 0L) u.pausedAtMillis else System.currentTimeMillis()
+                    u.billedSec = ((stopAt - u.startTimeMillis - u.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
+                    u.remainingSec = u.billedSec
+                } else if (u.isRunning && !u.isPaused) {
                     u.remainingSec = ((u.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
                     if (u.remainingSec == 0L) {
                         // Expired while app was closed: record once after login.
