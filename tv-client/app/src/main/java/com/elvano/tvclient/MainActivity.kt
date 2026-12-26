@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
         safe.addView(columns, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(9), dp(2), 0)
             background = null
@@ -194,6 +194,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(unitInput, LinearLayout.LayoutParams(-1, dp(44)))
         box.addView(fieldLabel("TIPE KONSOL"))
         consoleSpinner = Spinner(this).apply {
+            id = View.generateViewId()
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("PS3", "PS4", "Steam Deck"))
             val saved = prefs.getString("console_type", "").orEmpty()
@@ -315,19 +316,22 @@ class MainActivity : AppCompatActivity() {
         setColor(fill); setStroke(dp(1), stroke); cornerRadius = dp(radius).toFloat()
     }
 
-    private fun createPairingQr(): Bitmap? = try {
-        val ip = getLocalIpv4()
-        val unit = prefs.getInt("unit_id", 1)
-        if (ip == "IP Tidak Ditemukan") return null
-        // Keep this legacy URI exactly compatible with Elvano-Admin-HP pairing.
-        val payload = "elvano://pair?ip=" + ip + "&port=8080&unit=" + unit
-        val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 320, 320)
-        Bitmap.createBitmap(320, 320, Bitmap.Config.RGB_565).also { bitmap ->
-            for (x in 0 until 320) for (y in 0 until 320) {
-                bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+    private fun createPairingQr(): Bitmap? {
+        return try {
+            val ip = getLocalIpv4()
+            if (ip == "IP Tidak Ditemukan") null else {
+                val unit = prefs.getInt("unit_id", 1)
+                // Keep this legacy URI exactly compatible with Elvano-Admin-HP pairing.
+                val payload = "elvano://pair?ip=" + ip + "&port=8080&unit=" + unit
+                val matrix = QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 320, 320)
+                Bitmap.createBitmap(320, 320, Bitmap.Config.RGB_565).also { bitmap ->
+                    for (x in 0 until 320) for (y in 0 until 320) {
+                        bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+                    }
+                }
             }
-        }
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 
     private fun saveAndConnect() {
         val unit = unitInput.text.toString().toIntOrNull()
@@ -337,6 +341,8 @@ class MainActivity : AppCompatActivity() {
         val console = consoleSpinner.selectedItem?.toString() ?: "PS3"
         prefs.edit().putInt("unit_id", unit).putString("console_type", console)
             .putBoolean("configured", true).apply()
+        if (::qrView.isInitialized) qrView.setImageBitmap(createPairingQr())
+        if (::portPill.isInitialized) portPill.text = connectionAddress()
         if (!checkOverlayPermission()) return
         startHostService(unit)
         updateStatus()
