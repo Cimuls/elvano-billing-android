@@ -425,6 +425,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         ).apply { gravity = Gravity.CENTER }
         standbyView = view
         try { windowManager.addView(view, params) } catch (_: Exception) { standbyView = null }
+        scheduleOfflineBadge()
     }
 
     private fun scheduleOfflineBadge() {
