@@ -97,44 +97,102 @@ object TvUiComponents {
     }
 
     fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
-        val root = FrameLayout(context).apply { setBackgroundColor(Color.rgb(8, 11, 18)) }
-        applyFullScreenBackground(root, config.standbyBackgroundBase64)
-        val center = LinearLayout(context).apply {
+        val density = context.resources.displayMetrics.density
+        val dp = { value: Int -> (value * density).toInt() }
+        val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+            clipChildren = false
+            clipToPadding = false
+        }
+        root.addView(StandbyHudBackdrop(context), FrameLayout.LayoutParams(-1, -1))
+
+        val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dpToPx(context, 40), dpToPx(context, 28), dpToPx(context, 40), dpToPx(context, 28))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(42), dp(26), dp(42), dp(26))
         }
-        val mascot = bitmapFromBase64(config.standbyMascotBase64)
-        val mascotView: View = if (mascot != null) ImageView(context).apply {
-            setImageBitmap(mascot)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Maskot Elvan"
-        } else FoxMascotView(context)
-        center.addView(mascotView, LinearLayout.LayoutParams(dpToPx(context, 250), dpToPx(context, 250)))
-        val logo = bitmapFromBase64(config.brandLogoBase64)
-        center.addView(ImageView(context).apply {
-            if (logo != null) setImageBitmap(logo) else setImageResource(R.drawable.elvano_logo_header)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Elvano Station"
-        }, LinearLayout.LayoutParams(dpToPx(context, 310), dpToPx(context, 92)))
-        center.addView(label(context, "UNIT $unitId  •  SIAP DIMAINKAN", 30f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            background = CutCornerDrawable(Color.rgb(21, 27, 39), ElvanoTheme.LimeGreen, dpToPx(context, 14), dpToPx(context, 3))
-            setPadding(dpToPx(context, 28), dpToPx(context, 15), dpToPx(context, 28), dpToPx(context, 15))
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpToPx(context, 18) })
-        val connectionDot = View(context).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange)
-            }
-            contentDescription = if (connected) "Host aktif" else "Menunggu koneksi"
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        root.addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        root.addView(connectionDot, FrameLayout.LayoutParams(dpToPx(context, 12), dpToPx(context, 12), Gravity.TOP or Gravity.END).apply {
-            topMargin = dpToPx(context, 36)
-            rightMargin = dpToPx(context, 52)
+        val logoBitmap = bitmapFromBase64(config.brandLogoBase64)
+        val logo = ImageView(context).apply {
+            if (logoBitmap != null) setImageBitmap(logoBitmap) else setImageResource(R.drawable.elvano_logo_header)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo Elvano Station"
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(250), dp(82)))
+        val headerSpacer = View(context)
+        header.addView(headerSpacer, LinearLayout.LayoutParams(0, 1, 1f))
+        val unitPill = label(context, "U$unitId  •  $console", 14f, Color.WHITE, true).apply {
+            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(9), dp(1))
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            letterSpacing = 0.04f
+        }
+        header.addView(unitPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
+        val statusPill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.LimeGreen, dp(12), dp(2))
+            setPadding(dp(15), dp(9), dp(18), dp(9))
+        }
+        val statusDot = StandbyPulseDot(context, connected)
+        statusPill.addView(statusDot, LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(9) })
+        statusPill.addView(label(context, if (connected) "TERSEDIA" else "MENUNGGU", 17f,
+            if (connected) ElvanoTheme.TextPrimary else ElvanoTheme.TextSecondary, true))
+        header.addView(statusPill, LinearLayout.LayoutParams(-2, -2))
+        page.addView(header, LinearLayout.LayoutParams(-1, dp(86)))
+
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val copy = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(8), dp(12), dp(8))
+        }
+        val readyBadge = label(context, "STATUS: READY", 17f, ElvanoTheme.BgPrimary, true).apply {
+            background = CutCornerDrawable(ElvanoTheme.LimeGreen, ElvanoTheme.LimeGreenLight, dp(10), dp(2))
+            setPadding(dp(18), dp(10), dp(22), dp(10))
+            letterSpacing = 0.025f
+        }
+        copy.addView(readyBadge, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(22) })
+        copy.addView(label(context, "PS SIAP", 54f, Color.WHITE, true).apply {
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            letterSpacing = -0.025f
         })
+        copy.addView(label(context, "DIMAINKAN", 54f, ElvanoTheme.LimeGreen, true).apply {
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            letterSpacing = -0.025f
+            setShadowLayer(dp(7).toFloat(), 0f, 0f, 0x5578B900)
+        })
+        copy.addView(label(context, "Ambil stik dan selamat bermain", 20f, ElvanoTheme.TextSecondary).apply {
+            setPadding(0, dp(9), 0, 0)
+        })
+        val strip = ControllerCheckStrip(context)
+        copy.addView(strip, LinearLayout.LayoutParams(dp(176), dp(52)).apply { topMargin = dp(27) })
+
+        val mascotColumn = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
+        mascotColumn.addView(StandbyReticleView(context), FrameLayout.LayoutParams(-1, -1))
+        val mascotBitmap = bitmapFromBase64(config.standbyMascotBase64)
+        val mascot: View = if (mascotBitmap != null) ImageView(context).apply {
+            setImageBitmap(mascotBitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Maskot rubah Elvano Station"
+        } else FoxMascotView(context).apply {
+            contentDescription = "Maskot Elvano Station"
+        }
+        mascotColumn.addView(mascot, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+            Gravity.CENTER
+        ).apply { setMargins(dp(12), dp(2), dp(8), dp(2)) })
+
+        body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.08f))
+        body.addView(mascotColumn, LinearLayout.LayoutParams(0, -1, 0.92f))
+        page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
         return root
     }
 
@@ -211,6 +269,126 @@ object TvUiComponents {
             }
             setOnClickListener { onClick() }
         }
+    }
+}
+
+/** Low-cost HUD frame and corner details for the always-on idle screen. */
+private class StandbyHudBackdrop(context: Context) : View(context) {
+    private val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ElvanoTheme.ElectricBlue; style = Paint.Style.STROKE; strokeWidth = 3.2f; alpha = 205
+    }
+    private val detail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ElvanoTheme.BgAlternative; style = Paint.Style.STROKE; strokeWidth = 1.4f; alpha = 175
+    }
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(0f, 0f, 1f,
+        intArrayOf(0x330047AB, 0x000047AB), null, Shader.TileMode.CLAMP) }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat(); val h = height.toFloat()
+        val safe = (w * .025f).coerceAtLeast(18f)
+        val inset = Path().apply {
+            moveTo(safe + 34f, safe); lineTo(w * .39f, safe); lineTo(w * .405f, safe + 12f)
+            lineTo(w * .595f, safe + 12f); lineTo(w * .61f, safe); lineTo(w - safe - 34f, safe)
+            lineTo(w - safe, safe + 34f); lineTo(w - safe, h * .40f)
+            lineTo(w - safe - 10f, h * .42f); lineTo(w - safe - 10f, h * .58f)
+            lineTo(w - safe, h * .60f); lineTo(w - safe, h - safe - 34f)
+            lineTo(w - safe - 34f, h - safe); lineTo(w * .61f, h - safe)
+            lineTo(w * .595f, h - safe - 12f); lineTo(w * .405f, h - safe - 12f)
+            lineTo(w * .39f, h - safe); lineTo(safe + 34f, h - safe)
+            lineTo(safe, h - safe - 34f); lineTo(safe, safe + 34f); close()
+        }
+        canvas.drawPath(inset, frame)
+        val corners = Path().apply {
+            moveTo(safe + 14f, h * .20f); lineTo(safe + 48f, h * .20f); lineTo(safe + 65f, h * .17f)
+            moveTo(w - safe - 14f, h * .78f); lineTo(w - safe - 48f, h * .78f); lineTo(w - safe - 65f, h * .81f)
+            moveTo(w * .18f, safe + 4f); lineTo(w * .39f, safe + 4f)
+            moveTo(w * .62f, h - safe - 4f); lineTo(w * .82f, h - safe - 4f)
+        }
+        canvas.drawPath(corners, detail)
+        glow.shader = RadialGradient(w * .76f, h * .50f, w * .34f,
+            intArrayOf(0x300047AB, 0x120047AB, 0x000047AB), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, glow)
+        glow.shader = null
+        for (row in 0..4) for (col in 0..6) {
+            val x = w - safe - 24f - col * 15f
+            val y = safe + 45f + row * 15f
+            canvas.drawCircle(x, y, 1.8f, detail)
+        }
+    }
+}
+
+/** A restrained breathing status light; animation is released when the view leaves the window. */
+private class StandbyPulseDot(context: Context, connected: Boolean) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange
+    }
+    private var pulse: android.animation.ObjectAnimator? = null
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val radius = (minOf(width, height) / 2f) * .78f
+        canvas.drawCircle(width / 2f, height / 2f, radius, paint)
+    }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        pulse = android.animation.ObjectAnimator.ofFloat(this, View.ALPHA, 1f, .62f, 1f).apply {
+            duration = 2200L; repeatCount = android.animation.ValueAnimator.INFINITE; start()
+        }
+    }
+    override fun onDetachedFromWindow() {
+        pulse?.cancel(); pulse = null
+        alpha = 1f
+        super.onDetachedFromWindow()
+    }
+}
+
+/** Lightweight gamepad + confirmation strip, drawn without external icon dependencies. */
+private class ControllerCheckStrip(context: Context) : View(context) {
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ElvanoTheme.TextSecondary; style = Paint.Style.STROKE; strokeWidth = 3f
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val lime = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ElvanoTheme.LimeGreen; style = Paint.Style.STROKE; strokeWidth = 5f
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ElvanoTheme.BgSecondary }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val d = resources.displayMetrics.density
+        val w = width.toFloat(); val h = height.toFloat()
+        val box = RectF(1f, 1f, w - 1f, h - 1f)
+        canvas.drawRoundRect(box, 10f*d, 10f*d, fill)
+        stroke.color = ElvanoTheme.BgAlternative
+        canvas.drawRoundRect(box, 10f*d, 10f*d, stroke)
+        val cx = 45f*d; val cy = h/2f
+        stroke.color = ElvanoTheme.TextSecondary; stroke.strokeWidth = 2.6f*d
+        val pad = Path().apply { moveTo(cx-15*d,cy); lineTo(cx+15*d,cy); moveTo(cx,cy-15*d); lineTo(cx,cy+15*d) }
+        canvas.drawRoundRect(RectF(cx-29*d,cy-14*d,cx+29*d,cy+14*d), 12f*d,12f*d,stroke)
+        canvas.drawPath(pad, stroke)
+        canvas.drawCircle(cx+42*d,cy-7*d,3*d,stroke); canvas.drawCircle(cx+50*d,cy+5*d,3*d,stroke)
+        val check = Path().apply { moveTo(w-48*d,h*.52f); lineTo(w-37*d,h*.70f); lineTo(w-15*d,h*.31f) }
+        lime.strokeWidth = 4.5f*d
+        canvas.drawPath(check,lime)
+    }
+}
+
+/** Subtle reticle behind the mascot, kept static to avoid unnecessary GPU work. */
+private class StandbyReticleView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ElvanoTheme.ElectricBlueGlow; style = Paint.Style.STROKE; strokeWidth = 1.5f
+        alpha = 48
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val cx = width/2f; val cy = height/2f
+        val radius = minOf(width,height)*.38f
+        canvas.drawCircle(cx,cy,radius,paint)
+        canvas.drawCircle(cx,cy,radius*.82f,paint)
+        canvas.drawArc(cx-radius*1.12f,cy-radius*1.12f,cx+radius*1.12f,cy+radius*1.12f,
+            205f,130f,false,paint)
+        canvas.drawLine(cx-radius*1.3f,cy,cx-radius*.98f,cy,paint)
+        canvas.drawLine(cx+radius*.98f,cy,cx+radius*1.3f,cy,paint)
+        canvas.drawLine(cx,cy-radius*1.3f,cx,cy-radius*.98f,paint)
     }
 }
 
