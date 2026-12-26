@@ -635,6 +635,16 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setBackgroundColor(Color.rgb(8, 11, 18))
         }
+        fun section(title: String) {
+            panel.addView(TextView(this).apply {
+                text = title
+                textSize = 10f
+                letterSpacing = 0.10f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ElvanoTheme.LimeGreen)
+                setPadding(dp(4), dp(12), 0, dp(7))
+            })
+        }
         fun row(title: String, subtitle: String, action: () -> Unit) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -653,12 +663,16 @@ class MainActivity : AppCompatActivity() {
             })
             panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        row("TARIF PER JAM", "PS3 Rp5.000/jam • PS4 & Steam Deck Rp7.000/jam", ::showHourlyRateEditor)
-        row("PESAN PEMBUKA", "Edit teks pengumuman saat sesi dimulai", { showMessageEditor("opening") })
-        row("PESAN PENUTUP", "Edit teks pengumuman saat sesi berakhir", { showMessageEditor("closing") })
-        row("SCAN QR PAIRING TV", "Pindai QR dari layar Pengaturan Admin TV", ::startQrPairingScan)
-        row("PAIRING IP", "Android TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
-        row("PENGATURAN LANJUTAN", "PIN, peringatan, dan branding", ::showSettingsMenu)
+        section("UMUM & ADMIN HP")
+        row("TARIF PER JAM", "Tarif per unit • disinkronkan ke TV", ::showHourlyRateEditor)
+        row("PIN KASIR", "Ubah keamanan akses aplikasi kasir", ::changePinDialog)
+        section("LAYAR TV / UNIT")
+        row("PESAN PEMBUKA", "Ditampilkan saat sesi permainan dimulai", { showMessageEditor("opening") })
+        row("PESAN PENUTUP", "Ditampilkan saat sesi permainan berakhir", { showMessageEditor("closing") })
+        row("BRANDING LAYAR TV", "Logo dan maskot standby / waktu habis", ::showBrandingStudioDialog)
+        row("KIRIM PERINGATAN", "Kirim pengumuman sementara ke TV pilihan", ::showAlertComposer)
+        row("SCAN QR PAIRING TV", "Pindai QR dari layar KONFIGURASI PERANGKAT", ::startQrPairingScan)
+        row("PAIRING IP", "Alamat TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
     }
 
@@ -707,81 +721,6 @@ class MainActivity : AppCompatActivity() {
                 syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
             }
-        }
-        dialog.show()
-    }
-
-    private fun showSettingsMenu() {
-        val items = listOf(
-            Triple("01", "PIN KASIR", "Ubah keamanan akses aplikasi"),
-            Triple("02", "PESAN PEMBUKA", "Pesan saat sesi permainan dimulai"),
-            Triple("03", "PESAN PENUTUP", "Pesan setelah sesi selesai"),
-            Triple("04", "KIRIM PERINGATAN", "Tampilkan pengumuman di TV"),
-            Triple("05", "KONEKSI TV", "Atur IP lokal masing-masing TV"),
-            Triple("06", "BRANDING STUDIO", "Logo dan maskot layar standby / waktu habis")
-        )
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(4), dp(18), dp(4))
-            setBackgroundColor(Color.rgb(8, 14, 24))
-        }
-        items.forEachIndexed { index, item ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = HudPanelDrawable(Color.rgb(16, 27, 43), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
-                isClickable = true
-                isFocusable = true
-            }
-            row.addView(TextView(this).apply {
-                text = item.first
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ElvanoTheme.LimeGreen)
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(dp(34), dp(34)))
-            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            copy.addView(TextView(this).apply {
-                text = item.second
-                textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-            })
-            copy.addView(TextView(this).apply {
-                text = item.third
-                textSize = 10f
-                setTextColor(Color.rgb(148, 163, 184))
-                setPadding(0, dp(3), 0, 0)
-            })
-            row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(TextView(this).apply {
-                text = "›"
-                textSize = 24f
-                setTextColor(ElvanoTheme.ElectricBlueGlow)
-            })
-            row.setOnClickListener {
-                when (index) {
-                    0 -> changePinDialog()
-                    1 -> showMessageEditor("opening")
-                    2 -> showMessageEditor("closing")
-                    3 -> showAlertComposer()
-                    4 -> showTvConnectionsDialog()
-                    5 -> showBrandingStudioDialog()
-                }
-            }
-            panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(5); bottomMargin = dp(5)
-            })
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("PENGATURAN ELVANO")
-            .setView(panel)
-            .setNegativeButton("TUTUP", null)
-            .create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(ElvanoTheme.LimeGreen)
         }
         dialog.show()
     }
