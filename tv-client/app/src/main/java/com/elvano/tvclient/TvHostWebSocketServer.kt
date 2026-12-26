@@ -27,6 +27,8 @@ class TvHostWebSocketServer(
                 put("action", "TV_HOST_READY")
                 put("unitId", unitIdProvider())
                 put("port", 8080)
+                put("consoleType", "UNKNOWN")
+                put("configVersion", 0)
             }.toString())
         } catch (error: Exception) {
             Log.w(TAG, "Unable to send host greeting", error)
