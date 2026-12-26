@@ -29,51 +29,119 @@ object TvUiComponents {
         }
 
     fun createOverlayCard(context: Context, config: TvDisplayConfig, unitLabel: String,
-        consoleType: String, timeText: String, costText: String, status: String): LinearLayout {
+        consoleType: String, timeText: String, costText: String, status: String,
+        paused: Boolean = false, openBilling: Boolean = false): View {
         val warning = status == "WARNING"
-        val accent = if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.LimeGreen
-        val card = LinearLayout(context).apply {
+        val accent = when {
+            paused -> 0xFF00A3FF.toInt()
+            warning -> ElvanoTheme.FoxOrange
+            openBilling -> 0xFF00A3FF.toInt()
+            else -> ElvanoTheme.LimeGreen
+        }
+        val subtitle = when {
+            paused -> "Waktu jeda"
+            warning -> "Tambah waktu"
+            openBilling -> "Waktu jalan"
+            else -> "Selesai"
+        }
+        val compactUnit = when {
+            paused -> unitLabel.replace("UNIT ", "U") + " • JEDA"
+            warning -> unitLabel.replace("UNIT ", "U") + " • HAMPIR HABIS"
+            openBilling -> unitLabel.replace("UNIT ", "U") + " • OPEN"
+            else -> unitLabel.replace("UNIT ", "U") + " • PAKET"
+        }
+        val dp = { value: Int -> dpToPx(context, value) }
+        val panel = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = CutCornerDrawable(Color.argb(224, 8, 11, 18), accent, dpToPx(context, 12), dpToPx(context, if (warning) 3 else 2))
-            setPadding(dpToPx(context, 14), dpToPx(context, 9), dpToPx(context, 16), dpToPx(context, 9))
-            elevation = dpToPx(context, 10).toFloat()
-        }
-        val dot = View(context).apply {
+            setPadding(dp(8), dp(5), dp(8), dp(5))
             background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.LimeGreen)
+                setColor(Color.argb(207, 21, 27, 39))
             }
+            elevation = dp(3).toFloat()
+            clipChildren = false
+            clipToPadding = false
         }
-        card.addView(dot, LinearLayout.LayoutParams(dpToPx(context, 9), dpToPx(context, 9)).apply { rightMargin = dpToPx(context, 9) })
-        card.addView(label(context, unitLabel, 17f, Color.WHITE, true).apply {
+        val accentStrip = View(context).apply {
+            tag = "tv_accent_strip"
+            setBackgroundColor(accent)
+        }
+        panel.addView(accentStrip, LinearLayout.LayoutParams(dp(3), dp(29)).apply {
+            rightMargin = dp(7)
+        })
+        val emblem = TextView(context).apply {
+            text = "ES"
+            textSize = 9f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            background = CutCornerDrawable(Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent)), accent, dp(6), dp(1))
+        }
+        panel.addView(emblem, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(7) })
+        val copy = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        copy.addView(label(context, compactUnit, 9.5f, Color.WHITE, true).apply {
             tag = "tv_header"
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dpToPx(context, 14) })
-        val timer = label(context, timeText, if (warning) 29f else 28f, if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            maxLines = 1
+            includeFontPadding = false
+            setSingleLine(true)
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(dp(83), dp(13)))
+        copy.addView(label(context, subtitle, 8.5f,
+            if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
+            tag = "tv_status"
+            maxLines = 1
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(dp(83), dp(12)))
+        panel.addView(copy, LinearLayout.LayoutParams(dp(83), -2).apply { rightMargin = dp(6) })
+        panel.addView(View(context).apply { setBackgroundColor(0xFF252D3A.toInt()) },
+            LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(7) })
+        val timer = label(context, timeText, 17f,
+            if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
             tag = "tv_timer"
-            typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            setSingleLine(true)
         }
-        card.addView(timer)
-        if (warning) {
-            card.addView(label(context, "5 MENIT TERAKHIR", 16f, ElvanoTheme.FoxOrange, true).apply {
-                tag = "tv_status"
-                setPadding(dpToPx(context, 12), 0, 0, 0)
-            })
-            android.animation.ObjectAnimator.ofFloat(card, View.ALPHA, 1f, 0.72f, 1f).apply {
-                duration = 900L
-                repeatCount = 0
-                start()
-            }
-        } else {
-            val hiddenStatus = label(context, "AKTIF", 16f, ElvanoTheme.LimeGreen, true).apply {
-                tag = "tv_status"
-                visibility = View.GONE
-            }
-            card.addView(hiddenStatus)
+        panel.addView(timer, LinearLayout.LayoutParams(dp(82), dp(27)))
+        return FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(panel, FrameLayout.LayoutParams(-2, -2))
+            addView(TimerHudBorderView(context, accent).apply { tag = "tv_border" },
+                FrameLayout.LayoutParams(-1, -1))
         }
-        return card
+    }
+
+    private class TimerHudBorderView(context: Context, accent: Int) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            style = Paint.Style.STROKE
+            strokeWidth = dpToPx(context, 1).toFloat()
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val inset = paint.strokeWidth / 2f
+            val cut = dpToPx(context, 5).toFloat()
+            val path = Path().apply {
+                moveTo(inset + cut, inset)
+                lineTo(width - inset - cut, inset)
+                lineTo(width - inset, inset + cut)
+                lineTo(width - inset, height - inset - cut)
+                lineTo(width - inset - cut, height - inset)
+                lineTo(inset + cut, height - inset)
+                lineTo(inset, height - inset - cut)
+                lineTo(inset, inset + cut)
+                close()
+            }
+            canvas.drawPath(path, paint)
+        }
     }
 
     private fun bitmapFromBase64(value: String): Bitmap? {
