@@ -48,6 +48,12 @@ import kotlinx.coroutines.withContext
 
 class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
+    companion object {
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+    }
+
     private lateinit var windowManager: WindowManager
     private var overlayView: View? = null
     private var timerOverlaySuppressed = false
@@ -114,6 +120,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         sessionRepository = SessionRepository(ElvanoSessionDatabase.get(this).sessionDao())
         tts = TextToSpeech(this, this)
@@ -123,6 +130,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isRunning = true
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
         if (intent == null) {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -131,7 +139,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         // Set visibility state before the normal refresh path to avoid a one-frame flash.
         when (intent?.action) {
             "HIDE_TIMER_OVERLAY" -> timerOverlaySuppressed = true
-            "SHOW_TIMER_OVERLAY", "TEST" -> timerOverlaySuppressed = false
+            "SHOW_TIMER_OVERLAY" -> timerOverlaySuppressed = false
         }
         if (hostServer == null) startTvHostServer()
         if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
@@ -166,8 +174,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 }
             }
             "TEST" -> {
-                // Preview the warning HUD without changing the normal billing protocol.
-                timerOverlaySuppressed = false
+                // Keep setup clear during the preview; onPause() restores the HUD.
                 isTimerTest = true
                 sessionMode = "PAKET"
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
@@ -488,6 +495,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             addUpdateListener { animator ->
                 val alpha = animator.animatedValue as Float
                 targets.forEach { it.alpha = alpha }
+                overlayView?.foreground?.alpha = (alpha * 255f).toInt()
             }
             start()
         }
@@ -497,9 +505,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         hudBlinkAnimator?.cancel()
         hudBlinkAnimator = null
         hudBlinkCritical = false
-        listOf("tv_timer", "tv_accent_strip", "tv_status_dot", "tv_border").forEach { tag ->
+        listOf("tv_timer", "tv_accent_strip", "tv_status_dot").forEach { tag ->
             overlayView?.findViewWithTag<View>(tag)?.alpha = 1f
         }
+        overlayView?.foreground?.alpha = 255
     }
 
     private fun renderConfiguredOverlay() {
@@ -516,18 +525,23 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         lastOverlayState = status
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
+        val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
+            "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
+        } else ""
         val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
         val card = TvUiComponents.createOverlayCard(
             this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
             paused = sessionStatus == "PAUSED",
-            openBilling = sessionMode == "OPEN"
+            openBilling = sessionMode == "OPEN",
+            endTimeText = endTimeText
         )
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
+            // Avoid LAYOUT_IN_SCREEN so overscan-safe y is measured from the visible window edge.
             // Keep the timer anchored to the top-right on every TV and in every timer state.
             gravity = Gravity.TOP or Gravity.END
             // Overscan-safe inset: keep every timer digit inside TV bezel margins.
@@ -943,6 +957,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         removeStandbyScreen()
         removeLock()
         serviceScope.cancel()
+        isRunning = false
         super.onDestroy()
     }
 }

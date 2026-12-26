@@ -1,6 +1,5 @@
 package com.elvano.tvclient
 
-import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -15,6 +14,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
@@ -47,6 +48,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var footerStatus: TextView
     private lateinit var qrView: ImageView
     private val readinessRows = mutableListOf<Pair<TextView, TextView>>()
+    private val readinessHandler = Handler(Looper.getMainLooper())
+    private var isActivityResumed = false
+    private val readinessRefresh = object : Runnable {
+        override fun run() {
+            updateReadiness()
+            if (isActivityResumed) readinessHandler.postDelayed(this, 1000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -360,6 +369,8 @@ class MainActivity : AppCompatActivity() {
             action = "TEST"; putExtra("unit_id", unit); putExtra("seconds", 15L)
         }
         startOverlayService(intent)
+        // Close setup for the preview; onPause() restores the overlay in the safe corner.
+        finish()
     }
 
     private fun startHostService(unit: Int) {
@@ -391,10 +402,15 @@ class MainActivity : AppCompatActivity() {
         if (::portPill.isInitialized) portPill.text = connectionAddress()
         if (::qrView.isInitialized) qrView.setImageBitmap(createPairingQr())
         updateStatus()
+        isActivityResumed = true
         updateReadiness()
+        readinessHandler.removeCallbacks(readinessRefresh)
+        readinessHandler.post(readinessRefresh)
     }
 
     override fun onPause() {
+        isActivityResumed = false
+        readinessHandler.removeCallbacks(readinessRefresh)
         setConfigOverlaySuppressed(false)
         super.onPause()
     }
@@ -445,11 +461,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isServiceRunning(): Boolean {
-        @Suppress("DEPRECATION")
-        return (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
-            .getRunningServices(Int.MAX_VALUE).any { it.service.className == BillingOverlayService::class.java.name }
-    }
+    private fun isServiceRunning(): Boolean = BillingOverlayService.isRunning
 
     private fun openReadinessSetting(index: Int) {
         val intent = when (index) {
