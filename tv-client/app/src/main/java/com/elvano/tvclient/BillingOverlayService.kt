@@ -1022,7 +1022,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     android.util.Log.e("ElvanoSession", "Standby HDMI policy failed; showing idle surface safely", error)
                     true
                 }
-                if (shouldShowStandby) renderCurrentTvUiState() else removeStandbyScreen()
+                if (shouldShowStandby) showStandbyScreen() else removeStandbyScreen()
             }
         }
         overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
