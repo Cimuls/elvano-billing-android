@@ -125,9 +125,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             remainingSec = (remainingMs + 999L) / 1000L
             renderTimerValue()
             if (remainingMs <= 0L) {
+                val timerGeneration = sessionCommandGeneration
                 serviceScope.launch {
                     val state = sessionRepository.current(currentUnitId)
-                    withContext(Dispatchers.Main) { state?.let { applySessionState(it) } }
+                    withContext(Dispatchers.Main) {
+                        if (timerGeneration == sessionCommandGeneration && state != null) {
+                            applySessionState(state)
+                        } else {
+                            android.util.Log.d("ElvanoSession", "Discard stale timer expiry callback generation=$timerGeneration")
+                        }
+                    }
                 }
             } else {
                 mainHandler.postDelayed(this, 1000L)
@@ -434,7 +441,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "STOP")
         if (sessionCommand) {
             val commandGeneration = ++sessionCommandGeneration
-            android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString(\"requestId\")} generation=$commandGeneration")
+            android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
             // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
             if (action == "START") {
                 mainHandler.removeCallbacks(timerRunnable)
