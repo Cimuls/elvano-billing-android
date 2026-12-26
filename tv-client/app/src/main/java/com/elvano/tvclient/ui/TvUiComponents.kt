@@ -460,37 +460,6 @@ private class StandbyPulseDot(context: Context, connected: Boolean) : View(conte
     }
 }
 
-/** Lightweight gamepad + confirmation strip, drawn without external icon dependencies. */
-private class ControllerCheckStrip(context: Context) : View(context) {
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ElvanoTheme.TextSecondary; style = Paint.Style.STROKE; strokeWidth = 3f
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-    }
-    private val lime = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ElvanoTheme.LimeGreen; style = Paint.Style.STROKE; strokeWidth = 5f
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-    }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ElvanoTheme.BgSecondary }
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val d = resources.displayMetrics.density
-        val w = width.toFloat(); val h = height.toFloat()
-        val box = RectF(1f, 1f, w - 1f, h - 1f)
-        canvas.drawRoundRect(box, 10f*d, 10f*d, fill)
-        stroke.color = ElvanoTheme.BgAlternative
-        canvas.drawRoundRect(box, 10f*d, 10f*d, stroke)
-        val cx = 45f*d; val cy = h/2f
-        stroke.color = ElvanoTheme.TextSecondary; stroke.strokeWidth = 2.6f*d
-        val pad = Path().apply { moveTo(cx-15*d,cy); lineTo(cx+15*d,cy); moveTo(cx,cy-15*d); lineTo(cx,cy+15*d) }
-        canvas.drawRoundRect(RectF(cx-29*d,cy-14*d,cx+29*d,cy+14*d), 12f*d,12f*d,stroke)
-        canvas.drawPath(pad, stroke)
-        canvas.drawCircle(cx+42*d,cy-7*d,3*d,stroke); canvas.drawCircle(cx+50*d,cy+5*d,3*d,stroke)
-        val check = Path().apply { moveTo(w-48*d,h*.52f); lineTo(w-37*d,h*.70f); lineTo(w-15*d,h*.31f) }
-        lime.strokeWidth = 4.5f*d
-        canvas.drawPath(check,lime)
-    }
-}
-
 /** Subtle reticle behind the mascot, kept static to avoid unnecessary GPU work. */
 private class StandbyReticleView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
