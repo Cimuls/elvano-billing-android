@@ -453,7 +453,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 android.util.Log.i("ElvanoSession", "START accepted: standby/lock/timer overlays hidden before persistence/HDMI")
             } else if (action == "STOP") {
                 mainHandler.removeCallbacks(timerRunnable)
-                mainHandler.removeCallbacksAndMessages(null)
+                mainHandler.removeCallbacks(alarmRunnable)
                 stopHudBlink()
                 stopAlarm()
                 removeOverlayCard()
