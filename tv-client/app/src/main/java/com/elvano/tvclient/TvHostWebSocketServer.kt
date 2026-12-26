@@ -18,6 +18,8 @@ class TvHostWebSocketServer(
     private val unitIdProvider: () -> Int,
     private val consoleTypeProvider: () -> String = { "UNKNOWN" },
     private val configVersionProvider: () -> Int = { 0 },
+    private val versionNameProvider: () -> String = { "unknown" },
+    private val versionCodeProvider: () -> Long = { 0L },
     private val onCommand: (WebSocket, String) -> Unit,
     private val onConnectionChanged: (Boolean) -> Unit = {}
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
@@ -36,6 +38,8 @@ class TvHostWebSocketServer(
                 put("port", 8080)
                 put("consoleType", consoleTypeProvider())
                 put("configVersion", configVersionProvider())
+                put("versionName", versionNameProvider())
+                put("versionCode", versionCodeProvider())
             }.toString())
         } catch (error: Exception) {
             Log.w(TAG, "Unable to send host greeting", error)

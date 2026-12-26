@@ -404,6 +404,9 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        if (prefs.getBoolean("configured", false)) {
+            try { startService(Intent(this, BillingOverlayService::class.java).setAction("RESUME_OTA_INSTALL")) } catch (_: Exception) { }
+        }
         if (waitingForOverlayPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
             waitingForOverlayPermission = false
             if (prefs.getBoolean("configured", false)) {

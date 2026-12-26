@@ -91,6 +91,24 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var sessionStatus = "IDLE"
     private var sessionRestoreStarted = false
     private val hdmiController by lazy { HdmiController(this) }
+    private val otaUpdater by lazy {
+        TvOtaUpdater(this, isIdle = {
+            val state = sessionRepository.current(currentUnitId)
+            state == null || state.status == "IDLE"
+        }) { state, detail ->
+            try {
+                hostServer?.broadcast(JSONObject().apply {
+                    put("action", "OTA_STATUS")
+                    put("unitId", currentUnitId)
+                    put("state", state)
+                    put("detail", detail.take(240))
+                    put("timestampEpoch", System.currentTimeMillis())
+                }.toString())
+            } catch (error: Exception) {
+                android.util.Log.w("ElvanoOTA", "Unable to report OTA state", error)
+            }
+        }
+    }
 
     private val timerRunnable = object : Runnable {
         override fun run() {
@@ -156,6 +174,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             unregisterNsdService()
         }
         if (hostServer == null) startTvHostServer()
+        if (intent?.action == "RESUME_OTA_INSTALL") otaUpdater.resumePendingInstall()
         if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
             removeStandbyScreen()
             showStandbyScreen()
@@ -218,6 +237,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 unitIdProvider = { currentUnitId },
                 consoleTypeProvider = { getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("console_type", "").orEmpty() },
                 configVersionProvider = { getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE).getInt("config_version", 0) },
+                versionNameProvider = { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" },
+                versionCodeProvider = {
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                },
                 onCommand = { connection, message ->
                     mainHandler.post { handleHostCommand(connection, message) }
                 },
@@ -774,6 +798,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "ALERT" -> showMessageOverlay(json)
                 "DISMISS_MESSAGE" -> dismissMessageOverlay()
                 "OVERLAY_STYLE" -> applyOverlayStyle(json, true)
+                "OTA_UPDATE" -> otaUpdater.update(json.optString("manifestUrl", TvOtaUpdater.DEFAULT_MANIFEST_URL))
             }
         } catch (_: Exception) {
             // Abaikan pesan yang bukan JSON/perintah valid.
