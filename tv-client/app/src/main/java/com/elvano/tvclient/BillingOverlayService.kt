@@ -946,10 +946,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun restorePersistedSession() {
+        val restoreGeneration = sessionCommandGeneration
         serviceScope.launch {
             try {
                 val state = sessionRepository.current(currentUnitId)
                 withContext(Dispatchers.Main) {
+                    // A START/STOP received during the Room read is newer than this snapshot.
+                    if (restoreGeneration != sessionCommandGeneration) {
+                        sessionRestoreCompleted = true
+                        return@withContext
+                    }
                     sessionRestoreCompleted = true
                     if (state != null) {
                         applySessionState(state)
@@ -963,6 +969,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 android.util.Log.e("ElvanoSession", "Unable to restore persisted session; standby remains hidden", error)
                 withContext(Dispatchers.Main) {
                     // Fail closed. An unknown persisted state must never be shown as idle/ready.
+                    sessionRestoreStarted = false
                     sessionRestoreCompleted = false
                     removeOverlayCard()
                     removeExistingStandbyIfAny()
@@ -992,6 +999,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun applySessionState(state: SessionEntity, showOpening: Boolean = false) {
+        sessionRestoreCompleted = true
         sessionStartedAtEpoch = state.startedAtEpoch
         sessionEndAtEpoch = state.endAtEpoch
         sessionMode = if (state.mode.equals("OPEN", true)) "OPEN" else "PAKET"
