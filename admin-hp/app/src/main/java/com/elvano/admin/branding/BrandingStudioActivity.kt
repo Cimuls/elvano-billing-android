@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Intent
 import androidx.appcompat.app.AppCompatActivity
 import com.elvano.admin.ui.ElvanoTheme
 
@@ -19,15 +20,26 @@ class BrandingStudioActivity : AppCompatActivity() {
     private lateinit var manager: CustomImageManager
     private lateinit var list: LinearLayout
     private var selectedSlot: ImageSlot? = null
-    private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    // Keep the same ACTION_GET_CONTENT flow that was used by the previous,
+    // working Branding Studio image picker in MainActivity.
+    private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val slot = selectedSlot ?: return@registerForActivityResult
-        if (uri == null) return@registerForActivityResult
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val uri = result.data?.data ?: run {
+            Toast.makeText(this, "Tidak ada gambar yang dipilih", Toast.LENGTH_SHORT).show()
+            return@registerForActivityResult
+        }
         try {
+            result.data?.flags?.let { flags ->
+                if (flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
+                    runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                }
+            }
             manager.import(slot, uri)
             renderSlots()
             Toast.makeText(this, "${slot.title} diperbarui", Toast.LENGTH_SHORT).show()
         } catch (error: Exception) {
-            Toast.makeText(this, "Gagal memuat gambar: ${error.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Gagal memuat gambar: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -135,7 +147,7 @@ class BrandingStudioActivity : AppCompatActivity() {
             }
             actions.addView(button("PILIH GAMBAR", ElvanoTheme.ElectricBlue) {
                 selectedSlot = slot
-                picker.launch("image/*")
+                picker.launch(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }, "Pilih gambar"))
             }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(6) })
             actions.addView(button("RESET", ElvanoTheme.BgAlternative) {
                 manager.reset(slot)
