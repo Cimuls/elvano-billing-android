@@ -188,7 +188,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         if (hostServer == null) startTvHostServer()
         if (intent?.action == "RESUME_OTA_INSTALL") otaUpdater.resumePendingInstall()
-        if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
+        if (sessionStatus == "IDLE" && uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
             showStandbyScreen()
         }
         if (!sessionRestoreStarted) {
@@ -262,7 +262,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         .putBoolean("admin_connected", connected)
                         .apply()
                     mainHandler.post {
-                        if (sessionStatus == "IDLE" && !timerOverlaySuppressed) {
+                        if (sessionStatus == "IDLE" && uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
                             removeStandbyScreen()
                             showStandbyScreen()
                         }
@@ -556,6 +556,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     android.util.Log.e("ElvanoTvHost", "Unable to persist $action", error)
                     if (action == "START") mainHandler.post {
                         sessionStatus = "IDLE"
+                        val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                            .getBoolean("admin_connected", false)
+                        uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
                         removeOverlayCard()
                         removeLock()
                         showStandbyScreen()
@@ -654,6 +657,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun showStandbyScreen() {
+        // A START command reserves the active state before persistence completes. Ignore
+        // delayed reconnect/config/service callbacks until the authoritative session result arrives.
+        if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP) return
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
             .getBoolean("admin_connected", false)
         uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
@@ -998,6 +1004,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             else -> {
                 remainingSec = 0L
+                val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                    .getBoolean("admin_connected", false)
+                uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
                 stopAlarm()
                 removeLock()
                 removeOverlayCard()
@@ -1188,6 +1197,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isPaused = false
         removeLock()
         removeOverlayCard()
+        val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+            .getBoolean("admin_connected", false)
+        uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
         if (hdmiController.shouldReturnToStandby()) showStandbyScreen()
         else removeStandbyScreen()
         updateHeader("STANDBY")
