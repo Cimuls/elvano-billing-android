@@ -32,47 +32,42 @@ object TvUiComponents {
         consoleType: String, timeText: String, costText: String, status: String): LinearLayout {
         val warning = status == "WARNING"
         val accent = if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.LimeGreen
+        val foreground = if (warning) ElvanoTheme.OnAccent else ElvanoTheme.TextPrimary
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = CutCornerDrawable(Color.argb(224, 8, 11, 18), accent, dpToPx(context, 12), dpToPx(context, if (warning) 3 else 2))
-            setPadding(dpToPx(context, 14), dpToPx(context, 9), dpToPx(context, 16), dpToPx(context, 9))
-            elevation = dpToPx(context, 10).toFloat()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                setColor(if (warning) ElvanoTheme.FoxOrange else Color.argb(232, 21, 27, 39))
+                setStroke(dpToPx(context, if (warning) 2 else 1), accent)
+                cornerRadius = dpToPx(context, 999).toFloat()
+            }
+            setPadding(dpToPx(context, 16), dpToPx(context, 8), dpToPx(context, 18), dpToPx(context, 8))
+            elevation = dpToPx(context, 8).toFloat()
         }
         val dot = View(context).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.LimeGreen)
+                setColor(if (warning) ElvanoTheme.OnAccent else ElvanoTheme.LimeGreen)
             }
         }
-        card.addView(dot, LinearLayout.LayoutParams(dpToPx(context, 9), dpToPx(context, 9)).apply { rightMargin = dpToPx(context, 9) })
-        card.addView(label(context, unitLabel, 17f, Color.WHITE, true).apply {
+        card.addView(dot, LinearLayout.LayoutParams(dpToPx(context, 9), dpToPx(context, 9)).apply { rightMargin = dpToPx(context, 10) })
+        card.addView(label(context, unitLabel, 18f, foreground, true).apply {
             tag = "tv_header"
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dpToPx(context, 14) })
-        val timer = label(context, timeText, if (warning) 29f else 28f, if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
+        val timer = label(context, timeText, 30f, foreground, true).apply {
             tag = "tv_timer"
-            typeface = Typeface.create("sans-serif-monospace", Typeface.BOLD)
+            typeface = Typeface.create("monospace", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
         }
         card.addView(timer)
-        if (warning) {
-            card.addView(label(context, "5 MENIT TERAKHIR", 16f, ElvanoTheme.FoxOrange, true).apply {
-                tag = "tv_status"
-                setPadding(dpToPx(context, 12), 0, 0, 0)
-            })
-            android.animation.ObjectAnimator.ofFloat(card, View.ALPHA, 1f, 0.72f, 1f).apply {
-                duration = 900L
-                repeatCount = 0
-                start()
-            }
-        } else {
-            val hiddenStatus = label(context, "AKTIF", 16f, ElvanoTheme.LimeGreen, true).apply {
-                tag = "tv_status"
-                visibility = View.GONE
-            }
-            card.addView(hiddenStatus)
+        val statusLabel = label(context, "5 MENIT TERAKHIR", 16f, ElvanoTheme.OnAccent, true).apply {
+            tag = "tv_status"
+            visibility = if (warning) View.VISIBLE else View.GONE
+            setPadding(dpToPx(context, 12), 0, 0, 0)
         }
+        card.addView(statusLabel)
         return card
     }
 
@@ -97,43 +92,49 @@ object TvUiComponents {
     }
 
     fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
-        val root = FrameLayout(context).apply { setBackgroundColor(Color.rgb(8, 11, 18)) }
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+            setPadding(dpToPx(context, 48), dpToPx(context, 27), dpToPx(context, 48), dpToPx(context, 27))
+        }
         applyFullScreenBackground(root, config.standbyBackgroundBase64)
         val center = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dpToPx(context, 40), dpToPx(context, 28), dpToPx(context, 40), dpToPx(context, 28))
+            setPadding(dpToPx(context, 24), dpToPx(context, 20), dpToPx(context, 24), dpToPx(context, 20))
         }
         val mascot = bitmapFromBase64(config.standbyMascotBase64)
         val mascotView: View = if (mascot != null) ImageView(context).apply {
-            setImageBitmap(mascot)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Maskot Elvan"
+            setImageBitmap(mascot); scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = "Maskot Elvan"
         } else FoxMascotView(context)
-        center.addView(mascotView, LinearLayout.LayoutParams(dpToPx(context, 250), dpToPx(context, 250)))
+        center.addView(mascotView, LinearLayout.LayoutParams(dpToPx(context, 230), dpToPx(context, 230)))
         val logo = bitmapFromBase64(config.brandLogoBase64)
         center.addView(ImageView(context).apply {
             if (logo != null) setImageBitmap(logo) else setImageResource(R.drawable.elvano_logo_header)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Elvano Station"
-        }, LinearLayout.LayoutParams(dpToPx(context, 310), dpToPx(context, 92)))
-        center.addView(label(context, "UNIT $unitId  •  SIAP DIMAINKAN", 30f, Color.WHITE, true).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = "Elvano Station"
+        }, LinearLayout.LayoutParams(dpToPx(context, 300), dpToPx(context, 88)))
+        center.addView(label(context, "UNIT $unitId  •  SIAP DIMAINKAN", 32f, ElvanoTheme.OnAccent, true).apply {
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            background = CutCornerDrawable(Color.rgb(21, 27, 39), ElvanoTheme.LimeGreen, dpToPx(context, 14), dpToPx(context, 3))
-            setPadding(dpToPx(context, 28), dpToPx(context, 15), dpToPx(context, 28), dpToPx(context, 15))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(ElvanoTheme.LimeGreen)
+                cornerRadius = dpToPx(context, 999).toFloat()
+            }
+            setPadding(dpToPx(context, 34), dpToPx(context, 16), dpToPx(context, 34), dpToPx(context, 16))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpToPx(context, 18) })
+        center.addView(label(context, "Silakan Hubungi Kasir", 22f, ElvanoTheme.TextSecondary, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dpToPx(context, 12), 0, 0)
+        })
         val connectionDot = View(context).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
                 setColor(if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange)
             }
-            contentDescription = if (connected) "Host aktif" else "Menunggu koneksi"
+            contentDescription = if (connected) "Terhubung" else "Menunggu koneksi"
         }
         root.addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         root.addView(connectionDot, FrameLayout.LayoutParams(dpToPx(context, 12), dpToPx(context, 12), Gravity.TOP or Gravity.END).apply {
-            topMargin = dpToPx(context, 36)
-            rightMargin = dpToPx(context, 52)
+            topMargin = dpToPx(context, 8); rightMargin = dpToPx(context, 8)
         })
         return root
     }
