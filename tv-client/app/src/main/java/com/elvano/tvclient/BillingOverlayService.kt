@@ -58,6 +58,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
     private var hostServer: TvHostWebSocketServer? = null
+    private var adminConnected = false
+    private var lastAdminDisconnectedAt = System.currentTimeMillis()
+    private var offlineBadgeRunnable: Runnable? = null
     private var nsdManager: NsdManager? = null
     private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     private var tone: ToneGenerator? = null
@@ -171,10 +174,28 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try {
             val host = TvHostWebSocketServer(
                 port = 8080,
-                unitIdProvider = { currentUnitId }
-            ) { connection, message ->
-                mainHandler.post { handleHostCommand(connection, message) }
-            }
+                unitIdProvider = { currentUnitId },
+                onCommand = { connection, message ->
+                    mainHandler.post { handleHostCommand(connection, message) }
+                },
+                onClientCountChanged = { count ->
+                    mainHandler.post {
+                        adminConnected = count > 0
+                        if (adminConnected) {
+                            lastAdminDisconnectedAt = System.currentTimeMillis()
+                            offlineBadgeRunnable?.let { mainHandler.removeCallbacks(it) }
+                            offlineBadgeRunnable = null
+                        } else {
+                            lastAdminDisconnectedAt = System.currentTimeMillis()
+                            scheduleOfflineBadge()
+                        }
+                        if (sessionStatus == "IDLE" && standbyView != null) {
+                            removeStandbyScreen()
+                            showStandbyScreen()
+                        }
+                    }
+                }
+            )
             hostServer = host
             host.start()
             registerNsdService()
@@ -394,7 +415,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun showStandbyScreen() {
         if (standbyView != null) return
         removeOverlayCard()
-        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, hostServer != null, TvDisplayConfig.load(this))
+        val waiting = !adminConnected && System.currentTimeMillis() - lastAdminDisconnectedAt >= 60_000L
+        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, adminConnected, TvDisplayConfig.load(this), waiting)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
@@ -403,6 +425,21 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         ).apply { gravity = Gravity.CENTER }
         standbyView = view
         try { windowManager.addView(view, params) } catch (_: Exception) { standbyView = null }
+    }
+
+    private fun scheduleOfflineBadge() {
+        offlineBadgeRunnable?.let { mainHandler.removeCallbacks(it) }
+        if (adminConnected || sessionStatus != "IDLE") return
+        val remaining = (lastAdminDisconnectedAt + 60_000L - System.currentTimeMillis()).coerceAtLeast(0L)
+        val job = Runnable {
+            offlineBadgeRunnable = null
+            if (!adminConnected && sessionStatus == "IDLE") {
+                removeStandbyScreen()
+                showStandbyScreen()
+            }
+        }
+        offlineBadgeRunnable = job
+        mainHandler.postDelayed(job, remaining)
     }
 
     private fun removeStandbyScreen() {
