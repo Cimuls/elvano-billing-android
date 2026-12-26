@@ -29,45 +29,43 @@ object TvUiComponents {
         }
 
     fun createOverlayCard(context: Context, config: TvDisplayConfig, unitLabel: String,
-        consoleType: String, timeText: String, costText: String, status: String): LinearLayout {
+        timeText: String, status: String): LinearLayout {
         val warning = status == "WARNING"
-        val accent = if (warning) ElvanoTheme.FoxOrange else ElvanoTheme.LimeGreen
-        val foreground = if (warning) ElvanoTheme.OnAccent else ElvanoTheme.TextPrimary
+        val foreground = if (warning) Color.parseColor("#080B12") else Color.parseColor("#F1F5F9")
+        val accent = if (warning) Color.parseColor("#080B12") else Color.parseColor("#40B7FF00")
+        val opacity = config.bgOpacityPercent.coerceIn(75, 85) * 255 / 100
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                setColor(if (warning) ElvanoTheme.FoxOrange else Color.argb(232, 21, 27, 39))
-                setStroke(dpToPx(context, if (warning) 2 else 1), accent)
+                setColor(if (warning) Color.parseColor("#FF7518") else Color.argb(opacity, 8, 11, 18))
+                setStroke(dpToPx(context, 1), accent)
                 cornerRadius = dpToPx(context, 999).toFloat()
             }
-            setPadding(dpToPx(context, 16), dpToPx(context, 8), dpToPx(context, 18), dpToPx(context, 8))
-            elevation = dpToPx(context, 8).toFloat()
+            setPadding(dpToPx(context, 11), dpToPx(context, 5), dpToPx(context, 11), dpToPx(context, 5))
+            elevation = dpToPx(context, 2).toFloat()
         }
         val dot = View(context).apply {
             background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (warning) ElvanoTheme.OnAccent else ElvanoTheme.LimeGreen)
+                setColor(if (warning) Color.parseColor("#080B12") else Color.parseColor("#B7FF00"))
             }
         }
-        card.addView(dot, LinearLayout.LayoutParams(dpToPx(context, 9), dpToPx(context, 9)).apply { rightMargin = dpToPx(context, 10) })
-        card.addView(label(context, unitLabel, 18f, foreground, true).apply {
+        card.addView(dot, LinearLayout.LayoutParams(dpToPx(context, 8), dpToPx(context, 8)).apply {
+            rightMargin = dpToPx(context, 7)
+        })
+        card.addView(label(context, unitLabel, 12.5f, foreground, true).apply {
             tag = "tv_header"
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dpToPx(context, 14) })
-        val timer = label(context, timeText, 30f, foreground, true).apply {
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dpToPx(context, 7) })
+        val timerScale = config.timerScalePercent.coerceIn(90, 110) / 100f
+        val timer = label(context, timeText, (16.5f * timerScale).coerceIn(16f, 18f), foreground, true).apply {
             tag = "tv_timer"
             typeface = Typeface.create("monospace", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
         }
         card.addView(timer)
-        val statusLabel = label(context, "5 MENIT TERAKHIR", 16f, ElvanoTheme.OnAccent, true).apply {
-            tag = "tv_status"
-            visibility = if (warning) View.VISIBLE else View.GONE
-            setPadding(dpToPx(context, 12), 0, 0, 0)
-        }
-        card.addView(statusLabel)
         return card
     }
 
@@ -102,109 +100,61 @@ object TvUiComponents {
     fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig(), waitingForCashier: Boolean = false): View {
         val root = FrameLayout(context).apply {
             setBackgroundColor(ElvanoTheme.BgPrimary)
-            setPadding(dpToPx(context, 48), dpToPx(context, 27), dpToPx(context, 48), dpToPx(context, 27))
+            setPadding(dpToPx(context, 24), dpToPx(context, 24), dpToPx(context, 24), dpToPx(context, 24))
         }
         applyFullScreenBackground(root, config.standbyBackgroundBase64)
         val center = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dpToPx(context, 24), dpToPx(context, 20), dpToPx(context, 24), dpToPx(context, 20))
         }
-        val mascot = bitmapFromBase64(config.standbyMascotBase64)
-        val mascotView: View = if (mascot != null) ImageView(context).apply {
-            setImageBitmap(mascot); scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = "Maskot Elvan"
-        } else FoxMascotView(context)
-        center.addView(mascotView, LinearLayout.LayoutParams(dpToPx(context, 230), dpToPx(context, 230)))
         val logo = bitmapFromBase64(config.brandLogoBase64)
         center.addView(ImageView(context).apply {
             if (logo != null) setImageBitmap(logo) else setImageResource(R.drawable.elvano_logo_header)
-            scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = "Elvano Station"
-        }, LinearLayout.LayoutParams(dpToPx(context, 300), dpToPx(context, 88)))
-        center.addView(label(context, "UNIT $unitId  •  SIAP DIMAINKAN", 32f, ElvanoTheme.OnAccent, true).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = config.brandName
+        }, LinearLayout.LayoutParams(dpToPx(context, 260), dpToPx(context, 76)))
+        center.addView(label(context, "U$unitId  •  SIAP", 24f, ElvanoTheme.OnAccent, true).apply {
             gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(ElvanoTheme.LimeGreen)
                 cornerRadius = dpToPx(context, 999).toFloat()
             }
-            setPadding(dpToPx(context, 34), dpToPx(context, 16), dpToPx(context, 34), dpToPx(context, 16))
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpToPx(context, 18) })
-        center.addView(label(context, "Silakan Hubungi Kasir", 22f, ElvanoTheme.TextSecondary, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dpToPx(context, 12), 0, 0)
-        })
-        if (waitingForCashier) {
-            center.addView(label(context, "MENUNGGU KONEKSI KASIR", 17f, ElvanoTheme.OnAccent, true).apply {
-                gravity = Gravity.CENTER
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(ElvanoTheme.FoxOrange)
-                    cornerRadius = dpToPx(context, 999).toFloat()
-                }
-                setPadding(dpToPx(context, 18), dpToPx(context, 8), dpToPx(context, 18), dpToPx(context, 8))
-            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpToPx(context, 14) })
-        }
-        val connectionDot = View(context).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange)
-            }
-            contentDescription = if (connected) "Terhubung" else "Menunggu koneksi"
-        }
+            setPadding(dpToPx(context, 24), dpToPx(context, 10), dpToPx(context, 24), dpToPx(context, 10))
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dpToPx(context, 16) })
         root.addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        root.addView(connectionDot, FrameLayout.LayoutParams(dpToPx(context, 12), dpToPx(context, 12), Gravity.TOP or Gravity.END).apply {
-            topMargin = dpToPx(context, 8); rightMargin = dpToPx(context, 8)
-        })
         return root
     }
 
     fun createLockScreen(context: Context, unitId: Int, summary: String, config: TvDisplayConfig = TvDisplayConfig()): View {
-        val root = FrameLayout(context).apply { setBackgroundColor(ElvanoTheme.BgPrimary); setPadding(dpToPx(context, 48), dpToPx(context, 27), dpToPx(context, 48), dpToPx(context, 27)) }
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+            setPadding(dpToPx(context, 24), dpToPx(context, 24), dpToPx(context, 24), dpToPx(context, 24))
+        }
         applyFullScreenBackground(root, config.expiredBackgroundBase64)
-        addEdgeAccents(context, root)
         val panel = LinearLayout(context).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER
-            background=CutCornerDrawable(ElvanoTheme.BgSecondary,ElvanoTheme.FoxOrange,dpToPx(context,24),dpToPx(context,2))
-            setPadding(dpToPx(context,48),dpToPx(context,27),dpToPx(context,48),dpToPx(context,27))
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(235, 8, 11, 18))
+                cornerRadius = dpToPx(context, 20).toFloat()
+                setStroke(dpToPx(context, 1), ElvanoTheme.FoxOrange)
+            }
+            setPadding(dpToPx(context, 36), dpToPx(context, 28), dpToPx(context, 36), dpToPx(context, 28))
         }
-        val brand = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
-        val mascot = bitmapFromBase64(config.expiredMascotBase64)
-        val mascotView: View = if (mascot != null) ImageView(context).apply {
-            setImageBitmap(mascot)
-            scaleType=ImageView.ScaleType.FIT_CENTER
-            contentDescription="Maskot Elvano waktu habis"
-        } else FoxMascotView(context)
-        brand.addView(mascotView,LinearLayout.LayoutParams(dpToPx(context,220),dpToPx(context,220)))
-        val logo = bitmapFromBase64(config.brandLogoBase64)
-        brand.addView(ImageView(context).apply {
-            if (logo != null) setImageBitmap(logo) else setImageResource(R.drawable.elvano_logo_header)
-            scaleType=ImageView.ScaleType.FIT_CENTER
-            contentDescription="Elvano Station"
-        },LinearLayout.LayoutParams(dpToPx(context,230),dpToPx(context,82)))
-        panel.addView(brand,LinearLayout.LayoutParams(dpToPx(context,250),-2))
-        val details=LinearLayout(context).apply {
-            orientation=LinearLayout.VERTICAL
-            gravity=Gravity.CENTER_VERTICAL
-            setPadding(dpToPx(context,24),0,0,0)
-        }
-        details.addView(label(context,"UNIT "+unitId.toString().padStart(2,'0'),22f,ElvanoTheme.LimeGreen,true).apply {
-            background=CutCornerDrawable(ElvanoTheme.BgPrimary,ElvanoTheme.LimeGreenDark,dpToPx(context,8),dpToPx(context,1))
-            setPadding(dpToPx(context,12),dpToPx(context,7),dpToPx(context,12),dpToPx(context,7))
-        },LinearLayout.LayoutParams(-2,-2))
-        details.addView(label(context,"◷  " + config.expiredTitle.ifBlank { "WAKTU HABIS" },48f,ElvanoTheme.FoxOrange,true).apply {
-            typeface=Typeface.create("sans-serif-black",Typeface.BOLD)
-            setPadding(0,dpToPx(context,13),0,dpToPx(context,9))
+        panel.addView(label(context, "WAKTU HABIS", 30f, ElvanoTheme.FoxOrange, true).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
         })
-        details.addView(label(context,"00:00:00",76f,ElvanoTheme.TextPrimary,true).apply {
-            typeface=Typeface.create("monospace",Typeface.BOLD)
+        panel.addView(label(context, "U$unitId  •  00:00:00", 25f, ElvanoTheme.TextPrimary, true).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("monospace", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
-            setPadding(0,0,0,dpToPx(context,12))
+            setPadding(0, dpToPx(context, 10), 0, dpToPx(context, 10))
         })
-        if (summary.isNotBlank()) details.addView(label(context,summary,19f,Color.WHITE,true).apply { setPadding(0,0,0,dpToPx(context,12)) })
-        details.addView(label(context,"Hubungi kasir untuk tambah waktu • Cek barang bawaan Anda",20f,ElvanoTheme.TextSecondary))
-        panel.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(panel,FrameLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels*.88f).toInt().coerceAtMost(dpToPx(context,900)),-2,Gravity.CENTER))
+        panel.addView(label(context, "Hubungi kasir", 18f, ElvanoTheme.TextSecondary, true).apply {
+            gravity = Gravity.CENTER
+        })
+        root.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         return root
     }
 
