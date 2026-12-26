@@ -20,7 +20,7 @@ object ElvanoTheme {
     val FoxOrangeDark = Color.parseColor("#C94D13")
     val FoxOrangeLight = Color.parseColor("#FFAA55")
 
-    val TextPrimary = Color.parseColor("#F8FAFC")
+    val TextPrimary = Color.parseColor("#F1F5F9")
     val TextSecondary = Color.parseColor("#94A3B8")
     val TextMuted = Color.parseColor("#64748B")
 }
