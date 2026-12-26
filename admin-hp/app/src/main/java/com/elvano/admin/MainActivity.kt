@@ -996,7 +996,7 @@ class MainActivity : AppCompatActivity() {
                         persistSessions()
                         updateUnitUI(unit)
                     }
-                    unit.isRunning && unit.remainingSec <= 300L -> addTime(unit, 1800L)
+                    unit.isRunning && unit.mode != "OPEN" && unit.remainingSec <= 300L -> addTime(unit, 1800L)
                     unit.isRunning -> stopUnit(unit)
                     else -> showStartDialog(unit)
                 }
