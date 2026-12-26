@@ -235,11 +235,15 @@ class MainActivity : AppCompatActivity() {
         val test = actionButton("TEST TIMER 15 DETIK", C.PANEL, Color.WHITE, C.BLUE).apply {
             setOnClickListener { runTimerTest() }
         }
+        val hdmi = actionButton("PENGATURAN HDMI", C.PANEL, Color.WHITE, C.BLUE_GLOW).apply {
+            setOnClickListener { startActivity(Intent(this@MainActivity, HdmiSettingsActivity::class.java)) }
+        }
         val close = actionButton("TUTUP", C.PANEL, C.SECONDARY, C.BORDER).apply {
             setOnClickListener { finish() }
         }
         box.addView(save, LinearLayout.LayoutParams(-1, dp(45)).apply { topMargin = dp(5) })
         box.addView(test, LinearLayout.LayoutParams(-1, dp(45)).apply { topMargin = dp(8) })
+        box.addView(hdmi, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         box.addView(close, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         unitInput.nextFocusDownId = consoleSpinner.id
         consoleSpinner.nextFocusUpId = unitInput.id
@@ -247,8 +251,10 @@ class MainActivity : AppCompatActivity() {
         save.nextFocusUpId = consoleSpinner.id
         save.nextFocusDownId = test.id
         test.nextFocusUpId = save.id
-        test.nextFocusDownId = close.id
-        close.nextFocusUpId = test.id
+        test.nextFocusDownId = hdmi.id
+        hdmi.nextFocusUpId = test.id
+        hdmi.nextFocusDownId = close.id
+        close.nextFocusUpId = hdmi.id
         unitInput.nextFocusRightId = unitInput.id
         return box
     }

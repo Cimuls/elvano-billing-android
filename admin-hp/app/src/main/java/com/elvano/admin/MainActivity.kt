@@ -1012,6 +1012,21 @@ class MainActivity : AppCompatActivity() {
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
         card.addView(cost, LinearLayout.LayoutParams(-1, dp(18)))
         card.addView(control, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(8) })
+        val hdmiControl = actionButton("PINDAH HDMI", ElvanoTheme.BgAlternative) {
+            if (!unit.isOnline) {
+                Toast.makeText(this@MainActivity, "TV Unit " + unit.id + " offline", Toast.LENGTH_SHORT).show()
+            } else {
+                val sent = tvConnections.sendHdmiSwitch(unit.id)
+                Toast.makeText(this@MainActivity,
+                    if (sent) "Perintah HDMI dikirim ke Unit " + unit.id else "Gagal mengirim perintah HDMI",
+                    Toast.LENGTH_SHORT).show()
+            }
+        }.apply {
+            textSize = 11f
+            minHeight = dp(34); minimumHeight = dp(34)
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        card.addView(hdmiControl, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost)
         updateUnitUI(unit)
         return card
@@ -1156,6 +1171,20 @@ class MainActivity : AppCompatActivity() {
                         localVersionPrefs.edit().putInt("version", unit.configVersion).apply()
                     }
                     updateUnitUI(unit)
+                }
+            },
+            { unitId, payload ->
+                runOnUiThread {
+                    val status = payload.optString("status")
+                    val detail = when (status) {
+                        "HDMI_SWITCH_OK" -> "perintah HDMI diterima"
+                        "HDMI_DISABLED" -> "auto-switch HDMI OFF"
+                        "HDMI_NOT_CONFIGURED" -> "HDMI belum dikonfigurasi"
+                        "HDMI_UNSUPPORTED" -> "input HDMI tidak didukung"
+                        "HDMI_FALLBACK_LAUNCHED" -> "Live TV fallback dibuka"
+                        else -> "HDMI gagal: " + payload.optString("message")
+                    }
+                    Toast.makeText(this, "Unit " + unitId + " • " + detail, Toast.LENGTH_LONG).show()
                 }
             }
         )
