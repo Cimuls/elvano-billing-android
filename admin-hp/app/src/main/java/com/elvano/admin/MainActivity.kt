@@ -5,6 +5,7 @@ import com.elvano.admin.model.TvDisplayConfig
 
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -863,8 +864,8 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             maxLines = 1
-            minHeight = dp(40)
-            minimumHeight = dp(40)
+            minHeight = dp(56)
+            minimumHeight = dp(56)
             setPadding(dp(4), 0, dp(4), 0)
             stateListAnimator = null
             isFocusable = true
@@ -877,8 +878,8 @@ class MainActivity : AppCompatActivity() {
                         persistSessions()
                         updateUnitUI(unit)
                     }
-                    unit.isRunning && unit.remainingSec <= 300L -> addTime(unit, 900L)
-                    unit.isRunning -> stopUnit(unit)
+                    unit.isRunning && unit.remainingSec <= 300L -> showUnitActionSheet(unit)
+                    unit.isRunning -> showUnitActionSheet(unit)
                     else -> showStartDialog(unit)
                 }
             }
@@ -889,8 +890,8 @@ class MainActivity : AppCompatActivity() {
             topMargin = dp(6)
         })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
-        card.addView(control, LinearLayout.LayoutParams(-1, dp(40)).apply {
-            topMargin = dp(6)
+        card.addView(control, LinearLayout.LayoutParams(-1, dp(56)).apply {
+            topMargin = dp(10)
         })
 
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control)
@@ -952,8 +953,8 @@ class MainActivity : AppCompatActivity() {
             backgroundTintList = null
             gravity = Gravity.CENTER
             maxLines = 1
-            minHeight = dp(40)
-            minimumHeight = dp(40)
+            minHeight = dp(52)
+            minimumHeight = dp(52)
             setPadding(dp(4), 0, dp(4), 0)
             stateListAnimator = null
             isFocusable = true
@@ -1152,7 +1153,13 @@ class MainActivity : AppCompatActivity() {
                 sendSavedDisplayMessage(unit.id, "opening", "OPENING_MESSAGE")
                 updateUnitUI(unit)
             }.setNegativeButton("BATAL", null).create()
-        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.minHeight = dp(52)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.minimumHeight = dp(52)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.minHeight = dp(48)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.minimumHeight = dp(48)
+        }
         dialog.show()
     }
 
@@ -1189,6 +1196,64 @@ class MainActivity : AppCompatActivity() {
         unit.billedSec += seconds
         if (!unit.isPaused) unit.endAtMillis = System.currentTimeMillis() + unit.remainingSec * 1000L
         persistSessions(); updateUnitUI(unit)
+    }
+
+    /**
+     * Bottom-anchored action sheet keeps the two frequent in-session actions
+     * in the thumb zone and separates them to avoid accidental STOP taps.
+     */
+    private fun showUnitActionSheet(unit: UnitState) {
+        if (!unit.isRunning) return
+        val sheet = Dialog(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(20))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(12, 19, 31))
+                cornerRadii = floatArrayOf(dp(20).toFloat(), dp(20).toFloat(), dp(20).toFloat(), dp(20).toFloat(), 0f, 0f, 0f, 0f)
+                setStroke(dp(1), Color.rgb(48, 68, 91))
+            }
+        }
+        content.addView(TextView(this).apply {
+            text = "UNIT ${unit.id} · ${unit.label}"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.TextPrimary)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(32)))
+        content.addView(TextView(this).apply {
+            text = unit.customerName.ifBlank { "Sesi sedang berjalan" }
+            textSize = 12f
+            setTextColor(ElvanoTheme.TextSecondary)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(28)).apply { bottomMargin = dp(12) })
+
+        val extend = actionButton("+30 Menit", Color.rgb(8, 102, 255)) {
+            addTime(unit, 1800L)
+            sheet.dismiss()
+        }
+        content.addView(extend, LinearLayout.LayoutParams(-1, dp(56)))
+        content.addView(View(this).apply { setBackgroundColor(Color.TRANSPARENT) },
+            LinearLayout.LayoutParams(1, dp(10)))
+        val stop = actionButton("STOP / SELESAI", Color.rgb(190, 55, 72)) {
+            sheet.dismiss()
+            stopUnit(unit)
+        }
+        content.addView(stop, LinearLayout.LayoutParams(-1, dp(56)))
+        content.addView(actionButton("TUTUP", Color.rgb(48, 60, 78)) { sheet.dismiss() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+
+        sheet.setContentView(content)
+        sheet.window?.let { window ->
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            window.setLayout(-1, -2)
+            window.setGravity(Gravity.BOTTOM)
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setDimAmount(0.48f)
+        }
+        sheet.show()
+        sheet.window?.setLayout(-1, -2)
+        sheet.window?.setGravity(Gravity.BOTTOM)
     }
 
     private fun stopUnit(unit: UnitState) {
@@ -1487,7 +1552,7 @@ class MainActivity : AppCompatActivity() {
             background = HudPanelDrawable(Color.rgb(8, 14, 24), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
             backgroundTintList = null
             setPadding(dp(10), dp(8), dp(10), dp(8))
-            minHeight = dp(if (multiline) 72 else 44)
+            minHeight = dp(if (multiline) 72 else 48)
             inputType = if (numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
             if (multiline) { minLines = 2; maxLines = 4; gravity = Gravity.TOP }
             else { setSingleLine(true); gravity = Gravity.CENTER_VERTICAL }
