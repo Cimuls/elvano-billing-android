@@ -331,23 +331,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            rowCount = 3
-            setBackgroundColor(Color.rgb(8, 11, 18))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }
-        units.forEachIndexed { index, unit ->
-            val lp = GridLayout.LayoutParams(
-                GridLayout.spec(index / 2, 1, 1f),
-                GridLayout.spec(index % 2, 1, 1f)
-            ).apply {
-                width = 0
-                height = 0
-                setMargins(dp(4), dp(4), dp(4), dp(4))
+        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,11,18)); setPadding(dp(8),dp(8),dp(8),dp(8)) }
+        fun params(index:Int)=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply{width=0;height=0;setMargins(dp(4),dp(4),dp(4),dp(4))}
+        repeat(6){index->
+            val skeleton=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(Color.rgb(21,27,39),12,Color.rgb(39,52,72))
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(18)))
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(dp(90),dp(24)).apply{topMargin=dp(12)})
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(34)).apply{topMargin=dp(14)})
+                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(12)})
+                startAnimation(android.view.animation.AlphaAnimation(0.55f,1f).apply{duration=900;repeatCount=android.view.animation.Animation.INFINITE;repeatMode=android.view.animation.Animation.REVERSE})
             }
-            grid.addView(buildUnitCard(unit), lp)
+            grid.addView(skeleton,params(index))
         }
+        handler.postDelayed({
+            if(isFinishing)return@postDelayed
+            grid.removeAllViews()
+            units.forEachIndexed{index,unit->grid.addView(buildUnitCard(unit),params(index))}
+        },650L)
         return grid
     }
 
