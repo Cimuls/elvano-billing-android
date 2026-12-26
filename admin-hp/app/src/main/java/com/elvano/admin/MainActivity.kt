@@ -1,7 +1,6 @@
 package com.elvano.admin
 
 import com.elvano.admin.ui.ElvanoTheme
-import com.elvano.admin.model.TvDisplayConfig
 
 import android.app.AlertDialog
 import android.app.DatePickerDialog
@@ -253,10 +252,7 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val announcedExpiry = mutableSetOf<Int>()
-    private var pendingMessageType = "opening"
-    private var pendingImageBase64 = ""
     private var pendingBrandingKey = ""
-    private var pendingAlertImageBase64 = ""
     private var dashboardLogoView: ImageView? = null
 
     private data class UnitCardViews(
@@ -1779,24 +1775,7 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        if (requestCode == 7103) {
-            try {
-                val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
-                    ?: throw IllegalArgumentException("Gambar tidak dapat dibaca")
-                val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
-                val resized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
-                val output = java.io.ByteArrayOutputStream()
-                @Suppress("DEPRECATION")
-                resized.compress(Bitmap.CompressFormat.WEBP, 80, output)
-                pendingAlertImageBase64 = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                getSharedPreferences("display_messages", MODE_PRIVATE).edit().putString("alert_image_base64", pendingAlertImageBase64).apply()
-                Toast.makeText(this, "Gambar peringatan disimpan", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "Gagal memuat gambar: ${e.message}", Toast.LENGTH_LONG).show()
-            }
-            return
-        }
-        if (requestCode != 7101) return
+        if (requestCode != 7102) return
         try {
             val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
                 ?: throw IllegalArgumentException("Gambar tidak dapat dibaca")
