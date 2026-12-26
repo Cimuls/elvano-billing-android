@@ -253,6 +253,8 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val announcedExpiry = mutableSetOf<Int>()
+    private val pendingStopReasons = mutableMapOf<Int, String>()
+    private val pendingStartUnits = mutableSetOf<Int>()
     private val tvVersions = mutableMapOf<Int, String>()
     private val tvOtaStates = mutableMapOf<Int, String>()
     private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
@@ -1226,6 +1228,28 @@ class MainActivity : AppCompatActivity() {
                     tvOtaStates[unitId] = state + if (detail.isBlank()) "" else " - " + detail
                     Toast.makeText(this, "OTA Unit " + unitId + " - " + tvOtaStates[unitId], Toast.LENGTH_LONG).show()
                 }
+            },
+            { unitId, ack ->
+                runOnUiThread {
+                    val command = ack.optString("command")
+                    val status = ack.optString("status")
+                    val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    android.util.Log.i("ElvanoAdmin", "TV ACK unit=$unitId command=$command status=$status requestId=${ack.optString("requestId")}")
+                    if (status == "SAVED") {
+                        if (command == "STOP") {
+                            pendingStopReasons.remove(unitId)?.let { reason -> completeSessionStop(unit, reason) }
+                        }
+                        if (command == "START") pendingStartUnits.remove(unitId)
+                        tvConnections.requestSync(unitId)
+                        Toast.makeText(this, "Unit $unitId • $command dikonfirmasi TV", Toast.LENGTH_SHORT).show()
+                    } else {
+                        if (command == "STOP") pendingStopReasons.remove(unitId)
+                        if (command == "START") pendingStartUnits.remove(unitId)
+                        Toast.makeText(this, ack.optString("message").ifBlank {
+                            "TV belum mengonfirmasi perintah $command"
+                        }, Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         )
         // Saved IPs are a fallback while NSD is discovering the TV hosts.
@@ -1468,20 +1492,8 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "Perintah MULAI gagal dikirim.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
-                unit.customerName = customerName
-                unit.hasExpired = false
-                unit.lastPrice = 0L
-                unit.mode = mode
-                unit.startTimeMillis = startAt
-                unit.accumulatedPausedMillis = 0L
-                unit.pausedAtMillis = 0L
-                unit.billedSec = 0L
-                unit.remainingSec = seconds
-                unit.endAtMillis = if (openTime) 0L else startAt + seconds * 1000L
-                unit.isRunning = true
-                unit.isPaused = false
-                persistSessions()
-                updateUnitUI(unit)
+                pendingStartUnits.add(unit.id)
+                Toast.makeText(this@MainActivity, "Perintah MULAI terkirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
                 sheet.dismiss()
             }
         }
@@ -1675,28 +1687,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun finishSession(unit: UnitState, reason: String) {
-        if (!unit.isRunning) return
+        if (!unit.isRunning || pendingStopReasons.containsKey(unit.id)) return
         if (reason == "Waktu habis" && announcedExpiry.add(unit.id)) triggerExpiryFeedback(unit)
-        if (reason != "Waktu habis" && !tvConnections.isUnitOnline(unit.id)) {
-            Toast.makeText(this, "TV offline. Hubungkan kembali sebelum mengakhiri sesi.", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (reason != "Waktu habis" && !tvConnections.sendAction(unit.id, "STOP")) {
-            Toast.makeText(this, "Perintah STOP gagal dikirim ke TV.", Toast.LENGTH_LONG).show()
+        if (!tvConnections.isUnitOnline(unit.id)) {
+            Toast.makeText(this, "TV offline. Sesi belum dapat dihentikan di TV.", Toast.LENGTH_LONG).show()
             return
         }
         if (unit.mode == "OPEN") {
             val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else System.currentTimeMillis()
             unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
         }
+        pendingStopReasons[unit.id] = reason
+        Toast.makeText(this, "STOP terkirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
+        if (!tvConnections.sendAction(unit.id, "STOP")) {
+            pendingStopReasons.remove(unit.id)
+            Toast.makeText(this, "Perintah STOP gagal dikirim ke TV.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun completeSessionStop(unit: UnitState, reason: String) {
+        if (!unit.isRunning) return
         val price = calculatePrice(unit) + unit.fnbTotal
         db.insertTransaction(unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
-        if (reason == "Waktu habis" && tvConnections.isUnitOnline(unit.id)) {
-            tvConnections.sendAction(unit.id, "STOP")
-        }
         sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L; unit.fnbTotal = 0L
