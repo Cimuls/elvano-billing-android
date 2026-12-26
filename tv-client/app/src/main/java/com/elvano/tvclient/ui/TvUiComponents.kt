@@ -78,7 +78,15 @@ object TvUiComponents {
             setTextColor(Color.WHITE)
             background = CutCornerDrawable(Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent)), accent, dp(6), dp(1))
         }
-        panel.addView(emblem, LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(7) })
+        panel.addView(emblem, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(4) })
+        val statusDot = View(context).apply {
+            tag = "tv_status_dot"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(accent)
+            }
+        }
+        panel.addView(statusDot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(4) })
         val copy = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -90,14 +98,14 @@ object TvUiComponents {
             includeFontPadding = false
             setSingleLine(true)
             ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(dp(83), dp(13)))
+        }, LinearLayout.LayoutParams(dp(88), dp(13)))
         copy.addView(label(context, subtitle, 8.5f,
             if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
             tag = "tv_status"
             maxLines = 1
             includeFontPadding = false
-        }, LinearLayout.LayoutParams(dp(83), dp(12)))
-        panel.addView(copy, LinearLayout.LayoutParams(dp(83), -2).apply { rightMargin = dp(6) })
+        }, LinearLayout.LayoutParams(dp(88), dp(12)))
+        panel.addView(copy, LinearLayout.LayoutParams(dp(88), -2).apply { rightMargin = dp(4) })
         panel.addView(View(context).apply { setBackgroundColor(0xFF252D3A.toInt()) },
             LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(7) })
         val timer = label(context, timeText, 17f,
@@ -109,7 +117,7 @@ object TvUiComponents {
             gravity = Gravity.CENTER
             setSingleLine(true)
         }
-        panel.addView(timer, LinearLayout.LayoutParams(dp(82), dp(27)))
+        panel.addView(timer, LinearLayout.LayoutParams(dp(78), dp(27)))
         return FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
@@ -123,12 +131,12 @@ object TvUiComponents {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accent
             style = Paint.Style.STROKE
-            strokeWidth = dpToPx(context, 1).toFloat()
+            strokeWidth = TvUiComponents.dpToPx(context, 1).toFloat()
         }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val inset = paint.strokeWidth / 2f
-            val cut = dpToPx(context, 5).toFloat()
+            val cut = TvUiComponents.dpToPx(context, 5).toFloat()
             val path = Path().apply {
                 moveTo(inset + cut, inset)
                 lineTo(width - inset - cut, inset)

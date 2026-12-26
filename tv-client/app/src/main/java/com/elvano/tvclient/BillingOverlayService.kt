@@ -63,6 +63,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var tone: ToneGenerator? = null
     private var hudBlinkAnimator: android.animation.ValueAnimator? = null
     private var isTimerTest = false
+    private var hudBlinkCritical = false
     private var sessionMode = "PAKET"
 
     private lateinit var tvHeader: TextView
@@ -459,16 +460,25 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun updateHudBlink() {
-        stopHudBlink()
-        if (overlayView == null || timerOverlaySuppressed || sessionStatus != "RUNNING") return
+        if (overlayView == null || timerOverlaySuppressed || sessionStatus != "RUNNING") {
+            stopHudBlink()
+            return
+        }
         val warning = isTimerTest || (sessionMode != "OPEN" && remainingSec in 1L..300L)
-        if (!warning) return
+        if (!warning) {
+            stopHudBlink()
+            return
+        }
         val critical = isTimerTest || remainingSec <= 60L
+        if (hudBlinkAnimator?.isStarted == true && hudBlinkCritical == critical) return
+        stopHudBlink()
+        hudBlinkCritical = critical
         val lowAlpha = if (critical) 0.25f else 0.35f
         val period = if (critical) 500L else 1000L
         val targets = listOfNotNull(
             overlayView?.findViewWithTag<View>("tv_timer"),
             overlayView?.findViewWithTag<View>("tv_accent_strip"),
+            overlayView?.findViewWithTag<View>("tv_status_dot"),
             overlayView?.findViewWithTag<View>("tv_border")
         )
         hudBlinkAnimator = android.animation.ValueAnimator.ofFloat(1f, lowAlpha).apply {
@@ -486,7 +496,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun stopHudBlink() {
         hudBlinkAnimator?.cancel()
         hudBlinkAnimator = null
-        listOf("tv_timer", "tv_accent_strip", "tv_border").forEach { tag ->
+        hudBlinkCritical = false
+        listOf("tv_timer", "tv_accent_strip", "tv_status_dot", "tv_border").forEach { tag ->
             overlayView?.findViewWithTag<View>(tag)?.alpha = 1f
         }
     }
@@ -680,6 +691,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 removeStandbyScreen()
                 removeLock()
                 updateHeader("PAUSED")
+                refreshConfiguredOverlay()
                 renderTimerValue()
             }
             "EXPIRED" -> {
