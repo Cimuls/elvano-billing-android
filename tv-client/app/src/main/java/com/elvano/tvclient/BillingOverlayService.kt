@@ -736,7 +736,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun updateHeader(status: String) {
         lastHeaderStatus = status
         if (!::tvHeader.isInitialized) return
-        tvHeader.text = "UNIT " + currentUnitId + " • BERMAIN"
+        tvHeader.text = if (sessionStatus == "PAUSED") "U$currentUnitId • JEDA" else if (sessionMode == "OPEN") "U$currentUnitId • OPEN" else if (remainingSec in 1L..300L) "U$currentUnitId • HAMPIR HABIS" else "U$currentUnitId • PAKET"
     }
 
     private fun currentCostText(): String {
