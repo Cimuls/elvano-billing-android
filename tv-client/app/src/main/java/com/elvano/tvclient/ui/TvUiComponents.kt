@@ -197,48 +197,109 @@ object TvUiComponents {
     }
 
     fun createLockScreen(context: Context, unitId: Int, summary: String, config: TvDisplayConfig = TvDisplayConfig()): View {
-        val root = FrameLayout(context).apply { setBackgroundColor(ElvanoTheme.BgPrimary) }
-        applyFullScreenBackground(root, config.expiredBackgroundBase64)
-        addEdgeAccents(context, root)
-        val panel = LinearLayout(context).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER
-            background=CutCornerDrawable(ElvanoTheme.BgSecondary,ElvanoTheme.FoxOrange,dpToPx(context,24),dpToPx(context,2))
-            setPadding(dpToPx(context,48),dpToPx(context,27),dpToPx(context,48),dpToPx(context,27))
+        val density = context.resources.displayMetrics.density
+        val dp = { value: Int -> (value * density).toInt() }
+        val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+            clipChildren = false
+            clipToPadding = false
         }
-        val brand = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
-        val mascot = bitmapFromBase64(config.expiredMascotBase64)
-        val mascotView: View = if (mascot != null) ImageView(context).apply {
-            setImageBitmap(mascot)
-            scaleType=ImageView.ScaleType.FIT_CENTER
-            contentDescription="Maskot Elvano waktu habis"
-        } else FoxMascotView(context)
-        brand.addView(mascotView,LinearLayout.LayoutParams(dpToPx(context,220),dpToPx(context,220)))
-        val logo = bitmapFromBase64(config.brandLogoBase64)
-        brand.addView(ImageView(context).apply {
-            if (logo != null) setImageBitmap(logo) else setImageResource(R.drawable.elvano_logo_header)
-            scaleType=ImageView.ScaleType.FIT_CENTER
-            contentDescription="Elvano Station"
-        },LinearLayout.LayoutParams(dpToPx(context,230),dpToPx(context,82)))
-        panel.addView(brand,LinearLayout.LayoutParams(dpToPx(context,250),-2))
-        val details=LinearLayout(context).apply {
-            orientation=LinearLayout.VERTICAL
-            gravity=Gravity.CENTER_VERTICAL
-            setPadding(dpToPx(context,24),0,0,0)
+        // Reuse the standby HUD so standby and expired screens feel like one cohesive TV experience.
+        root.addView(StandbyHudBackdrop(context), FrameLayout.LayoutParams(-1, -1))
+
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(42), dp(26), dp(42), dp(26))
         }
-        details.addView(label(context,"UNIT "+unitId.toString().padStart(2,'0'),18f,ElvanoTheme.LimeGreen,true).apply {
-            background=CutCornerDrawable(ElvanoTheme.BgPrimary,ElvanoTheme.LimeGreenDark,dpToPx(context,8),dpToPx(context,1))
-            setPadding(dpToPx(context,12),dpToPx(context,7),dpToPx(context,12),dpToPx(context,7))
-        },LinearLayout.LayoutParams(-2,-2))
-        details.addView(label(context,"◷  " + config.expiredTitle.ifBlank { "WAKTU HABIS" },48f,ElvanoTheme.FoxOrange,true).apply {
-            typeface=Typeface.create("sans-serif-black",Typeface.BOLD)
-            setPadding(0,dpToPx(context,13),0,dpToPx(context,9))
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val logoBitmap = bitmapFromBase64(config.brandLogoBase64)
+        val logo = ImageView(context).apply {
+            if (logoBitmap != null) setImageBitmap(logoBitmap) else setImageResource(R.drawable.elvano_logo_header)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo Elvano Station"
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(250), dp(82)))
+        header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        val unitPill = label(context, "U$unitId  •  $console", 14f, Color.WHITE, true).apply {
+            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(9), dp(1))
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            letterSpacing = 0.04f
+        }
+        header.addView(unitPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) })
+        val statusPill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.FoxOrange, dp(12), dp(2))
+            setPadding(dp(15), dp(9), dp(18), dp(9))
+        }
+        statusPill.addView(StandbyPulseDot(context, false),
+            LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(9) })
+        statusPill.addView(label(context, "SESI SELESAI", 17f, Color.WHITE, true))
+        header.addView(statusPill, LinearLayout.LayoutParams(-2, -2))
+        page.addView(header, LinearLayout.LayoutParams(-1, dp(86)))
+
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val copy = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(8), dp(12), dp(8))
+        }
+        val expiredBadge = label(context, "STATUS: EXPIRED", 17f, ElvanoTheme.BgPrimary, true).apply {
+            background = CutCornerDrawable(ElvanoTheme.FoxOrange, ElvanoTheme.FoxOrangeLight, dp(10), dp(2))
+            setPadding(dp(18), dp(10), dp(22), dp(10))
+            letterSpacing = 0.025f
+        }
+        copy.addView(expiredBadge, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(22) })
+        copy.addView(label(context, "WAKTU", 54f, Color.WHITE, true).apply {
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            letterSpacing = -0.025f
         })
-        if (summary.isNotBlank()) details.addView(label(context,summary,19f,Color.WHITE,true).apply { setPadding(0,0,0,dpToPx(context,12)) })
-        details.addView(label(context,config.expiredMessage.ifBlank { "Silakan ke kasir untuk melanjutkan bermain atau periksa barang bawaan Anda." },20f,ElvanoTheme.TextSecondary))
-        panel.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(panel,FrameLayout.LayoutParams(
-            (context.resources.displayMetrics.widthPixels*.88f).toInt().coerceAtMost(dpToPx(context,900)),-2,Gravity.CENTER))
+        copy.addView(label(context, config.expiredTitle.ifBlank { "HABIS" }, 54f, ElvanoTheme.FoxOrange, true).apply {
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            letterSpacing = -0.025f
+            setShadowLayer(dp(7).toFloat(), 0f, 0f, 0x55FF7518)
+        })
+        if (summary.isNotBlank()) {
+            copy.addView(label(context, summary, 19f, Color.WHITE, true).apply {
+                setPadding(0, dp(12), 0, dp(5))
+            })
+        }
+        copy.addView(label(context,
+            config.expiredMessage.ifBlank { "Silakan ke kasir untuk melanjutkan bermain atau periksa barang bawaan Anda." },
+            20f, ElvanoTheme.TextSecondary).apply { setPadding(0, dp(7), 0, 0) })
+        val instruction = label(context, "SILAKAN KE KASIR", 15f, ElvanoTheme.TextPrimary, true).apply {
+            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(9), dp(1))
+            setPadding(dp(15), dp(11), dp(18), dp(11))
+            letterSpacing = 0.035f
+        }
+        copy.addView(instruction, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(24) })
+
+        val mascotColumn = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
+        mascotColumn.addView(StandbyReticleView(context), FrameLayout.LayoutParams(-1, -1))
+        val mascotBitmap = bitmapFromBase64(config.expiredMascotBase64)
+            ?: bitmapFromBase64(config.standbyMascotBase64)
+        val mascot: View = if (mascotBitmap != null) ImageView(context).apply {
+            setImageBitmap(mascotBitmap)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Maskot rubah Elvano Station"
+        } else FoxMascotView(context).apply {
+            contentDescription = "Maskot Elvano Station"
+        }
+        mascotColumn.addView(mascot, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)
+            .apply { setMargins(dp(12), dp(2), dp(8), dp(2)) })
+
+        body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.08f))
+        body.addView(mascotColumn, LinearLayout.LayoutParams(0, -1, 0.92f))
+        page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
         return root
     }
 
