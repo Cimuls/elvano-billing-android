@@ -262,7 +262,8 @@ object TvUiComponents {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             letterSpacing = -0.025f
         })
-        copy.addView(label(context, config.expiredTitle.ifBlank { "HABIS" }, 54f, ElvanoTheme.FoxOrange, true).apply {
+        val expiredHeadline = config.expiredTitle.trim().substringAfterLast(' ').ifBlank { "HABIS" }
+        copy.addView(label(context, expiredHeadline, 54f, ElvanoTheme.FoxOrange, true).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             letterSpacing = -0.025f
             setShadowLayer(dp(7).toFloat(), 0f, 0f, 0x55FF7518)
