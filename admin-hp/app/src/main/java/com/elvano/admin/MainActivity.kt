@@ -1263,7 +1263,13 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("BATAL", null)
             .setPositiveButton("STOP") { _, _ -> finishSession(unit, "Stop kasir") }
             .create()
-        dialog.setOnShowListener { styleDialog(dialog) }
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.minHeight = dp(52)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.minimumHeight = dp(52)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.minHeight = dp(48)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.minimumHeight = dp(48)
+        }
         dialog.show()
     }
 
