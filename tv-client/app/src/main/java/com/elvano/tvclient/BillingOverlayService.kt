@@ -93,6 +93,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val timerRunnable = object : Runnable {
         override fun run() {
             if (sessionStatus != "RUNNING") return
+            if (sessionMode == "OPEN") {
+                serviceScope.launch {
+                    val state = sessionRepository.current(currentUnitId)
+                    withContext(Dispatchers.Main) {
+                        remainingSec = (state?.elapsedMs() ?: (System.currentTimeMillis() - sessionStartedAtEpoch)).coerceAtLeast(0L) / 1000L
+                        renderTimerValue()
+                        if (sessionStatus == "RUNNING") mainHandler.postDelayed(this@object, 1000L)
+                    }
+                }
+                return
+            }
             val remainingMs = (sessionEndAtEpoch - System.currentTimeMillis()).coerceAtLeast(0L)
             remainingSec = (remainingMs + 999L) / 1000L
             renderTimerValue()
@@ -354,7 +365,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         "START" -> sessionRepository.start(
                             currentUnitId,
                             json.optString("customerName", "Player"),
-                            json.optLong("seconds", 3600L).coerceAtLeast(1L)
+                            json.optLong("seconds", 3600L).coerceAtLeast(0L),
+                            json.optString("mode", "PAKET"),
+                            json.optLong("startTimeMillis", 0L)
                         )
                         "PAUSE" -> sessionRepository.pause(currentUnitId)
                         "RESUME" -> sessionRepository.resume(currentUnitId)
@@ -588,6 +601,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     put("pausedRemainingMs", state.pausedRemainingMs)
                     put("totalDurationMs", state.totalDurationMs)
                     put("remainingMs", state.remainingMs())
+                    put("mode", state.mode)
+                    put("accumulatedPausedMillis", state.accumulatedPausedMillis)
+                    put("pausedAtEpoch", state.pausedAtEpoch)
+                    put("elapsedMs", state.elapsedMs())
                     put("updatedAtEpoch", state.updatedAtEpoch)
                     put("revision", state.revision)
                 })
@@ -617,7 +634,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
                     startPersistedSession(
                         json.optString("customerName", "Player"),
-                        json.optLong("seconds", 3600L).coerceAtLeast(0L)
+                        json.optLong("seconds", 3600L).coerceAtLeast(0L),
+                        sessionMode,
+                        json.optLong("startTimeMillis", 0L)
                     )
                 }
                 "PAUSE" -> { stopHudBlink(); mutateSession { sessionRepository.pause(currentUnitId) } }
@@ -655,9 +674,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startPersistedSession(label: String, seconds: Long) {
+    private fun startPersistedSession(label: String, seconds: Long, mode: String = "PAKET", startTimeMillis: Long = 0L) {
         serviceScope.launch {
-            val state = sessionRepository.start(currentUnitId, label, seconds)
+            val state = sessionRepository.start(currentUnitId, label, seconds, mode, startTimeMillis)
             withContext(Dispatchers.Main) { applySessionState(state, showOpening = true) }
         }
     }
@@ -674,12 +693,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun applySessionState(state: SessionEntity, showOpening: Boolean = false) {
         sessionStartedAtEpoch = state.startedAtEpoch
         sessionEndAtEpoch = state.endAtEpoch
+        sessionMode = if (state.mode.equals("OPEN", true)) "OPEN" else "PAKET"
         pausedRemainingMs = state.pausedRemainingMs
         sessionStatus = state.status
         currentLabel = state.customerName
         sessionTotalSec = state.totalDurationMs / 1000L
         isPaused = state.status == "PAUSED"
-        remainingSec = (state.remainingMs() + 999L) / 1000L
+        remainingSec = if (sessionMode == "OPEN") state.elapsedMs() / 1000L else (state.remainingMs() + 999L) / 1000L
 
         mainHandler.removeCallbacks(timerRunnable)
         when (state.status) {
@@ -730,7 +750,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun renderTimerValue() {
         if (sessionStatus == "IDLE" || sessionStatus == "EXPIRED") return
-        val warningNow = remainingSec in 1L..(5L * 60L)
+        val warningNow = sessionMode != "OPEN" && remainingSec in 1L..(5L * 60L)
         if (overlayView == null || (warningNow && lastOverlayState != "WARNING") || (!warningNow && lastOverlayState == "WARNING")) {
             refreshConfiguredOverlay()
         } else {
@@ -760,9 +780,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             5 -> config.ratePs4PerHour
             else -> config.rateSteamDeckPerHour
         }
-        val elapsed = (sessionTotalSec - remainingSec).coerceAtLeast(0L)
+        val elapsed = if (sessionMode == "OPEN") remainingSec else (sessionTotalSec - remainingSec).coerceAtLeast(0L)
         val halfHours = kotlin.math.ceil(elapsed / 1800.0).toLong()
-        return "Rp${halfHours * (rate / 2)}"
+        return "Rp${halfHours * ((rate.toLong() + 1L) / 2L)}"
     }
 
     private fun styledBackgroundColor(): Int {
