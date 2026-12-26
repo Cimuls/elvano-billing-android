@@ -1250,7 +1250,22 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Unit $unitId • $command dikonfirmasi TV", Toast.LENGTH_SHORT).show()
                     } else {
                         if (command == "STOP") pendingStopReasons.remove(unitId)
-                        if (command == "START") pendingStartUnits.remove(unitId)
+                        if (command == "START") {
+                            pendingStartUnits.remove(unitId)
+                            // Roll back the optimistic HP timer if the TV rejected or timed out.
+                            unit.isRunning = false
+                            unit.isPaused = false
+                            unit.hasExpired = false
+                            unit.customerName = ""
+                            unit.mode = "PAKET"
+                            unit.startTimeMillis = 0L
+                            unit.accumulatedPausedMillis = 0L
+                            unit.pausedAtMillis = 0L
+                            unit.billedSec = 0L
+                            unit.remainingSec = 0L
+                            unit.endAtMillis = 0L
+                            updateUnitUI(unit)
+                        }
                         Toast.makeText(this, ack.optString("message").ifBlank {
                             "TV belum mengonfirmasi perintah $command"
                         }, Toast.LENGTH_LONG).show()
@@ -1621,7 +1636,21 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "Perintah MULAI gagal dikirim.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
+                // Render the HP timer immediately after the command is accepted for sending.
+                // The TV's SESSION_SYNC remains authoritative and will reconcile this optimistic state.
+                unit.isRunning = true
+                unit.isPaused = false
+                unit.hasExpired = false
+                unit.customerName = customerName
+                unit.mode = mode
+                unit.startTimeMillis = startAt
+                unit.accumulatedPausedMillis = 0L
+                unit.pausedAtMillis = 0L
+                unit.billedSec = 0L
+                unit.remainingSec = seconds
+                unit.endAtMillis = if (mode == "OPEN") 0L else startAt + seconds * 1000L
                 pendingStartUnits.add(unit.id)
+                updateUnitUI(unit)
                 Toast.makeText(this@MainActivity, "Perintah MULAI terkirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
                 sheet.dismiss()
             }
