@@ -734,6 +734,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 }
                 "OPENING_MESSAGE" -> showMessageOverlay(json)
                 "CLOSING_MESSAGE" -> showMessageOverlay(json)
+                "TV_MESSAGE" -> showMessageOverlay(JSONObject(json.toString()).put("textSize", 16).put("durationMs", json.optLong("durationMs", 9000L).coerceIn(3000L, 10000L)))
                 "ALERT" -> showMessageOverlay(json)
                 "DISMISS_MESSAGE" -> dismissMessageOverlay()
                 "OVERLAY_STYLE" -> applyOverlayStyle(json, true)

@@ -200,7 +200,11 @@ class TvDirectConnectionManager(
         id: Int, action: String, customerName: String = "", seconds: Long = 0L,
         mode: String = "PAKET", startTimeMillis: Long = 0L
     ): Boolean = send(id, JSONObject().apply {
-        put("action", action); put("unitId", id); put("customerName", customerName); put("seconds", seconds)
+        val command = if (action == "ADD_TIME") "EXTEND" else action
+        put("action", command); put("type", command); put("protocolVersion", 2)
+        put("unitId", id); put("customerName", customerName); put("seconds", seconds)
+        put("timestampEpoch", System.currentTimeMillis())
+        put("requestId", "admin-$id-${System.currentTimeMillis()}-${java.util.UUID.randomUUID()}")
         if (action == "START") {
             put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
             if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
