@@ -465,15 +465,24 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         lastOverlayState = status
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
-        val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
-        val card = TvUiComponents.createOverlayCard(this, config, "U$currentUnitId", consoleType, timeText, currentCostText(), status)
+        val card = TvUiComponents.createOverlayCard(this, config, "U$currentUnitId", timeText, status)
         val warning = status == "WARNING"
+        val position = when (config.overlayPosition.uppercase(Locale.US)) {
+            "TOP_LEFT" -> Gravity.TOP or Gravity.START
+            "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
+            "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
+            else -> Gravity.TOP or Gravity.END
+        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = if (warning) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; x = if (warning) 0 else dp(52); y = dp(48) }
+        ).apply {
+            gravity = position
+            x = dp(config.offsetXDp.coerceIn(8, 64))
+            y = dp(config.offsetYDp.coerceIn(8, 64))
+        }
         removeOverlayCard()
         overlayView = card
         tvHeader = card.findViewWithTag("tv_header")
@@ -650,7 +659,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 showStandbyScreen()
             }
         }
-        overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+        // Gameplay pill intentionally contains no pricing or console metadata.
     }
 
     private fun renderTimerValue() {
@@ -674,7 +683,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun updateHeader(status: String) {
         lastHeaderStatus = status
         if (!::tvHeader.isInitialized) return
-        tvHeader.text = "UNIT " + currentUnitId + " • BERMAIN"
+        tvHeader.text = "U$currentUnitId"
     }
 
     private fun currentCostText(): String {
@@ -707,9 +716,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             setTextColor(headerColor)
             textSize = json.optDouble("headerTextSize", 16.0).toFloat().coerceIn(12f, 32f)
         }
-        tvHeader.setTextColor(headerColor)
+        tvHeader.setTextColor(if (lastOverlayState == "WARNING") ElvanoTheme.OnAccent else ElvanoTheme.TextPrimary)
         tvTimer.setTextColor(timerColor)
-        tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
+        tvTimer.textSize = (16.5f * TvDisplayConfig.load(this).timerScalePercent.coerceIn(90, 110) / 100f).coerceIn(16f, 18f)
+        tvTimer.typeface = Typeface.create("monospace", Typeface.BOLD)
+        if (Build.VERSION.SDK_INT >= 21) tvTimer.fontFeatureSettings = "tnum"
         updateHeader(lastHeaderStatus)
     }
 
