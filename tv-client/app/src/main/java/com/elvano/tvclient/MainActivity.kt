@@ -293,6 +293,7 @@ class MainActivity : AppCompatActivity() {
         }
 
     private fun actionButton(text: String, fill: Int, textColor: Int, focusColor: Int) = Button(this).apply {
+        id = View.generateViewId()
         this.text = text; textSize = 13f; setTextColor(textColor)
         typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
         isAllCaps = false; isFocusable = true; isFocusableInTouchMode = false
@@ -500,16 +501,16 @@ class MainActivity : AppCompatActivity() {
         TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     private object C {
-        const val OBSIDIAN = 0xFF080B12.toInt()
-        const val PANEL = 0xFF151B27.toInt()
-        const val BORDER = 0xFF252D3A.toInt()
-        const val BLUE = 0xFF0866FF.toInt()
-        const val BLUE_GLOW = 0xFF00A3FF.toInt()
-        const val LIME = 0xFFB7FF00.toInt()
-        const val LIME_RING = 0xFFD4FF66.toInt()
-        const val ORANGE = 0xFFFF7518.toInt()
-        const val SECONDARY = 0xFFCBD5E1.toInt()
-        const val MUTED = 0xFF94A3B8.toInt()
+        val OBSIDIAN = 0xFF080B12.toInt()
+        val PANEL = 0xFF151B27.toInt()
+        val BORDER = 0xFF252D3A.toInt()
+        val BLUE = 0xFF0866FF.toInt()
+        val BLUE_GLOW = 0xFF00A3FF.toInt()
+        val LIME = 0xFFB7FF00.toInt()
+        val LIME_RING = 0xFFD4FF66.toInt()
+        val ORANGE = 0xFFFF7518.toInt()
+        val SECONDARY = 0xFFCBD5E1.toInt()
+        val MUTED = 0xFF94A3B8.toInt()
     }
 }
 
