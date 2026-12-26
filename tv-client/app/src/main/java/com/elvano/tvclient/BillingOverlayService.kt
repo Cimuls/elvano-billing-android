@@ -53,6 +53,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var lockView: View? = null
     private var standbyView: View? = null
     private var lastOverlayState = ""
+    private var lastWarningStage = 0
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
@@ -439,6 +440,19 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tvStatus = card.findViewWithTag("tv_status")
         tvTimer = card.findViewWithTag("tv_timer")
         try { windowManager.addView(card, params) } catch (_: Exception) { overlayView = null }
+        if (warning) {
+            val stage = if (remainingSec <= 60L) 1 else 5
+            if (stage != lastWarningStage) {
+                lastWarningStage = stage
+                android.animation.ObjectAnimator.ofFloat(card, View.ALPHA, 1f, 0.68f, 1f).apply {
+                    duration = 850L
+                    repeatCount = 0
+                    start()
+                }
+            }
+        } else {
+            lastWarningStage = 0
+        }
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
