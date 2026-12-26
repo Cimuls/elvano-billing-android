@@ -341,6 +341,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val currentVersion = prefs.getInt("config_version", 0)
             if (version >= currentVersion && config.length() > 0) {
                 TvDisplayConfig.save(this, config.toString())
+                getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit().apply {
+                    val opening = config.optString("openingMessageJson", "")
+                    val closing = config.optString("closingMessageJson", "")
+                    if (opening.isBlank()) remove("opening_message_json") else putString("opening_message_json", opening)
+                    if (closing.isBlank()) remove("closing_message_json") else putString("closing_message_json", closing)
+                }.apply()
                 prefs.edit().putInt("config_version", version)
                     .putLong("config_updated_at", json.optLong("updatedAtEpoch", System.currentTimeMillis())).apply()
                 mainHandler.post {
@@ -680,9 +686,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "STOP" -> {
                     isTimerTest = false
                     sessionMode = "PAKET"
-                    val closing = json.optJSONObject("closingMessage")
-                    if (closing != null) showMessageOverlay(closing)
+                    val closing = json.optJSONObject("closingMessage") ?: try {
+                        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("closing_message_json", null)?.let { JSONObject(it) }
+                    } catch (_: Exception) { null }
                     stopSession()
+                    if (closing != null) mainHandler.postDelayed({ showMessageOverlay(closing) }, 180L)
                 }
                 "OPENING_MESSAGE" -> showMessageOverlay(json)
                 "CLOSING_MESSAGE" -> showMessageOverlay(json)
