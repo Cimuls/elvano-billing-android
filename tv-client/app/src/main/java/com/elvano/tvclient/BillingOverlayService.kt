@@ -73,6 +73,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var tone: ToneGenerator? = null
     private var hudBlinkAnimator: android.animation.ValueAnimator? = null
     private var isTimerTest = false
+    private val localTimerTestLabel = "ELVANO_TIMER_TEST_PREVIEW"
     private var hudBlinkCritical = false
     private var sessionMode = "PAKET"
 
@@ -218,12 +219,19 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             "CLOSE_CONFIG" -> {
                 timerOverlaySuppressed = false
-                if (isTimerTest) {
-                    // A local preview must never survive an ordinary app exit as a billing session.
-                    android.util.Log.i("ElvanoSession", "Cancel stale local timer preview on configuration exit")
-                    stopSession()
-                } else if (sessionRestoreCompleted) {
-                    renderCurrentFullScreenState()
+                // Check Room as well as the in-memory flag: the service may have been recreated
+                // while a preview session was still persisted.
+                serviceScope.launch {
+                    val persisted = sessionRepository.current(currentUnitId)
+                    withContext(Dispatchers.Main) {
+                        if (isTimerTest || persisted?.customerName == localTimerTestLabel) {
+                            isTimerTest = true
+                            android.util.Log.i("ElvanoSession", "Cancel stale local timer preview on configuration exit")
+                            stopSession()
+                        } else if (sessionRestoreCompleted) {
+                            renderCurrentFullScreenState()
+                        }
+                    }
                 }
             }
             "TEST" -> {
@@ -231,7 +239,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 isTimerTest = true
                 sessionMode = "PAKET"
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
-                startPersistedSession("Test User", seconds)
+                startPersistedSession(localTimerTestLabel, seconds)
             }
             null -> {
                 // START_STICKY restores the TV host using the saved unit identity.
