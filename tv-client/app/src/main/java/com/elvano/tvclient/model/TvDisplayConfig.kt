@@ -9,8 +9,8 @@ import org.json.JSONObject
  */
 data class TvDisplayConfig(
     val overlayPosition: String = "TOP_RIGHT",
-    val offsetXDp: Int = 24,
-    val offsetYDp: Int = 24,
+    val offsetXDp: Int = 48,
+    val offsetYDp: Int = 27,
     val timerScalePercent: Int = 100,
     val bgOpacityPercent: Int = 80,
     val showUnitName: Boolean = true,
@@ -34,9 +34,6 @@ data class TvDisplayConfig(
     val ratePs3PerHour: Int = 5000,
     val ratePs4PerHour: Int = 7000,
     val rateSteamDeckPerHour: Int = 7000,
-    val minRentalMinutes: Int = 30,
-    val roundingMinutes: Int = 15,
-    val gracePeriodMinutes: Int = 5,
     val brandLogoBase64: String = "",
     val standbyMascotBase64: String = "",
     val expiredMascotBase64: String = "",
@@ -54,8 +51,8 @@ data class TvDisplayConfig(
             val json = JSONObject(jsonString)
             return TvDisplayConfig(
                 overlayPosition = json.optString("overlayPosition", "TOP_RIGHT"),
-                offsetXDp = json.optInt("offsetXDp", 24),
-                offsetYDp = json.optInt("offsetYDp", 24),
+                offsetXDp = json.optInt("offsetXDp", 48),
+                offsetYDp = json.optInt("offsetYDp", 27),
                 timerScalePercent = json.optInt("timerScalePercent", 100),
                 bgOpacityPercent = json.optInt("bgOpacityPercent", 80),
                 showUnitName = json.optBoolean("showUnitName", true),
@@ -79,9 +76,6 @@ data class TvDisplayConfig(
                 ratePs3PerHour = json.optInt("ratePs3PerHour", 5000),
                 ratePs4PerHour = json.optInt("ratePs4PerHour", 7000),
                 rateSteamDeckPerHour = json.optInt("rateSteamDeckPerHour", 7000),
-                minRentalMinutes = json.optInt("minRentalMinutes", 30),
-                roundingMinutes = json.optInt("roundingMinutes", 15),
-                gracePeriodMinutes = json.optInt("gracePeriodMinutes", 5),
                 brandLogoBase64 = json.optString("brandLogoBase64", ""),
                 standbyMascotBase64 = json.optString("standbyMascotBase64", ""),
                 expiredMascotBase64 = json.optString("expiredMascotBase64", ""),
