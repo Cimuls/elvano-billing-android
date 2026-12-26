@@ -18,6 +18,7 @@ import android.text.InputType
 import android.util.TypedValue
 import android.util.Base64
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -40,16 +41,29 @@ class MainActivity : AppCompatActivity() {
     private lateinit var unitInput: EditText
     private lateinit var tvIpValue: TextView
     private lateinit var statusText: TextView
+    private var adminSettingsVisible = false
+    private var adminHoldTriggered = false
+    private val adminHoldHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val adminHoldRunnable = Runnable {
+        if (!adminSettingsVisible && prefs.getBoolean("configured", false)) {
+            adminHoldTriggered = true
+            adminSettingsVisible = true
+            setContentView(createScreen())
+            startOverlayService(Intent(this, BillingOverlayService::class.java).apply { action = "SHOW_ADMIN_SETTINGS" })
+            unitInput.requestFocus()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveMode()
-        setContentView(createScreen())
-
-        if (prefs.getBoolean("configured", false) && checkOverlayPermission()) {
-            startHostService(prefs.getInt("unit_id", 1))
-            statusText.text = "KONFIGURASI TERSIMPAN • MENUNGGU KONEKSI ADMIN"
+        if (prefs.getBoolean("configured", false)) {
+            setContentView(View(this).apply { setBackgroundColor(ElvanoTheme.BgPrimary) })
+            if (checkOverlayPermission()) startHostService(prefs.getInt("unit_id", 1))
+        } else {
+            adminSettingsVisible = true
+            setContentView(createScreen())
         }
         enterKioskMode()
     }
@@ -208,7 +222,7 @@ class MainActivity : AppCompatActivity() {
         closeButton.nextFocusDownId = closeButton.id
         closeButton.nextFocusLeftId = unitInput.id
         closeButton.nextFocusRightId = closeButton.id
-        closeButton.setOnClickListener { finish() }
+        closeButton.setOnClickListener { returnToStandby() }
         val pairingQr = ImageView(this).apply {
             contentDescription = "QR Pairing Elvano TV"
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -389,8 +403,43 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
+        if (adminSettingsVisible && prefs.getBoolean("configured", false)) {
+            returnToStandby()
+            return
+        }
         if (!prefs.getBoolean("configured", false)) super.onBackPressed()
-        // Saat TV standby/kiosk, tombol Back ditahan agar tidak kembali ke launcher.
+        // Tombol Back di layar pelanggan ditahan agar TV tidak keluar ke launcher.
+    }
+
+    private fun returnToStandby() {
+        adminSettingsVisible = false
+        setContentView(View(this).apply { setBackgroundColor(ElvanoTheme.BgPrimary) })
+        startOverlayService(Intent(this, BillingOverlayService::class.java).apply { action = "SHOW_CUSTOMER_STANDBY" })
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (!adminSettingsVisible && prefs.getBoolean("configured", false) &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MENU)) {
+            if (event?.repeatCount == 0) {
+                adminHoldTriggered = false
+                adminHoldHandler.removeCallbacks(adminHoldRunnable)
+                adminHoldHandler.postDelayed(adminHoldRunnable, 3000L)
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_MENU) {
+            adminHoldHandler.removeCallbacks(adminHoldRunnable)
+            if (adminHoldTriggered) {
+                adminHoldTriggered = false
+                return true
+            }
+            if (!adminSettingsVisible && prefs.getBoolean("configured", false)) return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onResume() {
