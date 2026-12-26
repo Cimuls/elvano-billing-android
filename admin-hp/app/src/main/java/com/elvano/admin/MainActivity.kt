@@ -1476,7 +1476,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE); background = rounded(ElvanoTheme.ElectricBlue, 12)
             setOnClickListener {
-                if (startInFlight || unit.isRunning) return@setOnClickListener
+                if (startInFlight || unit.isRunning || pendingStartUnits.contains(unit.id)) return@setOnClickListener
                 startInFlight = true
                 if (!tvConnections.isUnitOnline(unit.id)) {
                     startInFlight = false
