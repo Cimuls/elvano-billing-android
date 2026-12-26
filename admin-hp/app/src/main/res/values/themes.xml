@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Elvano" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">@color/elvano_bg_obsidian</item>
+        <item name="android:navigationBarColor">@color/elvano_bg_obsidian</item>
+        <item name="android:windowBackground">@color/elvano_bg_obsidian</item>
+        <item name="android:colorAccent">@color/elvano_brand_electric_blue</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
