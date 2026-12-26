@@ -146,7 +146,7 @@ object TvUiComponents {
             orientation=LinearLayout.HORIZONTAL
             gravity=Gravity.CENTER
             background=CutCornerDrawable(ElvanoTheme.BgSecondary,ElvanoTheme.FoxOrange,dpToPx(context,24),dpToPx(context,2))
-            setPadding(dpToPx(context,28),dpToPx(context,24),dpToPx(context,28),dpToPx(context,24))
+            setPadding(dpToPx(context,48),dpToPx(context,27),dpToPx(context,48),dpToPx(context,27))
         }
         val brand = LinearLayout(context).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER }
         val mascot = bitmapFromBase64(config.expiredMascotBase64)
@@ -172,12 +172,12 @@ object TvUiComponents {
             background=CutCornerDrawable(ElvanoTheme.BgPrimary,ElvanoTheme.LimeGreenDark,dpToPx(context,8),dpToPx(context,1))
             setPadding(dpToPx(context,12),dpToPx(context,7),dpToPx(context,12),dpToPx(context,7))
         },LinearLayout.LayoutParams(-2,-2))
-        details.addView(label(context,config.expiredTitle.ifBlank { "WAKTU HABIS" },48f,ElvanoTheme.FoxOrange,true).apply {
+        details.addView(label(context,"◷  " + config.expiredTitle.ifBlank { "WAKTU HABIS" },48f,ElvanoTheme.FoxOrange,true).apply {
             typeface=Typeface.create("sans-serif-black",Typeface.BOLD)
             setPadding(0,dpToPx(context,13),0,dpToPx(context,9))
         })
         if (summary.isNotBlank()) details.addView(label(context,summary,19f,Color.WHITE,true).apply { setPadding(0,0,0,dpToPx(context,12)) })
-        details.addView(label(context,config.expiredMessage.ifBlank { "Silakan ke kasir untuk pembayaran atau perpanjang sesi." },17f,ElvanoTheme.TextSecondary))
+        details.addView(label(context,config.expiredMessage.ifBlank { "Silakan ke kasir untuk melanjutkan bermain atau periksa barang bawaan Anda." },20f,ElvanoTheme.TextSecondary))
         panel.addView(details,LinearLayout.LayoutParams(0,-2,1f))
         root.addView(panel,FrameLayout.LayoutParams(
             (context.resources.displayMetrics.widthPixels*.88f).toInt().coerceAtMost(dpToPx(context,900)),-2,Gravity.CENTER))
