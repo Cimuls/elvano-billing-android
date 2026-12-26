@@ -18,7 +18,14 @@ class BillingServer(
 
     private val connectedTvs = ConcurrentHashMap<Int, WebSocket>()
 
-    override fun onOpen(conn: WebSocket, handshake: ClientHandshake) = Unit
+    init {
+        // Legacy listener retained for compatibility; active topology is Admin client -> TV host.
+        setConnectionLostTimeout(30)
+    }
+
+    override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
+        android.util.Log.i("ElvanoWS", "Legacy listener accepted a connection")
+    }
 
     override fun onMessage(conn: WebSocket, message: String) {
         if (message.startsWith("REGISTER:")) {
@@ -44,7 +51,10 @@ class BillingServer(
             return
         }
 
-        val payload = try { JSONObject(message) } catch (_: Exception) { return }
+        val payload = try { JSONObject(message) } catch (error: Exception) {
+            android.util.Log.w("ElvanoWS", "Ignoring malformed legacy WebSocket message", error)
+            return
+        }
         when (payload.optString("action")) {
             "SESSION_SYNC" -> {
                 val registeredUnit = connectedTvs.entries.firstOrNull { it.value === conn }?.key ?: return
@@ -63,7 +73,8 @@ class BillingServer(
     }
 
     override fun onError(conn: WebSocket?, ex: Exception) {
-        // The app remains usable if a TV drops; connection status is updated by onClose.
+        android.util.Log.e("ElvanoWS", "Legacy listener error", ex)
+        // Connection status is updated by onClose when the peer is removed.
     }
 
     override fun onStart() = Unit

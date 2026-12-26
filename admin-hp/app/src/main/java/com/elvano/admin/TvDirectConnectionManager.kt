@@ -30,6 +30,7 @@ class TvDirectConnectionManager(
     private val addresses = ConcurrentHashMap<Int, String>()
     private val discoveredAddresses = ConcurrentHashMap<Int, String>()
     private val retryJobs = ConcurrentHashMap<Int, Runnable>()
+    private val retryAttempts = ConcurrentHashMap<Int, Int>()
     private val resolving = ConcurrentHashMap.newKeySet<String>()
     private val nsdManager = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -73,7 +74,8 @@ class TvDirectConnectionManager(
             if (id != null && id in 1..6) {
                 val lostIp = discoveredAddresses.remove(id)
                 if (lostIp != null && addresses[id] == lostIp) {
-                    handler.post { if (!closed) disconnect(id) }
+                    // mDNS advertisement loss alone does not prove the direct socket is dead.
+                    Log.w(TAG, "TV $id advertisement lost at $lostIp; retaining saved address/socket")
                 }
             }
         }
@@ -112,6 +114,10 @@ class TvDirectConnectionManager(
         if (closed || unitId !in 1..6) return
         val ip = ipAddress.trim()
         if (ip.isBlank()) { disconnect(unitId); return }
+        if (addresses[unitId] == ip && clients[unitId] != null) {
+            Log.d(TAG, "TV $unitId already connecting/connected at $ip; skipping duplicate connect")
+            return
+        }
         addresses[unitId] = ip
         retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         try { clients.remove(unitId)?.close() } catch (_: Exception) { }
@@ -125,8 +131,7 @@ class TvDirectConnectionManager(
         val client = object : WebSocketClient(URI("ws://$host:8080")) {
             override fun onOpen(handshake: ServerHandshake?) {
                 if (closed || clients[unitId] !== this) { close(); return }
-                // Wait for TV_HOST_READY so a TV whose Unit ID changed can be re-mapped
-                // before sending PAIR with the old unit number.
+                Log.i(TAG, "TCP connected to TV $unitId at $ip; waiting for TV_HOST_READY")
             }
             override fun onMessage(message: String?) {
                 if (message.isNullOrBlank()) return
@@ -155,8 +160,11 @@ class TvDirectConnectionManager(
                         "CONFIG_ACK" -> onConfigAck(unitId, payload)
                         "HDMI_SWITCH_RESULT" -> if (payload.optInt("unitId", unitId) == unitId) onHdmiSwitchResult(unitId, payload)
                         "PAIR_ACK" -> {
-                            if (payload.optString("status") == "PAIRED") onConnectionChanged(unitId, true)
-                            else Log.w(TAG, "Pairing rejected for unit $unitId")
+                            if (payload.optString("status") == "PAIRED") {
+                                retryAttempts.remove(unitId)
+                                onConnectionChanged(unitId, true)
+                                Log.i(TAG, "TV $unitId paired successfully")
+                            } else Log.w(TAG, "Pairing rejected for unit $unitId")
                         }
                     }
                 } catch (error: Exception) { Log.w(TAG, "Invalid TV message", error) }
@@ -165,11 +173,13 @@ class TvDirectConnectionManager(
                 if (clients[unitId] === this) {
                     clients.remove(unitId, this)
                     onConnectionChanged(unitId, false)
+                    Log.w(TAG, "TV $unitId disconnected ($code): ${reason.orEmpty()}")
                     scheduleReconnect(unitId, ip)
                 }
             }
             override fun onError(error: Exception?) { Log.w(TAG, "TV $unitId socket error", error) }
         }
+        client.setConnectionLostTimeout(20)
         clients[unitId] = client
         try { client.connect() } catch (error: Exception) {
             clients.remove(unitId, client)
@@ -181,16 +191,23 @@ class TvDirectConnectionManager(
     private fun scheduleReconnect(id: Int, ip: String) {
         if (closed || addresses[id] != ip) return
         retryJobs.remove(id)?.let { handler.removeCallbacks(it) }
+        val attempt = (retryAttempts[id] ?: 0).coerceAtMost(5)
+        val delayMs = (1000L shl attempt).coerceAtMost(30_000L)
+        retryAttempts[id] = (attempt + 1).coerceAtMost(5)
         val job = Runnable {
             retryJobs.remove(id)
-            if (!closed && addresses[id] == ip && clients[id] == null) openSocket(id, ip)
+            if (!closed && addresses[id] == ip && clients[id] == null) {
+                Log.i(TAG, "Reconnect TV $id attempt ${attempt + 1} after ${delayMs}ms")
+                openSocket(id, ip)
+            }
         }
         retryJobs[id] = job
-        handler.postDelayed(job, 3000L)
+        handler.postDelayed(job, delayMs)
     }
 
     fun disconnect(id: Int) {
         addresses.remove(id)
+        retryAttempts.remove(id)
         retryJobs.remove(id)?.let { handler.removeCallbacks(it) }
         try { clients.remove(id)?.close() } catch (_: Exception) { }
         onConnectionChanged(id, false)
@@ -246,14 +263,15 @@ class TvDirectConnectionManager(
         if (discoveryStarted) try { nsdManager.stopServiceDiscovery(discoveryListener) } catch (_: Exception) { }
         discoveryStarted = false
         retryJobs.clear()
-        clients.values.forEach { try { it.close() } catch (_: Exception) { } }
+        retryAttempts.clear()
+        clients.values.forEach { try { it.close() } catch (error: Exception) { Log.w(TAG, "Socket close failed", error) } }
         clients.clear(); addresses.clear(); discoveredAddresses.clear(); resolving.clear()
         try { if (multicastLock?.isHeld == true) multicastLock?.release() } catch (_: Exception) { }
         multicastLock = null
     }
 
     companion object {
-        private const val TAG = "ElvanoDirectTV"
+        private const val TAG = "ElvanoWS"
         const val SERVICE_TYPE = "_elvano-tv._tcp."
     }
 }
