@@ -188,12 +188,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         if (hostServer == null) startTvHostServer()
         if (intent?.action == "RESUME_OTA_INSTALL") otaUpdater.resumePendingInstall()
-        if (sessionStatus == "IDLE" && uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
-            showStandbyScreen()
-        }
+        // Wait for the persisted session snapshot before rendering any full-screen
+        // surface. Service recreation must not flash an idle standby over an active game.
         if (!sessionRestoreStarted) {
             sessionRestoreStarted = true
             restorePersistedSession()
+        } else {
+            renderCurrentTvUiState()
         }
         refreshConfiguredOverlay()
         when (intent?.action) {
@@ -262,9 +263,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         .putBoolean("admin_connected", connected)
                         .apply()
                     mainHandler.post {
-                        if (sessionStatus == "IDLE" && uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
-                            removeStandbyScreen()
-                            showStandbyScreen()
+                        if (sessionStatus == "IDLE" || sessionStatus == "EXPIRED") {
+                            renderCurrentTvUiState()
                         }
                     }
                 }
@@ -412,10 +412,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     .putLong("config_updated_at", json.optLong("updatedAtEpoch", System.currentTimeMillis())).apply()
                 mainHandler.post {
                     refreshConfiguredOverlay()
-                    when (sessionStatus) {
-                        "IDLE" -> { removeStandbyScreen(); showStandbyScreen() }
-                        "EXPIRED" -> { removeLock(); showLockScreen() }
-                    }
+                    renderCurrentTvUiState()
                 }
             }
             try { connection.send(JSONObject().apply {
@@ -659,6 +656,37 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Reconcile the single full-screen surface from the authoritative session state.
+     * Reconnect, configuration sync, and service restart callbacks must use this path.
+     */
+    private fun renderCurrentTvUiState() {
+        if (timerOverlaySuppressed) {
+            removeOverlayCard()
+            removeExistingStandbyIfAny()
+            return
+        }
+        when (sessionStatus) {
+            "RUNNING", "PAUSED" -> {
+                uiState = TvUiState.SESSION_ACTIVE
+                removeExistingStandbyIfAny()
+                if (sessionStatus == "PAUSED") stopHudBlink() else refreshConfiguredOverlay()
+            }
+            "EXPIRED" -> {
+                uiState = TvUiState.SESSION_TIME_UP
+                removeOverlayCard()
+                showLockScreen()
+            }
+            else -> {
+                val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                    .getBoolean("admin_connected", false)
+                uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
+                removeOverlayCard()
+                showStandbyScreen()
+            }
+        }
+    }
+
     private fun showStandbyScreen() {
         // Both the UI state and persisted session status protect against delayed
         // reconnect/config callbacks re-adding standby after START has been accepted.
@@ -667,8 +695,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
             .getBoolean("admin_connected", false)
         uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
-        if (fullScreenSurface == FullScreenSurface.STANDBY &&
-            fullScreenView?.isAttachedToWindow == true) return
+        if (fullScreenView?.isAttachedToWindow == true &&
+            fullScreenSurface == FullScreenSurface.STANDBY) return
+        // Reconcile the sole owned full-screen view before every new attachment.
         removeExistingStandbyIfAny()
         removeOverlayCard()
         val view = TvUiComponents.createStandbyScreen(this, currentUnitId, connected, TvDisplayConfig.load(this))
@@ -934,9 +963,23 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun restorePersistedSession() {
         serviceScope.launch {
-            val state = sessionRepository.current(currentUnitId)
-            withContext(Dispatchers.Main) {
-                if (state != null) applySessionState(state)
+            try {
+                val state = sessionRepository.current(currentUnitId)
+                withContext(Dispatchers.Main) {
+                    if (state != null) {
+                        applySessionState(state)
+                    } else {
+                        sessionStatus = "IDLE"
+                        renderCurrentTvUiState()
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.e("ElvanoSession", "Unable to restore persisted session", error)
+                withContext(Dispatchers.Main) {
+                    // Fail closed: do not add standby over an unknown session state.
+                    removeOverlayCard()
+                    removeExistingStandbyIfAny()
+                }
             }
         }
     }
@@ -1022,7 +1065,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     android.util.Log.e("ElvanoSession", "Standby HDMI policy failed; showing idle surface safely", error)
                     true
                 }
-                if (shouldShowStandby) showStandbyScreen() else removeStandbyScreen()
+                if (shouldShowStandby) renderCurrentTvUiState() else removeStandbyScreen()
             }
         }
         overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
