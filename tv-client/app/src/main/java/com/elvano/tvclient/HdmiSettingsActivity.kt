@@ -14,6 +14,7 @@ import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import com.elvano.tvclient.ui.ElvanoTheme
+import com.elvano.tvclient.ui.TvFocusStyle
 
 class HdmiSettingsActivity : Activity() {
  private lateinit var c:HdmiController
@@ -32,10 +33,10 @@ class HdmiSettingsActivity : Activity() {
   val root=LinearLayout(this).apply{orientation=1;setPadding(dp(22),dp(20),dp(22),dp(24));setBackgroundColor(ElvanoTheme.BgPrimary)}
   root.addView(label("ELVANO • DIAGNOSTIK HDMI",22f,ElvanoTheme.ElectricBlueGlow))
   root.addView(label("KONFIGURASI INPUT"))
-  auto=Switch(this).apply{text="Auto-switch HDMI saat sesi dimulai";setTextColor(Color.WHITE);isChecked=c.isAutoSwitchEnabled();isFocusable=true};root.addView(auto,params(52))
-  root.addView(label("INPUT HDMI TERPILIH"));spinner=Spinner(this).apply{isFocusable=true};root.addView(spinner,params(52))
+  auto=Switch(this).apply{text="Auto-switch HDMI saat sesi dimulai";setTextColor(Color.WHITE);isChecked=c.isAutoSwitchEnabled();TvFocusStyle.apply(this,this@HdmiSettingsActivity,ElvanoTheme.BgSecondary,8)};root.addView(auto,params(52))
+  root.addView(label("INPUT HDMI TERPILIH"));spinner=Spinner(this).apply{TvFocusStyle.apply(this,this@HdmiSettingsActivity,ElvanoTheme.BgSecondary,8)};root.addView(spinner,params(52))
   root.addView(button("SCAN ULANG INPUT TV"){scan()},params(48))
-  standby=Switch(this).apply{text="Kembali ke standby saat sesi dihentikan";setTextColor(Color.WHITE);isChecked=c.shouldReturnToStandby();isFocusable=true};root.addView(standby,params(52))
+  standby=Switch(this).apply{text="Kembali ke standby saat sesi dihentikan";setTextColor(Color.WHITE);isChecked=c.shouldReturnToStandby();TvFocusStyle.apply(this,this@HdmiSettingsActivity,ElvanoTheme.BgSecondary,8)};root.addView(standby,params(52))
   root.addView(label("OEM LIVE TV / SOURCE SWITCHER"))
   pkg=field("Package OEM, contoh: com.vendor.livetv",c.fallbackPackage());root.addView(pkg,params(50))
   activityName=field("Activity opsional, contoh: .MainActivity",c.fallbackActivity());root.addView(activityName,params(50))
@@ -62,7 +63,7 @@ class HdmiSettingsActivity : Activity() {
   raw.removeAllViews()
   if(d.rawInputs.isEmpty())raw.addView(body().apply{text="tvInputList KOSONG"})
   d.rawInputs.forEachIndexed{n,i->
-   val card=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));background=panel();isFocusable=true}
+   val card=LinearLayout(this).apply{orientation=1;setPadding(dp(10),dp(8),dp(10),dp(8));background=panel();isFocusable=false}
    card.addView(body().apply{text="#${n+1} ${i.label}\ninputId: ${i.inputId}\ntype: ${i.type} • isPassthroughInput: ${i.passthrough}"})
    val row=LinearLayout(this).apply{orientation=0}
    row.addView(button("TES TIF"){val r=c.testTif(i.inputId,false);show(format(r));refreshLog()},LinearLayout.LayoutParams(0,dp(46),1f))
@@ -76,10 +77,10 @@ class HdmiSettingsActivity : Activity() {
  private fun format(r:HdmiResult)="STATUS: ${r.status}\nMETHOD: ${r.methodUsed}\nINPUT ID: ${r.inputId}\n${r.message}"+if(r.exception.isBlank())"" else "\nEXCEPTION:\n${r.exception}"
  private fun show(s:String){status.text=s}
  private fun save(){c.saveSettings(auto.isChecked,inputs.getOrNull(spinner.selectedItemPosition)?.inputId.orEmpty(),standby.isChecked,pkg.text.toString(),activityName.text.toString())}
- private fun field(h:String,v:String)=EditText(this).apply{hint=h;setText(v);setTextColor(Color.WHITE);setHintTextColor(0xFF8794A8.toInt());isSingleLine=true;isFocusable=true;background=fieldBg();setPadding(dp(12),dp(7),dp(12),dp(7))}
+ private fun field(h:String,v:String)=EditText(this).apply{hint=h;setText(v);setTextColor(Color.WHITE);setHintTextColor(0xFF8794A8.toInt());isSingleLine=true;TvFocusStyle.apply(this,this@HdmiSettingsActivity,ElvanoTheme.BgSecondary,8);setPadding(dp(12),dp(7),dp(12),dp(7))}
  private fun label(s:String,size:Float=12f,color:Int=ElvanoTheme.TextSecondary)=TextView(this).apply{text=s;textSize=size;typeface=Typeface.DEFAULT_BOLD;setTextColor(color);setPadding(0,dp(12),0,dp(7))}
  private fun body()=TextView(this).apply{textSize=12f;setTextColor(Color.WHITE);setPadding(dp(10),dp(8),dp(10),dp(8));background=panel();typeface=Typeface.MONOSPACE;isFocusable=true}
- private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=11f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE);background=GradientDrawable().apply{setColor(ElvanoTheme.BgSecondary);setStroke(dp(1),ElvanoTheme.ElectricBlue);cornerRadius=dp(8).toFloat()};isFocusable=true;isFocusableInTouchMode=false;setOnClickListener{action()}}
+ private fun button(s:String,action:()->Unit)=Button(this).apply{text=s;textSize=11f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE);TvFocusStyle.apply(this,this@HdmiSettingsActivity,ElvanoTheme.BgSecondary,8);setOnClickListener{action()}}
  private fun params(h:Int)=LinearLayout.LayoutParams(-1,dp(h)).apply{bottomMargin=dp(7)}
  private fun panel()=GradientDrawable().apply{setColor(ElvanoTheme.BgSecondary);setStroke(dp(1),0xFF34445A.toInt());cornerRadius=dp(8).toFloat()}
  private fun fieldBg()=GradientDrawable().apply{setColor(ElvanoTheme.BgSecondary);setStroke(dp(1),ElvanoTheme.ElectricBlue);cornerRadius=dp(8).toFloat()}
