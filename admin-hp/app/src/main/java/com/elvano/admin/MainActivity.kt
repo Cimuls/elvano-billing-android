@@ -253,6 +253,9 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private val announcedExpiry = mutableSetOf<Int>()
+    private val tvVersions = mutableMapOf<Int, String>()
+    private val tvOtaStates = mutableMapOf<Int, String>()
+    private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
     private var pendingBrandingKey = ""
     private var dashboardLogoView: ImageView? = null
 
@@ -682,9 +685,28 @@ class MainActivity : AppCompatActivity() {
         row("KIRIM PERINGATAN", "Kirim pengumuman sementara ke TV pilihan", ::showAlertComposer)
         row("SCAN QR PAIRING TV", "Pindai QR dari layar KONFIGURASI PERANGKAT", ::startQrPairingScan)
         row("PAIRING IP", "Alamat TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
+        section("PEMELIHARAAN TV")
+        row("ELVANO OTA UPDATE", "Periksa versi dan kirim pembaruan ke TV idle", ::showOtaDialog)
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
     }
 
+    private fun showOtaDialog() {
+        val rows = units.joinToString("\n") { unit ->
+            val version = tvVersions[unit.id] ?: "belum diketahui"
+            val state = tvOtaStates[unit.id] ?: if (unit.isOnline) "ONLINE" else "OFFLINE"
+            val session = if (unit.isRunning) "BERJALAN" else if (unit.isPaused) "JEDA" else if (unit.hasExpired) "HABIS" else "IDLE"
+            "U" + unit.id + " v" + version + " - " + state + " - " + session
+        }
+        AlertDialog.Builder(this).setTitle("ELVANO OTA UPDATE")
+            .setMessage("Update dikirim ke TV online yang idle. TV memeriksa ulang sesi Room sebelum dan sesudah download. Instalasi perlu konfirmasi di TV.\n\n" + rows)
+            .setNegativeButton("TUTUP", null)
+            .setPositiveButton("UPDATE UNIT IDLE") { _, _ ->
+                val targets = units.filter { it.isOnline && !it.isRunning && !it.isPaused && !it.hasExpired }
+                var sent = 0
+                targets.forEach { unit -> if (tvConnections.sendOtaUpdate(unit.id, otaManifestUrl)) { tvOtaStates[unit.id] = "TERKIRIM"; sent++ } }
+                Toast.makeText(this, "Perintah OTA terkirim ke " + sent + " dari " + targets.size + " unit.", Toast.LENGTH_LONG).show()
+            }.show()
+    }
     private fun buildPackageTab(): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1171,6 +1193,7 @@ class MainActivity : AppCompatActivity() {
             { unitId, info ->
                 runOnUiThread {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
+                    tvVersions[unitId] = info.optString("versionName", "unknown")
                     val console = info.optString("consoleType", "").trim()
                     if (console in listOf("PS3", "PS4", "Steam Deck")) unit.label = console
                     unit.configVersion = info.optInt("configVersion", 0)
@@ -1194,6 +1217,14 @@ class MainActivity : AppCompatActivity() {
                         else -> "HDMI gagal: " + payload.optString("message")
                     }
                     Toast.makeText(this, "Unit " + unitId + " • " + detail, Toast.LENGTH_LONG).show()
+                }
+            },
+            { unitId, payload ->
+                runOnUiThread {
+                    val state = payload.optString("state", "UNKNOWN")
+                    val detail = payload.optString("detail", "")
+                    tvOtaStates[unitId] = state + if (detail.isBlank()) "" else " - " + detail
+                    Toast.makeText(this, "OTA Unit " + unitId + " - " + tvOtaStates[unitId], Toast.LENGTH_LONG).show()
                 }
             }
         )

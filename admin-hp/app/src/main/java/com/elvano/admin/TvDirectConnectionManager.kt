@@ -22,7 +22,8 @@ class TvDirectConnectionManager(
     private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> },
     private val onConfigAck: (Int, JSONObject) -> Unit = { _, _ -> },
     private val onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> },
-    private val onHdmiSwitchResult: (Int, JSONObject) -> Unit = { _, _ -> }
+    private val onHdmiSwitchResult: (Int, JSONObject) -> Unit = { _, _ -> },
+    private val onOtaStatus: (Int, JSONObject) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -159,6 +160,7 @@ class TvDirectConnectionManager(
                         }
                         "CONFIG_ACK" -> onConfigAck(unitId, payload)
                         "HDMI_SWITCH_RESULT" -> if (payload.optInt("unitId", unitId) == unitId) onHdmiSwitchResult(unitId, payload)
+                        "OTA_STATUS" -> if (payload.optInt("unitId", unitId) == unitId) onOtaStatus(unitId, payload)
                         "PAIR_ACK" -> {
                             if (payload.optString("status") == "PAIRED") {
                                 retryAttempts.remove(unitId)
@@ -227,6 +229,16 @@ class TvDirectConnectionManager(
             if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
         }
     })
+
+    fun sendOtaUpdate(id: Int, manifestUrl: String): Boolean {
+        if (!manifestUrl.startsWith("https://github.com/")) return false
+        return send(id, JSONObject().apply {
+            put("action", "OTA_UPDATE")
+            put("unitId", id)
+            put("manifestUrl", manifestUrl)
+            put("requestId", "ota-" + id + "-" + System.currentTimeMillis())
+        })
+    }
 
     fun sendHdmiSwitch(id: Int): Boolean = send(id, JSONObject().apply {
         put("action", "HDMI_SWITCH")
