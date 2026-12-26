@@ -762,16 +762,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (persist) getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
-        val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
-        val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
-        // Warna dan ukuran judul diterapkan ke brand, bukan label unit.
-        overlayView?.findViewWithTag<TextView>("tv_brand")?.apply {
-            setTextColor(headerColor)
-            textSize = json.optDouble("headerTextSize", 16.0).toFloat().coerceIn(12f, 32f)
-        }
-        tvHeader.setTextColor(headerColor)
-        tvTimer.setTextColor(timerColor)
-        tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
+        // Keep the HUD compact and state-driven; legacy custom sizes/colors must not enlarge it.
+        tvHeader.setTextColor(Color.WHITE)
+        tvHeader.textSize = 9.5f
+        tvTimer.setTextColor(when {
+            sessionStatus == "PAUSED" -> 0xFF94A3B8.toInt()
+            sessionMode != "OPEN" && (isTimerTest || remainingSec in 1L..300L) -> ElvanoTheme.FoxOrange
+            else -> Color.WHITE
+        })
+        tvTimer.textSize = 18f
         updateHeader(lastHeaderStatus)
     }
 
