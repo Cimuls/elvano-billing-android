@@ -655,7 +655,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun renderCurrentFullScreenState() {
-        if (timerOverlaySuppressed || !sessionRestoreCompleted) {
+        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
+            (uiState == TvUiState.SESSION_ACTIVE && sessionStatus == "IDLE")) {
+            // Also keep standby hidden while START/STOP persistence is in flight.
             removeOverlayCard()
             removeExistingStandbyIfAny()
             return
