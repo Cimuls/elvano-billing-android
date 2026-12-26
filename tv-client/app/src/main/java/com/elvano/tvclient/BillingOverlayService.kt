@@ -53,14 +53,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var lockView: View? = null
     private var standbyView: View? = null
     private var lastOverlayState = ""
-    private var lastWarningStage = 0
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
     private var hostServer: TvHostWebSocketServer? = null
-    private var adminConnected = false
-    private var lastAdminDisconnectedAt = System.currentTimeMillis()
-    private var offlineBadgeRunnable: Runnable? = null
     private var nsdManager: NsdManager? = null
     private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     private var tone: ToneGenerator? = null
@@ -122,37 +118,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Resolve the configured unit even for UI-only actions that return early.
-        val configuredUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-            .getInt("unit_id", currentUnitId)
-        currentUnitId = intent?.getIntExtra("unit_id", configuredUnitId) ?: configuredUnitId
-
-        if (intent?.action == "SHOW_ADMIN_SETTINGS") {
-            removeStandbyScreen()
-            return START_STICKY
-        }
-        if (intent?.action == "SHOW_CUSTOMER_STANDBY") {
-            // The Activity may request standby after closing its admin screen while
-            // a rental is still active. Room is authoritative; never replace an
-            // active session overlay with the full-screen standby view.
-            serviceScope.launch {
-                val state = sessionRepository.current(currentUnitId)
-                withContext(Dispatchers.Main) {
-                    if (state != null) {
-                        applySessionState(state)
-                    } else {
-                        sessionStatus = "IDLE"
-                        remainingSec = 0L
-                        mainHandler.removeCallbacks(timerRunnable)
-                        stopAlarm()
-                        removeOverlayCard()
-                        removeLock()
-                        showStandbyScreen()
-                    }
-                }
-            }
-            return START_STICKY
-        }
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
         if (intent == null) {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -195,28 +160,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try {
             val host = TvHostWebSocketServer(
                 port = 8080,
-                unitIdProvider = { currentUnitId },
-                onCommand = { connection, message ->
-                    mainHandler.post { handleHostCommand(connection, message) }
-                },
-                onClientCountChanged = { count ->
-                    mainHandler.post {
-                        adminConnected = count > 0
-                        if (adminConnected) {
-                            lastAdminDisconnectedAt = System.currentTimeMillis()
-                            offlineBadgeRunnable?.let { mainHandler.removeCallbacks(it) }
-                            offlineBadgeRunnable = null
-                        } else {
-                            lastAdminDisconnectedAt = System.currentTimeMillis()
-                            scheduleOfflineBadge()
-                        }
-                        if (sessionStatus == "IDLE" && standbyView != null) {
-                            removeStandbyScreen()
-                            showStandbyScreen()
-                        }
-                    }
-                }
-            )
+                unitIdProvider = { currentUnitId }
+            ) { connection, message ->
+                mainHandler.post { handleHostCommand(connection, message) }
+            }
             hostServer = host
             host.start()
             registerNsdService()
@@ -434,15 +381,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun showStandbyScreen() {
-        // Standby is a full-screen layer and is valid only when no rental is active.
-        if (sessionStatus != "IDLE") {
-            removeStandbyScreen()
-            return
-        }
         if (standbyView != null) return
         removeOverlayCard()
-        val waiting = !adminConnected && System.currentTimeMillis() - lastAdminDisconnectedAt >= 60_000L
-        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, adminConnected, TvDisplayConfig.load(this), waiting)
+        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, hostServer != null, TvDisplayConfig.load(this))
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
@@ -451,24 +392,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         ).apply { gravity = Gravity.CENTER }
         standbyView = view
         try { windowManager.addView(view, params) } catch (_: Exception) { standbyView = null }
-        scheduleOfflineBadge()
-    }
-
-    private fun scheduleOfflineBadge() {
-        offlineBadgeRunnable?.let { mainHandler.removeCallbacks(it) }
-        if (adminConnected || sessionStatus != "IDLE") return
-        val offlineDuration = System.currentTimeMillis() - lastAdminDisconnectedAt
-        if (offlineDuration >= 60_000L) return
-        val remaining = 60_000L - offlineDuration
-        val job = Runnable {
-            offlineBadgeRunnable = null
-            if (!adminConnected && sessionStatus == "IDLE") {
-                removeStandbyScreen()
-                showStandbyScreen()
-            }
-        }
-        offlineBadgeRunnable = job
-        mainHandler.postDelayed(job, remaining)
     }
 
     private fun removeStandbyScreen() {
@@ -491,43 +414,21 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         lastOverlayState = status
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
-        val card = TvUiComponents.createOverlayCard(this, config, "U$currentUnitId", timeText, status)
+        val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+        val card = TvUiComponents.createOverlayCard(this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status)
         val warning = status == "WARNING"
-        val position = when (config.overlayPosition.uppercase(Locale.US)) {
-            "TOP_LEFT" -> Gravity.TOP or Gravity.START
-            "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
-            "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
-            else -> Gravity.TOP or Gravity.END
-        }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = position
-            x = dp(config.offsetXDp.coerceIn(8, 64))
-            y = dp(config.offsetYDp.coerceIn(8, 64))
-        }
+        ).apply { gravity = if (warning) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; x = if (warning) 0 else dp(52); y = dp(48) }
         removeOverlayCard()
         overlayView = card
         tvHeader = card.findViewWithTag("tv_header")
         tvStatus = card.findViewWithTag("tv_status")
         tvTimer = card.findViewWithTag("tv_timer")
         try { windowManager.addView(card, params) } catch (_: Exception) { overlayView = null }
-        if (warning) {
-            val stage = if (remainingSec <= 60L) 1 else 5
-            if (stage != lastWarningStage) {
-                lastWarningStage = stage
-                android.animation.ObjectAnimator.ofFloat(card, View.ALPHA, 1f, 0.68f, 1f).apply {
-                    duration = 850L
-                    repeatCount = 0
-                    start()
-                }
-            }
-        } else {
-            lastWarningStage = 0
-        }
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
@@ -685,7 +586,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 showStandbyScreen()
             }
         }
-        // Gameplay pill intentionally contains no pricing or console metadata.
+        overlayView?.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
     }
 
     private fun renderTimerValue() {
@@ -696,16 +597,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         } else {
             val value = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
             overlayView?.findViewWithTag<TextView>("tv_timer")?.text = value
-            if (warningNow && remainingSec <= 60L && lastWarningStage != 1) {
-                lastWarningStage = 1
-                overlayView?.let { pill ->
-                    android.animation.ObjectAnimator.ofFloat(pill, View.ALPHA, 1f, 0.68f, 1f).apply {
-                        duration = 850L
-                        repeatCount = 0
-                        start()
-                    }
-                }
-            }
         }
     }
 
@@ -719,7 +610,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun updateHeader(status: String) {
         lastHeaderStatus = status
         if (!::tvHeader.isInitialized) return
-        tvHeader.text = "U$currentUnitId"
+        tvHeader.text = "UNIT " + currentUnitId + " • BERMAIN"
     }
 
     private fun currentCostText(): String {
@@ -746,18 +637,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
         val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
-        val timerColor = if (lastOverlayState == "WARNING") Color.parseColor("#080B12") else
-            safeColor(json.optString("timerTextColor", "#F1F5F9"), Color.parseColor("#F1F5F9"))
+        val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
         // Warna dan ukuran judul diterapkan ke brand, bukan label unit.
         overlayView?.findViewWithTag<TextView>("tv_brand")?.apply {
             setTextColor(headerColor)
             textSize = json.optDouble("headerTextSize", 16.0).toFloat().coerceIn(12f, 32f)
         }
-        tvHeader.setTextColor(if (lastOverlayState == "WARNING") ElvanoTheme.OnAccent else ElvanoTheme.TextPrimary)
+        tvHeader.setTextColor(headerColor)
         tvTimer.setTextColor(timerColor)
-        tvTimer.textSize = (16.5f * TvDisplayConfig.load(this).timerScalePercent.coerceIn(90, 110) / 100f).coerceIn(16f, 18f)
-        tvTimer.typeface = Typeface.create("monospace", Typeface.BOLD)
-        if (Build.VERSION.SDK_INT >= 21) tvTimer.fontFeatureSettings = "tnum"
+        tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
         updateHeader(lastHeaderStatus)
     }
 
@@ -871,8 +759,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         isPaused = false
         removeLock()
         removeOverlayCard()
-        // mutateSession() applies the persisted IDLE state on the main thread;
-        // applySessionState() then displays standby after the database confirms STOP.
+        showStandbyScreen()
+        updateHeader("STANDBY")
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

@@ -13,8 +13,7 @@
     <application
         android:allowBackup="true"
         android:label="Elvano TV Client"
-        android:banner="@drawable/tv_banner"
-        android:theme="@style/Theme.Elvano"
+        android:theme="@style/Theme.AppCompat.NoActionBar"
         android:usesCleartextTraffic="true">
 
         <activity
