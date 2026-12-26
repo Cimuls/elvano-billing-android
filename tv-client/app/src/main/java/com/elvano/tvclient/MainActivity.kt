@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private val readinessRows = mutableListOf<Pair<TextView, TextView>>()
     private val readinessHandler = Handler(Looper.getMainLooper())
     private var isActivityResumed = false
+    private var waitingForOverlayPermission = false
     private val readinessRefresh = object : Runnable {
         override fun run() {
             updateReadiness()
@@ -403,6 +404,18 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        if (waitingForOverlayPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = false
+            if (prefs.getBoolean("configured", false)) {
+                try {
+                    startHostService(prefs.getInt("unit_id", 1))
+                    android.util.Log.i("ElvanoOverlay", "Overlay permission granted; host service started")
+                } catch (error: RuntimeException) {
+                    android.util.Log.e("ElvanoOverlay", "Unable to start host service after overlay permission grant", error)
+                    Toast.makeText(this, "Gagal mengaktifkan layanan TV: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
         setConfigOverlaySuppressed(true)
         if (::ipValue.isInitialized) ipValue.text = getLocalIpv4()
         if (::portPill.isInitialized) portPill.text = connectionAddress()
@@ -493,12 +506,25 @@ class MainActivity : AppCompatActivity() {
     } catch (_: Exception) { "IP Tidak Ditemukan" }
 
     private fun checkOverlayPermission(): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Izinkan Elvano TV tampil di atas aplikasi lain", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = false
+            return true
         }
-        return true
+        waitingForOverlayPermission = true
+        Toast.makeText(this, "Izinkan Elvano TV tampil di atas aplikasi lain", Toast.LENGTH_LONG).show()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (error: RuntimeException) {
+            android.util.Log.w("ElvanoOverlay", "Per-app overlay settings unavailable; opening app details", error)
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            } catch (fallbackError: RuntimeException) {
+                waitingForOverlayPermission = false
+                android.util.Log.e("ElvanoOverlay", "Unable to open overlay permission settings", fallbackError)
+                Toast.makeText(this, "Buka Pengaturan Android TV > Aplikasi > Elvano TV Client > Tampil di atas aplikasi lain.", Toast.LENGTH_LONG).show()
+            }
+        }
+        return false
     }
 
     private fun applyImmersiveMode() {

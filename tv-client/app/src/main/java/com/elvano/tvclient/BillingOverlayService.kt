@@ -129,11 +129,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        // Promote immediately so Room/TTS/WindowManager initialization cannot delay FGS status.
+        startForegroundNotification()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         sessionRepository = SessionRepository(ElvanoSessionDatabase.get(this).sessionDao())
         tts = TextToSpeech(this, this)
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
-        startForegroundNotification()
         createOverlayView()
     }
 
@@ -512,6 +513,41 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         showStandbyScreen()
     }
 
+    private fun attachOverlaySafely(view: View, params: WindowManager.LayoutParams, surface: String): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) {
+            android.util.Log.e("ElvanoOverlay", "$surface not attached: overlay permission is missing")
+            return false
+        }
+        return try {
+            windowManager.addView(view, params)
+            android.util.Log.i("ElvanoOverlay", "$surface attached")
+            true
+        } catch (error: WindowManager.BadTokenException) {
+            android.util.Log.e("ElvanoOverlay", "$surface rejected by WindowManager", error)
+            false
+        } catch (error: SecurityException) {
+            android.util.Log.e("ElvanoOverlay", "$surface permission denied", error)
+            false
+        } catch (error: IllegalArgumentException) {
+            android.util.Log.e("ElvanoOverlay", "$surface has invalid window parameters", error)
+            false
+        } catch (error: RuntimeException) {
+            android.util.Log.e("ElvanoOverlay", "Unexpected $surface attach failure", error)
+            false
+        }
+    }
+
+    private fun detachOverlaySafely(view: View?, surface: String) {
+        if (view == null) return
+        try {
+            if (view.isAttachedToWindow) windowManager.removeView(view)
+        } catch (error: IllegalArgumentException) {
+            android.util.Log.w("ElvanoOverlay", "$surface was already detached", error)
+        } catch (error: RuntimeException) {
+            android.util.Log.e("ElvanoOverlay", "Unable to remove $surface", error)
+        }
+    }
+
     private fun showStandbyScreen() {
         if (standbyView != null) return
         removeOverlayCard()
@@ -523,18 +559,20 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
         standbyView = view
-        try { windowManager.addView(view, params) } catch (_: Exception) { standbyView = null }
+        if (!attachOverlaySafely(view, params, "Standby overlay")) standbyView = null
     }
 
     private fun removeStandbyScreen() {
-        standbyView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        val view = standbyView
         standbyView = null
+        detachOverlaySafely(view, "Standby overlay")
     }
 
     private fun removeOverlayCard() {
         stopHudBlink()
-        overlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
+        val view = overlayView
         overlayView = null
+        detachOverlaySafely(view, "Gameplay timer overlay")
     }
 
     private fun updateHudBlink() {
@@ -622,15 +660,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         removeOverlayCard()
         overlayView = card
         tvHeader = card.findViewWithTag("tv_header")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_header")
         tvStatus = card.findViewWithTag("tv_status")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_status")
         tvTimer = card.findViewWithTag("tv_timer")
-        try {
-            windowManager.addView(card, params)
-            updateHudBlink()
-        } catch (error: Exception) {
-            android.util.Log.e("ElvanoOverlay", "Failed to attach timer overlay. Check display-over-other-apps permission and TV firmware.", error)
-            overlayView = null
-        }
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_timer")
+        if (attachOverlaySafely(card, params, "Gameplay timer overlay")) updateHudBlink()
+        else overlayView = null
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
@@ -955,7 +991,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        try { windowManager.addView(messageView, params) } catch (_: Exception) { messageView = null; return }
+        if (!attachOverlaySafely(messageView!!, params, "TV message overlay")) { messageView = null; return }
         val duration = json.optLong("durationMs", 5000L).coerceIn(2000L, 15000L)
         val dismiss = Runnable { dismissMessageOverlay() }
         messageDismissRunnable = dismiss
@@ -968,10 +1004,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun dismissMessageOverlay() {
         messageDismissRunnable?.let { mainHandler.removeCallbacks(it) }
         messageDismissRunnable = null
-        messageView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) { }
-        }
+        val view = messageView
         messageView = null
+        detachOverlaySafely(view, "TV message overlay")
     }
 
     private fun startAlarm() {
@@ -1026,14 +1061,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.CENTER }
         lockView = view
-        try { windowManager.addView(view, params) } catch (_: Exception) { lockView = null }
+        if (!attachOverlaySafely(view, params, "Expired-session lock screen")) lockView = null
     }
 
     private fun removeLock() {
-        lockView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
-            lockView = null
-        }
+        val view = lockView
+        lockView = null
+        detachOverlaySafely(view, "Expired-session lock screen")
     }
 
     private fun speak(message: String) {

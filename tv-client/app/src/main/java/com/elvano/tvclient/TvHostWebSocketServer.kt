@@ -22,6 +22,11 @@ class TvHostWebSocketServer(
     private val onConnectionChanged: (Boolean) -> Unit = {}
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
 
+    init {
+        // Java-WebSocket exchanges ping/pong frames to detect half-open LAN sockets.
+        setConnectionLostTimeout(30)
+    }
+
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
         onConnectionChanged(true)
         try {
@@ -38,7 +43,14 @@ class TvHostWebSocketServer(
     }
 
     override fun onMessage(conn: WebSocket, message: String) {
-        onCommand(conn, message)
+        try {
+            onCommand(conn, message)
+        } catch (error: RuntimeException) {
+            Log.e(TAG, "Unhandled command callback failure", error)
+            try { conn.close(1011, "Command processing failed") } catch (closeError: Exception) {
+                Log.w(TAG, "Unable to close failed command socket", closeError)
+            }
+        }
     }
 
     override fun onClose(
@@ -47,6 +59,7 @@ class TvHostWebSocketServer(
         reason: String,
         remote: Boolean
     ) {
+        Log.i(TAG, "Client disconnected code=$code remote=$remote reason=$reason")
         onConnectionChanged(connections.any { it.isOpen })
     }
 
