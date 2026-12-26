@@ -1650,130 +1650,6 @@ class MainActivity : AppCompatActivity() {
         v.control.backgroundTintList = null
     }
 
-    private fun showOverlayStyleDialog() {
-        val prefs = getSharedPreferences("overlay_style", MODE_PRIVATE)
-        val saved = try { JSONObject(prefs.getString("style", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-            setBackgroundColor(Color.rgb(8, 14, 24))
-        }
-        fun section(label: String) {
-            panel.addView(TextView(this).apply {
-                text = label
-                textSize = 10f
-                letterSpacing = 0.10f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ElvanoTheme.LimeGreen)
-                setPadding(0, dp(12), 0, dp(5))
-            })
-        }
-        fun field(label: String, value: String, hint: String, numeric: Boolean = false): EditText {
-            val wrap = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(6), dp(10), dp(4))
-                background = HudPanelDrawable(Color.rgb(15, 25, 40), Color.rgb(42, 64, 88), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
-            }
-            wrap.addView(TextView(this).apply {
-                text = label
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ElvanoTheme.LimeGreen)
-                setPadding(dp(2), 0, 0, dp(4))
-            })
-            val edit = EditText(this).apply {
-                this.hint = hint
-                setText(value)
-                textSize = 14f
-                setTextColor(ElvanoTheme.TextPrimary)
-                setHintTextColor(ElvanoTheme.TextMuted)
-                // Remove the Material underline: it crossed the text baseline
-                // on compact screens. The field now has its own HUD frame.
-                background = HudPanelDrawable(Color.rgb(8, 14, 24), Color.rgb(48, 73, 100), ElvanoTheme.ElectricBlue, resources.displayMetrics.density)
-                backgroundTintList = null
-                if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                minHeight = dp(44)
-                gravity = Gravity.CENTER_VERTICAL
-                includeFontPadding = true
-                setSingleLine(true)
-            }
-            wrap.addView(edit)
-            panel.addView(wrap, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(4); bottomMargin = dp(4)
-            })
-            return edit
-        }
-        section("IDENTITAS ELVANO")
-        val title = field("Nama brand yang tampil di TV", saved.optString("headerText", "ELVANO STATION"), "ELVANO STATION")
-        section("WARNA & TIPOGRAFI")
-        val headerColor = field("Warna aksen / judul", saved.optString("headerTextColor", "#38BDF8"), "#38BDF8")
-        val headerSize = field("Ukuran judul (10–40)", saved.optInt("headerTextSize", 13).toString(), "13", true)
-        val timerColor = field("Warna angka timer", saved.optString("timerTextColor", "#FFFFFF"), "#FFFFFF")
-        val timerSize = field("Ukuran angka timer (18–72)", saved.optInt("timerTextSize", 24).toString(), "24", true)
-        section("PANEL OVERLAY")
-        val bgColor = field("Warna latar", saved.optString("backgroundColor", "#0F172A"), "#0F172A")
-        val alpha = field("Transparansi latar (40–100%)", saved.optInt("backgroundAlpha", 80).toString(), "80", true)
-
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(panel) }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("KUSTOMISASI OVERLAY TV")
-            .setView(scroll)
-            .setPositiveButton("SIMPAN & TERAPKAN", null)
-            .setNegativeButton("BATAL", null)
-            .create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(ElvanoTheme.LimeGreen)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.rgb(148, 163, 184))
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                val brand = title.text.toString().trim().ifBlank { "ELVANO STATION" }
-                val hc = headerColor.text.toString().trim().ifBlank { "#38BDF8" }
-                val tc = timerColor.text.toString().trim().ifBlank { "#FFFFFF" }
-                val bc = bgColor.text.toString().trim().ifBlank { "#0F172A" }
-                try { Color.parseColor(hc); Color.parseColor(tc); Color.parseColor(bc) }
-                catch (_: Exception) {
-                    Toast.makeText(this, "Format warna harus #RRGGBB", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                val config = TvDisplayConfig(
-                    overlayPosition = saved.optString("overlayPosition", "TOP_RIGHT"),
-                    offsetXDp = saved.optInt("offsetXDp", 48).coerceIn(0, 100),
-                    offsetYDp = saved.optInt("offsetYDp", 27).coerceIn(0, 100),
-                    timerScalePercent = saved.optInt("timerScalePercent", 100).coerceIn(80, 150),
-                    bgOpacityPercent = (alpha.text.toString().toIntOrNull() ?: 80).coerceIn(40, 100),
-                    accentColorHex = hc,
-                    brandName = brand,
-                    brandTagline = "PLAY • CONNECT • REPEAT",
-                    brandLogoBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("brandLogoBase64", "") ?: "",
-                    standbyMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMascotBase64", "") ?: "",
-                    expiredMascotBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMascotBase64", "") ?: "",
-                    standbyBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyBackgroundBase64", "") ?: "",
-                    expiredBackgroundBase64 = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredBackgroundBase64", "") ?: "",
-                    standbyMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("standbyMessage", "SIAP DIMAINKAN") ?: "SIAP DIMAINKAN",
-                    expiredTitle = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS",
-                    expiredMessage = getSharedPreferences("branding_assets", MODE_PRIVATE).getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi."
-                )
-                val legacyStyle = JSONObject().apply {
-                    put("action", "OVERLAY_STYLE")
-                    put("headerText", brand)
-                    put("headerTextColor", hc)
-                    put("headerTextSize", (headerSize.text.toString().toIntOrNull() ?: 13).coerceIn(10, 40))
-                    put("timerTextColor", tc)
-                    put("timerTextSize", (timerSize.text.toString().toIntOrNull() ?: 24).coerceIn(18, 72))
-                    put("backgroundColor", bc)
-                    put("backgroundAlpha", config.bgOpacityPercent)
-                }
-                prefs.edit().putString("style", legacyStyle.toString()).apply()
-                val count = tvConnections.sendConfigUpdate(null, JSONObject(config.toJson()))
-                tvConnections.sendDisplayMessage(null, legacyStyle)
-                dialog.dismiss()
-                Toast.makeText(this, "Overlay Elvano diterapkan ke $count TV online", Toast.LENGTH_LONG).show()
-            }
-        }
-        dialog.show()
-    }
-
     private fun sendOverlayStyleToUnit(unitId: Int) {
         syncTvConfig(unitId = unitId, bumpVersion = false)
     }
@@ -1971,36 +1847,41 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) { }
     }
 
-    private fun showAlertComposer(){
-        val panel=settingsPanel();val message=settingsField(panel,"ISI PERINGATAN","Tulis pengumuman","",multiline=true)
-        val target=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Semua unit","Unit 1","Unit 2","Unit 3","Unit 4","Unit 5","Unit 6"))
-            background=HudPanelDrawable(ElvanoTheme.BgSecondary,Color.rgb(48,73,100),ElvanoTheme.ElectricBlueGlow,resources.displayMetrics.density)
-            setPadding(dp(10),dp(7),dp(10),dp(7))
+    private fun showAlertComposer() {
+        val panel = settingsPanel()
+        val message = settingsField(panel, "ISI PERINGATAN", "Tulis pengumuman", "", multiline = true)
+        val target = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Semua unit", "Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6"))
+            background = HudPanelDrawable(ElvanoTheme.BgSecondary, Color.rgb(48,73,100), ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
         }
-        panel.addView(TextView(this).apply{text="TUJUAN PENGIRIMAN";textSize=10f;setTextColor(ElvanoTheme.LimeGreen)});panel.addView(target)
-        val bg=settingsField(panel,"WARNA LATAR","#172033","#172033");val fg=settingsField(panel,"WARNA TULISAN","#D4FF66","#D4FF66")
-        pendingAlertImageBase64 = getSharedPreferences("display_messages", MODE_PRIVATE).getString("alert_image_base64", "") ?: ""
-        val imageStatus = TextView(this).apply {
-            text = if (pendingAlertImageBase64.isBlank()) "Belum ada gambar tambahan" else "Gambar peringatan terpasang"
-            textSize = 11f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(8), 0, dp(4))
+        panel.addView(TextView(this).apply { text = "TUJUAN PENGIRIMAN"; textSize = 10f; setTextColor(ElvanoTheme.LimeGreen) })
+        panel.addView(target)
+        val bg = settingsField(panel, "WARNA LATAR", "#172033", "#172033")
+        val fg = settingsField(panel, "WARNA TULISAN", "#D4FF66", "#D4FF66")
+        val dialog = AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel)
+            .setPositiveButton("KIRIM SEKARANG", null).setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                if (message.text.isBlank()) { message.error = "Pesan wajib diisi"; return@setOnClickListener }
+                val background = bg.text.toString().trim()
+                val foreground = fg.text.toString().trim()
+                try { Color.parseColor(background); Color.parseColor(foreground) }
+                catch (_: Exception) { Toast.makeText(this, "Format warna tidak valid", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val payload = JSONObject().apply {
+                    put("action", "ALERT"); put("text", message.text.toString())
+                    put("backgroundColor", background); put("textColor", foreground)
+                    put("textSize", 18); put("durationMs", 10000L)
+                }
+                val selected = target.selectedItemPosition
+                val count = tvConnections.sendDisplayMessage(if (selected == 0) null else selected, payload)
+                dialog.dismiss()
+                Toast.makeText(this, "Peringatan dikirim ke $count TV", Toast.LENGTH_SHORT).show()
+            }
         }
-        panel.addView(imageStatus)
-        panel.addView(actionButton("PILIH GAMBAR PERINGATAN", ElvanoTheme.ElectricBlue) {
-            startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "Pilih gambar peringatan"), 7103)
-        }, LinearLayout.LayoutParams(-1, dp(40)))
-        panel.addView(actionButton("HAPUS GAMBAR", Color.rgb(75,35,43)) {
-            pendingAlertImageBase64 = ""
-            getSharedPreferences("display_messages", MODE_PRIVATE).edit().remove("alert_image_base64").apply()
-            imageStatus.text = "Gambar akan dihapus"
-        }, LinearLayout.LayoutParams(-1, dp(40)))
-        val d=AlertDialog.Builder(this).setTitle("KIRIM PERINGATAN").setView(panel).setPositiveButton("KIRIM SEKARANG",null).setNegativeButton("BATAL",null).create()
-        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            if(message.text.isBlank()){message.error="Pesan wajib diisi";return@setOnClickListener}
-            val b=bg.text.toString();val f=fg.text.toString();try{Color.parseColor(b);Color.parseColor(f)}catch(_:Exception){Toast.makeText(this,"Format warna tidak valid",Toast.LENGTH_LONG).show();return@setOnClickListener}
-            val data=JSONObject().apply{put("action","ALERT");put("text",message.text.toString());put("backgroundColor",b);put("textColor",f);put("textSize",30);put("durationMs",10000L);if(pendingAlertImageBase64.isNotBlank())put("imageBase64",pendingAlertImageBase64)}
-            val n=target.selectedItemPosition;val count=tvConnections.sendDisplayMessage(if(n==0)null else n,data);d.dismiss();Toast.makeText(this,"Peringatan dikirim ke $count TV",Toast.LENGTH_SHORT).show()
-        }};d.show()
+        dialog.show()
     }
 
     private fun showHistoryDialog(){
