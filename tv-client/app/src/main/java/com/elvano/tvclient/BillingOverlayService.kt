@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
 class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private lateinit var windowManager: WindowManager
-    private var overlayView: LinearLayout? = null
+    private var overlayView: View? = null
     private var timerOverlaySuppressed = false
     private var lockView: View? = null
     private var standbyView: View? = null
@@ -61,6 +61,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var nsdManager: NsdManager? = null
     private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     private var tone: ToneGenerator? = null
+    private var hudBlinkAnimator: android.animation.ValueAnimator? = null
+    private var isTimerTest = false
+    private var hudBlinkCritical = false
+    private var sessionMode = "PAKET"
 
     private lateinit var tvHeader: TextView
     private lateinit var tvStatus: TextView
@@ -162,8 +166,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 }
             }
             "TEST" -> {
-                // A deliberate local test is allowed to display over the configuration screen.
+                // Preview the warning HUD without changing the normal billing protocol.
                 timerOverlaySuppressed = false
+                isTimerTest = true
+                sessionMode = "PAKET"
                 val seconds = intent.getLongExtra("seconds", 15L).coerceAtLeast(1L)
                 startPersistedSession("Test User", seconds)
             }
@@ -355,7 +361,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         else -> null
                     }
                     withContext(Dispatchers.Main) {
-                        if (state != null) applySessionState(state, showOpening = action == "START")
+                        if (state != null) {
+                            if (action == "START") {
+                                isTimerTest = false
+                                sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
+                            }
+                            applySessionState(state, showOpening = action == "START")
+                        }
                         val ack = JSONObject().apply {
                             put("action", "COMMAND_ACK")
                             put("command", action)
@@ -442,8 +454,52 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun removeOverlayCard() {
+        stopHudBlink()
         overlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
         overlayView = null
+    }
+
+    private fun updateHudBlink() {
+        if (overlayView == null || timerOverlaySuppressed || sessionStatus != "RUNNING") {
+            stopHudBlink()
+            return
+        }
+        val warning = isTimerTest || (sessionMode != "OPEN" && remainingSec in 1L..300L)
+        if (!warning) {
+            stopHudBlink()
+            return
+        }
+        val critical = isTimerTest || remainingSec <= 60L
+        if (hudBlinkAnimator?.isStarted == true && hudBlinkCritical == critical) return
+        stopHudBlink()
+        hudBlinkCritical = critical
+        val lowAlpha = if (critical) 0.25f else 0.35f
+        val period = if (critical) 500L else 1000L
+        val targets = listOfNotNull(
+            overlayView?.findViewWithTag<View>("tv_timer"),
+            overlayView?.findViewWithTag<View>("tv_accent_strip"),
+            overlayView?.findViewWithTag<View>("tv_status_dot"),
+            overlayView?.findViewWithTag<View>("tv_border")
+        )
+        hudBlinkAnimator = android.animation.ValueAnimator.ofFloat(1f, lowAlpha).apply {
+            duration = period / 2L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            addUpdateListener { animator ->
+                val alpha = animator.animatedValue as Float
+                targets.forEach { it.alpha = alpha }
+            }
+            start()
+        }
+    }
+
+    private fun stopHudBlink() {
+        hudBlinkAnimator?.cancel()
+        hudBlinkAnimator = null
+        hudBlinkCritical = false
+        listOf("tv_timer", "tv_accent_strip", "tv_status_dot", "tv_border").forEach { tag ->
+            overlayView?.findViewWithTag<View>(tag)?.alpha = 1f
+        }
     }
 
     private fun renderConfiguredOverlay() {
@@ -455,13 +511,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val warningThreshold = 5L * 60L
         val status = when {
             sessionStatus == "EXPIRED" || alarmActive -> "EXPIRED"
-            remainingSec in 1L..warningThreshold -> "WARNING"
+            isTimerTest || (sessionMode != "OPEN" && remainingSec in 1L..warningThreshold) -> "WARNING"
             else -> "ACTIVE"
         }
         lastOverlayState = status
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
         val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
-        val card = TvUiComponents.createOverlayCard(this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status)
+        val card = TvUiComponents.createOverlayCard(
+            this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
+            paused = sessionStatus == "PAUSED",
+            openBilling = sessionMode == "OPEN"
+        )
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
@@ -471,8 +531,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             // Keep the timer anchored to the top-right on every TV and in every timer state.
             gravity = Gravity.TOP or Gravity.END
             // Overscan-safe inset: keep every timer digit inside TV bezel margins.
-            x = dp(28)
-            y = dp(28)
+            x = dp(24)
+            y = dp(18)
         }
         removeOverlayCard()
         overlayView = card
@@ -481,6 +541,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         tvTimer = card.findViewWithTag("tv_timer")
         try {
             windowManager.addView(card, params)
+            updateHudBlink()
         } catch (error: Exception) {
             android.util.Log.e("ElvanoOverlay", "Failed to attach timer overlay. Check display-over-other-apps permission and TV firmware.", error)
             overlayView = null
@@ -537,11 +598,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     }
                     applyOverlayStyle(json, true)
                 }
-                "START" -> startPersistedSession(
-                    json.optString("customerName", "Player"),
-                    json.optLong("seconds", 3600L).coerceAtLeast(0L)
-                )
-                "PAUSE" -> mutateSession { sessionRepository.pause(currentUnitId) }
+                "START" -> {
+                    isTimerTest = false
+                    sessionMode = json.optString("mode", "PAKET").uppercase(Locale.US)
+                    startPersistedSession(
+                        json.optString("customerName", "Player"),
+                        json.optLong("seconds", 3600L).coerceAtLeast(0L)
+                    )
+                }
+                "PAUSE" -> { stopHudBlink(); mutateSession { sessionRepository.pause(currentUnitId) } }
                 "RESUME" -> mutateSession { sessionRepository.resume(currentUnitId) }
                 "ADD_TIME" -> mutateSession {
                     sessionRepository.adjust(currentUnitId, json.optLong("seconds", 900L).coerceAtLeast(0L))
@@ -550,6 +615,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     sessionRepository.adjust(currentUnitId, -json.optLong("seconds", 900L).coerceAtLeast(0L))
                 }
                 "STOP" -> {
+                    isTimerTest = false
+                    sessionMode = "PAKET"
                     val closing = json.optJSONObject("closingMessage")
                     if (closing != null) showMessageOverlay(closing)
                     stopSession()
@@ -619,10 +686,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 mainHandler.post(timerRunnable)
             }
             "PAUSED" -> {
+                stopHudBlink()
                 stopAlarm()
                 removeStandbyScreen()
                 removeLock()
                 updateHeader("PAUSED")
+                refreshConfiguredOverlay()
                 renderTimerValue()
             }
             "EXPIRED" -> {
@@ -653,6 +722,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         } else {
             val value = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
             overlayView?.findViewWithTag<TextView>("tv_timer")?.text = value
+            updateHudBlink()
         }
     }
 
@@ -666,7 +736,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun updateHeader(status: String) {
         lastHeaderStatus = status
         if (!::tvHeader.isInitialized) return
-        tvHeader.text = "UNIT " + currentUnitId + " • BERMAIN"
+        tvHeader.text = if (sessionStatus == "PAUSED") "U$currentUnitId • JEDA" else if (sessionMode == "OPEN") "U$currentUnitId • OPEN" else if (remainingSec in 1L..300L) "U$currentUnitId • HAMPIR HABIS" else "U$currentUnitId • PAKET"
     }
 
     private fun currentCostText(): String {
@@ -692,16 +762,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (persist) getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
             .putString("overlay_style_json", json.toString()).apply()
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
-        val headerColor = safeColor(json.optString("headerTextColor", json.optString("accentColorHex", "#00E5FF")), ElvanoTheme.ElectricBlueGlow)
-        val timerColor = safeColor(json.optString("timerTextColor", "#FFFFFF"), Color.WHITE)
-        // Warna dan ukuran judul diterapkan ke brand, bukan label unit.
-        overlayView?.findViewWithTag<TextView>("tv_brand")?.apply {
-            setTextColor(headerColor)
-            textSize = json.optDouble("headerTextSize", 16.0).toFloat().coerceIn(12f, 32f)
-        }
-        tvHeader.setTextColor(headerColor)
-        tvTimer.setTextColor(timerColor)
-        tvTimer.textSize = json.optDouble("timerTextSize", 24.0).toFloat().coerceIn(18f, 72f)
+        // Keep the HUD compact and state-driven; legacy custom sizes/colors must not enlarge it.
+        tvHeader.setTextColor(Color.WHITE)
+        tvHeader.textSize = 9.5f
+        tvTimer.setTextColor(when {
+            sessionStatus == "PAUSED" -> 0xFF94A3B8.toInt()
+            sessionMode != "OPEN" && (isTimerTest || remainingSec in 1L..300L) -> ElvanoTheme.FoxOrange
+            else -> Color.WHITE
+        })
+        tvTimer.textSize = 18f
         updateHeader(lastHeaderStatus)
     }
 
@@ -808,6 +877,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun stopSession() {
+        isTimerTest = false
+        sessionMode = "PAKET"
+        stopHudBlink()
         mutateSession { sessionRepository.stop(currentUnitId) }
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
@@ -864,6 +936,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         unregisterNsdService()
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
+        stopHudBlink()
         tts?.shutdown()
         tone?.release()
         removeOverlayCard()
