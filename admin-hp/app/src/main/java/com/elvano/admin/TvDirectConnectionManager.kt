@@ -23,7 +23,8 @@ class TvDirectConnectionManager(
     private val onConfigAck: (Int, JSONObject) -> Unit = { _, _ -> },
     private val onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> },
     private val onHdmiSwitchResult: (Int, JSONObject) -> Unit = { _, _ -> },
-    private val onOtaStatus: (Int, JSONObject) -> Unit = { _, _ -> }
+    private val onOtaStatus: (Int, JSONObject) -> Unit = { _, _ -> },
+    private val onCommandAck: (Int, JSONObject) -> Unit = { _, _ -> }
 ) {
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -32,6 +33,7 @@ class TvDirectConnectionManager(
     private val discoveredAddresses = ConcurrentHashMap<Int, String>()
     private val retryJobs = ConcurrentHashMap<Int, Runnable>()
     private val retryAttempts = ConcurrentHashMap<Int, Int>()
+    private val commandTimeouts = ConcurrentHashMap<String, Runnable>()
     private val resolving = ConcurrentHashMap.newKeySet<String>()
     private val nsdManager = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val wifiManager = appContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -140,6 +142,12 @@ class TvDirectConnectionManager(
                     val payload = JSONObject(message)
                     when (payload.optString("action")) {
                         "SESSION_SYNC" -> if (payload.optInt("unitId", unitId) == unitId) onSessionSync(unitId, payload)
+                        "COMMAND_ACK" -> {
+                            val requestId = payload.optString("requestId")
+                            commandTimeouts.remove(requestId)?.let { handler.removeCallbacks(it) }
+                            Log.i(TAG, "TV $unitId COMMAND_ACK received: " + payload.optString("command") + " / " + payload.optString("status"))
+                            onCommandAck(unitId, payload)
+                        }
                         "TV_HOST_READY" -> {
                             val advertisedUnit = payload.optInt("unitId", unitId)
                             if (advertisedUnit !in 1..6) { close(1008, "Invalid TV unit ID"); return }
@@ -218,17 +226,33 @@ class TvDirectConnectionManager(
     fun sendAction(
         id: Int, action: String, customerName: String = "", seconds: Long = 0L,
         mode: String = "PAKET", startTimeMillis: Long = 0L
-    ): Boolean = send(id, JSONObject().apply {
+    ): Boolean {
         val command = if (action == "ADD_TIME") "EXTEND" else action
-        put("action", command); put("type", command); put("protocolVersion", 2)
-        put("unitId", id); put("customerName", customerName); put("seconds", seconds)
-        put("timestampEpoch", System.currentTimeMillis())
-        put("requestId", "admin-$id-${System.currentTimeMillis()}-${java.util.UUID.randomUUID()}")
-        if (action == "START") {
-            put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
-            if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
+        val requestId = "admin-$id-\${System.currentTimeMillis()}-\${java.util.UUID.randomUUID()}"
+        val payload = JSONObject().apply {
+            put("action", command); put("type", command); put("protocolVersion", 2)
+            put("unitId", id); put("customerName", customerName); put("seconds", seconds)
+            put("timestampEpoch", System.currentTimeMillis())
+            put("requestId", requestId)
+            if (action == "START") {
+                put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
+                if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
+            }
         }
-    })
+        if (!send(id, payload)) return false
+        val timeout = Runnable {
+            commandTimeouts.remove(requestId)
+            onCommandAck(id, JSONObject().apply {
+                put("action", "COMMAND_ACK"); put("command", command); put("status", "TIMEOUT")
+                put("unitId", id); put("requestId", requestId)
+                put("message", "TV belum merespons perintah $command dalam 5 detik")
+            })
+        }
+        commandTimeouts[requestId] = timeout
+        handler.postDelayed(timeout, 5000L)
+        Log.i(TAG, "TX command=$command unit=$id requestId=$requestId")
+        return true
+    }
 
     fun sendOtaUpdate(id: Int, manifestUrl: String): Boolean {
         if (!manifestUrl.startsWith("https://github.com/")) return false
@@ -272,6 +296,7 @@ class TvDirectConnectionManager(
     fun close() {
         closed = true
         handler.removeCallbacksAndMessages(null)
+        commandTimeouts.clear()
         if (discoveryStarted) try { nsdManager.stopServiceDiscovery(discoveryListener) } catch (_: Exception) { }
         discoveryStarted = false
         retryJobs.clear()
