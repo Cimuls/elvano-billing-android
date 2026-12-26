@@ -225,7 +225,8 @@ data class UnitState(
     var pausedAtMillis: Long = 0L,
     var configSynced: Boolean = false,
     var configVersion: Int = 0,
-    var fnbTotal: Long = 0L
+    var fnbTotal: Long = 0L,
+    var sessionId: String = ""
 )
 
 class MainActivity : AppCompatActivity() {
@@ -371,8 +372,7 @@ class MainActivity : AppCompatActivity() {
         val pin=settingsField(panel,"PIN KASIR","Masukkan PIN untuk membuka aplikasi","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val d=AlertDialog.Builder(this).setTitle("ELVANO • LOGIN KASIR").setView(panel).setCancelable(false).setPositiveButton("MASUK",null).setNegativeButton("KELUAR",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            val saved=getSharedPreferences("admin",MODE_PRIVATE).getString("pin","1234")
-            if(pin.text.toString()==saved){d.dismiss();initDashboard();startTvConnections();startTicker()}
+            if(AdminPinStore.verify(this, pin.text.toString())){d.dismiss();initDashboard();startTvConnections();startTicker()}
             else{pin.error="PIN salah";pin.text?.clear()}
         };d.getButton(-2).setOnClickListener{finish()}}
         d.show()
@@ -1318,6 +1318,7 @@ class MainActivity : AppCompatActivity() {
             unit.isPaused = false
             unit.hasExpired = false
             unit.customerName = ""
+            unit.sessionId = ""
             unit.remainingSec = 0L
             unit.billedSec = 0L
             unit.endAtMillis = 0L
@@ -1326,6 +1327,9 @@ class MainActivity : AppCompatActivity() {
             val status = session.optString("status", "IDLE")
             val remainingMs = session.optLong("remainingMs", 0L).coerceAtLeast(0L)
             unit.customerName = session.optString("customerName", "")
+            if (unit.sessionId.isBlank()) {
+                unit.sessionId = "tv-${unitId}-${session.optLong("startedAtEpoch")}-${session.optLong("totalDurationMs")}"
+            }
             unit.mode = if (session.optString("mode", "PAKET").equals("OPEN", true)) "OPEN" else "PAKET"
             unit.startTimeMillis = session.optLong("startedAtEpoch", 0L)
             unit.accumulatedPausedMillis = session.optLong("accumulatedPausedMillis", 0L)
@@ -1667,6 +1671,7 @@ class MainActivity : AppCompatActivity() {
                 unit.isPaused = false
                 unit.hasExpired = false
                 unit.customerName = customerName
+                unit.sessionId = java.util.UUID.randomUUID().toString()
                 unit.mode = mode
                 unit.startTimeMillis = startAt
                 unit.accumulatedPausedMillis = 0L
@@ -1675,6 +1680,7 @@ class MainActivity : AppCompatActivity() {
                 unit.remainingSec = seconds
                 unit.endAtMillis = if (mode == "OPEN") 0L else startAt + seconds * 1000L
                 pendingStartUnits.add(unit.id)
+                persistSessions()
                 updateUnitUI(unit)
                 Toast.makeText(this@MainActivity, "Perintah MULAI terkirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
                 sheet.dismiss()
@@ -1899,13 +1905,16 @@ class MainActivity : AppCompatActivity() {
     private fun completeSessionStop(unit: UnitState, reason: String) {
         if (!unit.isRunning) return
         val price = calculatePrice(unit) + unit.fnbTotal
-        db.insertTransaction(unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
+        if (unit.sessionId.isBlank()) {
+            unit.sessionId = "legacy-${unit.id}-${unit.startTimeMillis}-${unit.endAtMillis}-${unit.billedSec}"
+        }
+        db.insertTransaction(unit.sessionId, unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
         sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
-        unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L; unit.fnbTotal = 0L
+        unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L; unit.fnbTotal = 0L; unit.sessionId = ""
         unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
         persistSessions(); updateUnitUI(unit)
         Toast.makeText(this, "Transaksi tersimpan: ${rupiah(price)}", Toast.LENGTH_SHORT).show()
@@ -2241,11 +2250,11 @@ class MainActivity : AppCompatActivity() {
         val confirm=settingsField(panel,"KONFIRMASI PIN BARU","Ulangi PIN baru","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val d=AlertDialog.Builder(this).setTitle("KEAMANAN • PIN KASIR").setView(panel).setPositiveButton("SIMPAN PIN",null).setNegativeButton("BATAL",null).create()
         d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            val current=getSharedPreferences("admin",MODE_PRIVATE).getString("pin","1234");val value=fresh.text.toString()
-            if(old.text.toString()!=current){old.error="PIN lama salah";return@setOnClickListener}
+            val value=fresh.text.toString()
+            if(!AdminPinStore.verify(this, old.text.toString())){old.error="PIN lama salah atau sementara terkunci";return@setOnClickListener}
             if(value.length<4||!value.all{it.isDigit()}){fresh.error="Minimal 4 angka";return@setOnClickListener}
             if(value!=confirm.text.toString()){confirm.error="PIN tidak sama";return@setOnClickListener}
-            getSharedPreferences("admin",MODE_PRIVATE).edit().putString("pin",value).apply();d.dismiss();Toast.makeText(this,"PIN berhasil diperbarui",Toast.LENGTH_SHORT).show()
+            AdminPinStore.setPin(this, value);d.dismiss();Toast.makeText(this,"PIN berhasil diperbarui",Toast.LENGTH_SHORT).show()
         }};d.show()
     }
 
@@ -2254,6 +2263,7 @@ class MainActivity : AppCompatActivity() {
         units.forEach { u ->
             array.put(JSONObject().apply {
                 put("id", u.id); put("running", u.isRunning); put("paused", u.isPaused)
+                put("sessionId", u.sessionId)
                 put("name", u.customerName); put("remaining", u.remainingSec)
                 put("billed", u.billedSec); put("end", u.endAtMillis)
                 put("mode", u.mode); put("startTimeMillis", u.startTimeMillis)
@@ -2273,6 +2283,9 @@ class MainActivity : AppCompatActivity() {
                 val u = units.firstOrNull { it.id == item.optInt("id") } ?: continue
                 u.isRunning = item.optBoolean("running")
                 u.isPaused = item.optBoolean("paused")
+                u.sessionId = item.optString("sessionId").takeIf { it.isNotBlank() } ?: if (u.isRunning) {
+                    "legacy-${u.id}-${item.optLong("startTimeMillis")}-${item.optLong("end")}-${item.optLong("billed")}"
+                } else ""
                 u.customerName = item.optString("name")
                 u.remainingSec = item.optLong("remaining")
                 u.billedSec = item.optLong("billed")
@@ -2326,24 +2339,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private inner class BillingDb(context: Context) :
-        android.database.sqlite.SQLiteOpenHelper(context, "elvano_billing.db", null, 1) {
+        android.database.sqlite.SQLiteOpenHelper(context, "elvano_billing.db", null, 2) {
         override fun onCreate(db: android.database.sqlite.SQLiteDatabase) {
             db.execSQL("""CREATE TABLE transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL UNIQUE,
                 unit_id INTEGER NOT NULL, unit_label TEXT NOT NULL,
                 customer TEXT NOT NULL, billed_seconds INTEGER NOT NULL,
                 amount INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL
             )""")
         }
-        override fun onUpgrade(db: android.database.sqlite.SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: android.database.sqlite.SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN session_id TEXT")
+                db.execSQL("UPDATE transactions SET session_id = 'legacy-' || id WHERE session_id IS NULL OR session_id = ''")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_session_id ON transactions(session_id)")
+            }
+        }
 
-        fun insertTransaction(id: Int, label: String, customer: String, seconds: Long, amount: Long, reason: String) {
+        fun insertTransaction(sessionId: String, id: Int, label: String, customer: String, seconds: Long, amount: Long, reason: String) {
             val values = android.content.ContentValues().apply {
-                put("unit_id", id); put("unit_label", label); put("customer", customer)
+                put("session_id", sessionId); put("unit_id", id); put("unit_label", label); put("customer", customer)
                 put("billed_seconds", seconds); put("amount", amount); put("reason", reason)
                 put("created_at", System.currentTimeMillis())
             }
-            writableDatabase.insert("transactions", null, values)
+            writableDatabase.insertWithOnConflict("transactions", null, values, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
         }
         fun totalIncome(): Long = readableDatabase.rawQuery("SELECT COALESCE(SUM(amount),0) FROM transactions", null).use {
             if (it.moveToFirst()) it.getLong(0) else 0L
