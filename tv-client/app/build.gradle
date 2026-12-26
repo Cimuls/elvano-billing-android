@@ -4,6 +4,21 @@ plugins {
     id 'org.jetbrains.kotlin.kapt'
 }
 
+def keystorePath = System.getenv("KEYSTORE_PATH")
+def useElvanoSigning = keystorePath != null && !keystorePath.trim().isEmpty()
+def elvanoKeystoreFile = useElvanoSigning ? new File(keystorePath) : null
+
+if (useElvanoSigning) {
+    if (!elvanoKeystoreFile.isFile()) {
+        throw new GradleException("KEYSTORE_PATH is set but the keystore file does not exist: ${keystorePath}")
+    }
+    ["KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"].each { key ->
+        if (System.getenv(key) == null || System.getenv(key).trim().isEmpty()) {
+            throw new GradleException("${key} must be set when KEYSTORE_PATH is provided")
+        }
+    }
+}
+
 android {
     namespace 'com.elvano.tvclient'
     compileSdk 34
@@ -16,9 +31,24 @@ android {
         versionName "1.0"
     }
 
+    signingConfigs {
+        if (useElvanoSigning) {
+            elvano {
+                storeFile elvanoKeystoreFile
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig useElvanoSigning ? signingConfigs.elvano : signingConfigs.debug
+        }
         release {
             minifyEnabled false
+            signingConfig useElvanoSigning ? signingConfigs.elvano : signingConfigs.debug
         }
     }
 
