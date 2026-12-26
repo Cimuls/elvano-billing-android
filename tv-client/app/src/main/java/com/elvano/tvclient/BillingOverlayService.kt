@@ -422,7 +422,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = if (warning) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; x = if (warning) 0 else dp(48); y = dp(48) }
+        ).apply { gravity = if (warning) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.TOP or Gravity.END; x = if (warning) 0 else dp(52); y = dp(48) }
         removeOverlayCard()
         overlayView = card
         tvHeader = card.findViewWithTag("tv_header")
@@ -703,7 +703,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 76
+            y = dp(54)
         }
         messageView = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
