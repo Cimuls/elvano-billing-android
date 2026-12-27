@@ -494,8 +494,15 @@ class MainActivity : AppCompatActivity() {
         val receiver = ComponentName(this, BootReceiver::class.java)
         val setting = packageManager.getComponentEnabledSetting(receiver)
         val receiverEnabled = setting != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        val currentBootCount = if (Build.VERSION.SDK_INT >= 24) {
+            android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+        } else -1
+        val recordedBootCount = prefs.getInt("last_boot_count", -2)
+        val bootAction = prefs.getString("last_boot_event_action", "").orEmpty()
         val bootDetected = prefs.getLong("last_boot_event_at", 0L) > 0L &&
-            prefs.getString("last_boot_service_result", "") == "RUNNING"
+            bootAction in setOf(Intent.ACTION_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON", "com.htc.intent.action.QUICKBOOT_POWERON") &&
+            prefs.getString("last_boot_service_result", "") == "RUNNING" &&
+            (currentBootCount < 0 || recordedBootCount == currentBootCount)
         val boot = receiverEnabled && bootDetected
         val values = listOf(overlay, service, power, boot)
         readinessRows.forEachIndexed { index, pair ->

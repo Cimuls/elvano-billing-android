@@ -26,7 +26,11 @@ class BootReceiver : BroadcastReceiver() {
         if (!accepted) return
 
         val prefs = context.getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+        val bootCount = if (Build.VERSION.SDK_INT >= 24) {
+            android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+        } else -1
         prefs.edit().putLong("last_boot_event_at", System.currentTimeMillis())
+            .putInt("last_boot_count", bootCount)
             .putString("last_boot_event_action", action).apply()
         if (!prefs.getBoolean("configured", false)) {
             Log.i("ElvanoBoot", "Boot event received but TV is not configured")
