@@ -1152,15 +1152,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Data gambar Standby rusak; pilih ulang gambarnya", Toast.LENGTH_LONG).show()
             return
         }
-        val online = units.filter { (targetUnitIds == null || it.id in targetUnitIds) && it.isOnline && tvConnections.isUnitOnline(it.id) }
-        if (online.isEmpty()) {
-            Toast.makeText(this, "Tidak ada TV yang sedang online", Toast.LENGTH_LONG).show()
-            return
-        }
         val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
         val oldVersion = versionPrefs.getLong("standbyImageVersion", 0L)
         val version = if (incrementVersion) oldVersion + 1L else oldVersion
         if (incrementVersion) versionPrefs.edit().putLong("standbyImageVersion", version).apply()
+        val online = units.filter { (targetUnitIds == null || it.id in targetUnitIds) && it.isOnline && tvConnections.isUnitOnline(it.id) }
+        if (online.isEmpty()) {
+            Toast.makeText(this, "Gambar disimpan; TV offline akan menerima saat tersambung", Toast.LENGTH_LONG).show()
+            return
+        }
         val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         var sent = 0
