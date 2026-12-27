@@ -932,31 +932,49 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val now = System.currentTimeMillis()
         val elapsed = state?.elapsedMs(now) ?: 0L
         val remaining = state?.remainingMs(now) ?: 0L
-        val legacy = if (state == null) JSONObject.NULL else JSONObject().apply {
-            put("sessionId", state.sessionId); put("customerName", state.customerName); put("status", state.status)
-            put("startedAtEpoch", state.startedAtEpoch); put("endAtEpoch", state.endAtEpoch)
-            put("pausedRemainingMs", state.pausedRemainingMs); put("totalDurationMs", state.totalDurationMs)
-            put("remainingMs", remaining); put("mode", state.mode)
-            put("accumulatedPausedMillis", state.accumulatedPausedMillis); put("pausedAtEpoch", state.pausedAtEpoch)
-            put("elapsedMs", elapsed); put("updatedAtEpoch", state.updatedAtEpoch); put("revision", state.revision)
+        val legacy = state?.let {
+            JSONObject().apply {
+                put("sessionId", it.sessionId); put("customerName", it.customerName); put("status", it.status)
+                put("startedAtEpoch", it.startedAtEpoch); put("endAtEpoch", it.endAtEpoch)
+                put("pausedRemainingMs", it.pausedRemainingMs); put("totalDurationMs", it.totalDurationMs)
+                put("remainingMs", remaining); put("mode", it.mode)
+                put("accumulatedPausedMillis", it.accumulatedPausedMillis); put("pausedAtEpoch", it.pausedAtEpoch)
+                put("elapsedMs", elapsed); put("updatedAtEpoch", it.updatedAtEpoch); put("revision", it.revision)
+            }
         }
-        val status = when (state?.status) { "RUNNING" -> "ACTIVE"; "PAUSED" -> "PAUSED"; "EXPIRED" -> "TIME_UP"; else -> "COMPLETED" }
-        val payload = JSONObject().apply {
-            put("action", "ACTIVE_SESSION_SNAPSHOT"); put("protocolVersion", 3); put("requestId", requestId)
-            put("unitId", "U$currentUnitId"); put("sessionId", state?.sessionId ?: JSONObject.NULL)
-            put("mode", state?.mode ?: "PAKET"); put("status", status)
-            put("startTimeMillis", state?.startedAtEpoch ?: 0L)
-            put("endTimeMillis", if (state != null && state.mode != "OPEN") state.endAtEpoch else JSONObject.NULL)
-            put("isPaused", state?.status == "PAUSED")
-            put("pausedAtMillis", state?.pausedAtEpoch ?: JSONObject.NULL)
-            put("accumulatedPausedMillis", state?.accumulatedPausedMillis ?: 0L)
-            put("baseCost", 0L); put("extendCost", 0L); put("fnbCost", 0L); put("totalExtendMillis", 0L)
-            put("version", state?.revision ?: 0L); put("updatedAtMillis", state?.updatedAtEpoch ?: now)
-            put("tvNowMillis", now); put("customerName", state?.customerName ?: "")
-            put("totalDurationMillis", state?.totalDurationMs ?: 0L); put("remainingMillis", remaining)
-            put("elapsedMillis", elapsed); put("session", legacy)
+        val snapshot = ActiveSessionSnapshot(
+            sessionId = state?.sessionId,
+            unitId = "U$currentUnitId",
+            mode = state?.mode ?: "PAKET",
+            status = when (state?.status) {
+                "RUNNING" -> "ACTIVE"
+                "PAUSED" -> "PAUSED"
+                "EXPIRED" -> "TIME_UP"
+                else -> "COMPLETED"
+            },
+            startTimeMillis = state?.startedAtEpoch ?: 0L,
+            endTimeMillis = state?.takeIf { it.mode != "OPEN" }?.endAtEpoch,
+            isPaused = state?.status == "PAUSED",
+            pausedAtMillis = state?.pausedAtEpoch?.takeIf { it > 0L },
+            accumulatedPausedMillis = state?.accumulatedPausedMillis ?: 0L,
+            baseCost = 0L,
+            extendCost = 0L,
+            fnbCost = 0L,
+            totalExtendMillis = 0L,
+            version = state?.revision ?: 0L,
+            updatedAtMillis = state?.updatedAtEpoch ?: now,
+            tvNowMillis = now
+        ).toJson(legacy).apply {
+            put("requestId", requestId)
+            put("customerName", state?.customerName ?: "")
+            put("totalDurationMillis", state?.totalDurationMs ?: 0L)
+            put("remainingMillis", remaining)
+            put("elapsedMillis", elapsed)
         }
-        try { if (connection != null && connection.isOpen) connection.send(payload.toString()) else hostServer?.broadcast(payload.toString()) } catch (_: Exception) { }
+        try {
+            if (connection != null && connection.isOpen) connection.send(snapshot.toString())
+            else hostServer?.broadcast(snapshot.toString())
+        } catch (_: Exception) { }
     }
 
     private fun handleCommand(rawJson: String) {
