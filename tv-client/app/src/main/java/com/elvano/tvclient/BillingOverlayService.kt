@@ -1004,6 +1004,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
+        // Recreate the single HUD window so changed scale settings affect the full card.
+        removeOverlayCard()
         renderConfiguredOverlay()
         updateHeader(lastHeaderStatus)
         if (::tvTimer.isInitialized && remainingSec > 0L) {
