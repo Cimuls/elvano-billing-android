@@ -1,0 +1,325 @@
+{
+  "schemaVersion": 1,
+  "brand": "ELVANO STATION",
+  "rentalId": "elvano_station",
+  "currency": "IDR",
+  "colors": {
+    "background": {
+      "primary": "#080B12",
+      "secondary": "#0D1320",
+      "gradientEnd": "#101A2B"
+    },
+    "surface": {
+      "primary": "#151B27",
+      "raised": "#1B2433",
+      "overlay": "#101722"
+    },
+    "border": {
+      "default": "#252D3A",
+      "subtle": "#1C2635",
+      "focus": "#00A3FF"
+    },
+    "electricBlue": {
+      "primary": "#0866FF",
+      "secondary": "#0047AB",
+      "accent": "#00A3FF",
+      "glow": "#0866FF"
+    },
+    "limeGreen": {
+      "primary": "#B7FF00",
+      "secondary": "#78B900",
+      "accent": "#D4FF66",
+      "glow": "#B7FF00"
+    },
+    "foxOrange": {
+      "primary": "#FF7518",
+      "secondary": "#C94D13",
+      "accent": "#FFAA55",
+      "glow": "#FF7518"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#B7C0CE",
+      "muted": "#7F8A9B",
+      "inverse": "#080B12"
+    },
+    "semantic": {
+      "admin": {
+        "standby": "#0866FF",
+        "active": "#B7FF00",
+        "warning": "#FF7518",
+        "error": "#FF7518",
+        "pendingSync": "#FF7518",
+        "synced": "#B7FF00",
+        "offline": "#FF7518",
+        "unpaid": "#FF7518",
+        "partial": "#FFAA55",
+        "paid": "#B7FF00"
+      },
+      "tv": {
+        "standby": "#0866FF",
+        "active": "#B7FF00",
+        "warn5m": "#FF7518",
+        "warn1m": "#FF7518",
+        "timeUp": "#FF7518",
+        "unpaid": "#FF7518",
+        "partial": "#FFAA55",
+        "paid": "#B7FF00",
+        "offline": "#FF7518"
+      }
+    }
+  },
+  "typography": {
+    "fontFamilies": {
+      "display": "Barlow Condensed",
+      "body": "Inter",
+      "numeric": "Roboto"
+    },
+    "display": {
+      "weight": 800,
+      "uppercase": true,
+      "letterSpacing": 0.8,
+      "phone": {
+        "titleSp": 26,
+        "sectionSp": 20,
+        "stationLabelSp": 18,
+        "countdownSp": 42
+      },
+      "tv1080p": {
+        "heroCountdownSp": 184,
+        "secondaryCountdownSp": 144,
+        "stationTitleSp": 44,
+        "statusSp": 30,
+        "promoTitleSp": 52
+      },
+      "tv720p": {
+        "heroCountdownSp": 128,
+        "secondaryCountdownSp": 100,
+        "stationTitleSp": 32,
+        "statusSp": 22,
+        "promoTitleSp": 38
+      }
+    },
+    "body": {
+      "weight": 400,
+      "lineHeight": 1.35,
+      "phone": {
+        "bodySp": 14,
+        "metadataSp": 12,
+        "labelSp": 12,
+        "rupiahSp": 20,
+        "buttonSp": 14
+      },
+      "tv1080p": {
+        "bodySp": 24,
+        "metadataSp": 18,
+        "rupiahSp": 34,
+        "labelSp": 20
+      },
+      "tv720p": {
+        "bodySp": 18,
+        "metadataSp": 14,
+        "rupiahSp": 26,
+        "labelSp": 16
+      }
+    },
+    "rupiah": {
+      "fontFamily": "Roboto",
+      "weight": 700,
+      "tabularFigures": true,
+      "grouping": "id-ID"
+    }
+  },
+  "shape": {
+    "cornerStyle": "angular",
+    "cardRadiusDp": 8,
+    "buttonRadiusDp": 6,
+    "chipRadiusDp": 4,
+    "borderWidthDp": 1,
+    "focusBorderWidthDp": 2,
+    "hudBracket": {
+      "enabled": true,
+      "thicknessDp": 3,
+      "lengthDp": 18,
+      "insetDp": 8,
+      "opacity": 0.9
+    },
+    "grid": {
+      "enabled": true,
+      "lineColor": "#252D3A",
+      "opacity": 0.16,
+      "spacingDp": 32
+    },
+    "speedLines": {
+      "enabled": true,
+      "opacity": 0.08,
+      "countMax": 5
+    }
+  },
+  "glow": {
+    "enabled": true,
+    "policy": "subtle-state-accent-only",
+    "blurRadiusDp": 14,
+    "spreadRadiusDp": 1,
+    "opacity": 0.18,
+    "maxLayerCount": 1,
+    "forbidden": [
+      "full-screen-neon-wash",
+      "pastel-glow",
+      "multiple-stacked-heavy-glows"
+    ]
+  },
+  "layout": {
+    "phone": {
+      "orientation": "portrait",
+      "safeMarginDp": 16,
+      "contentMaxWidthDp": 560,
+      "stationGridColumns": 2,
+      "touchTargetMinDp": 48
+    },
+    "tv": {
+      "orientation": "landscape",
+      "leanbackLauncher": true,
+      "wakeLockDuringActiveSession": true,
+      "dpadFocusIndicator": true,
+      "safeMargin1080pDp": 48,
+      "safeMargin720pDp": 32,
+      "hudCountdownAlignment": "center",
+      "hudMoneyAlignment": "right"
+    }
+  },
+  "assets": {
+    "logo": {
+      "wordmark": "assets/branding/elvano_station_wordmark.png",
+      "symbol": "assets/branding/elvano_station_logo.png",
+      "policy": "Use official supplied artwork only; preserve aspect ratio; never redraw, stretch, recolor, or crop brand lockup."
+    },
+    "mascot": {
+      "baseIdentity": "assets/branding/elvan_fox_master.png",
+      "standby": "assets/branding/mascot/elvan_standby_wave.png",
+      "active": "assets/branding/mascot/elvan_active_point.png",
+      "warn_5m": "assets/branding/mascot/elvan_warn_5m_action.png",
+      "warn_1m": "assets/branding/mascot/elvan_warn_1m_action.png",
+      "time_up": "assets/branding/mascot/elvan_time_up_competitive.png",
+      "identityPolicy": "Fox mascot remains orange, black hoodie, gaming headphones; pose and expression may vary while preserving identity."
+    },
+    "audio": {
+      "warn_5m": "assets/audio/alert_warn_5m.wav",
+      "warn_1m": "assets/audio/alert_warn_1m.wav",
+      "time_up": "assets/audio/alert_time_up.wav"
+    },
+    "fonts": {
+      "displayRegular": "assets/fonts/BarlowCondensed-ExtraBold.ttf",
+      "bodyRegular": "assets/fonts/Inter-Regular.ttf",
+      "bodyMedium": "assets/fonts/Inter-Medium.ttf",
+      "numericBold": "assets/fonts/Roboto-Bold.ttf"
+    }
+  },
+  "sessionStates": {
+    "STANDBY": {
+      "accent": "#0866FF",
+      "mascot": "standby",
+      "screen": "promo-standby",
+      "audio": null
+    },
+    "RUNNING": {
+      "accent": "#B7FF00",
+      "mascot": "active",
+      "screen": "active-hud",
+      "audio": null
+    },
+    "WARN_5M": {
+      "accent": "#FF7518",
+      "mascot": "warn_5m",
+      "screen": "warning-overlay",
+      "audio": "warn_5m"
+    },
+    "WARN_1M": {
+      "accent": "#FF7518",
+      "mascot": "warn_1m",
+      "screen": "critical-warning",
+      "audio": "warn_1m"
+    },
+    "TIME_UP": {
+      "accent": "#FF7518",
+      "mascot": "time_up",
+      "screen": "time-up",
+      "audio": "time_up"
+    },
+    "PAUSED": {
+      "accent": "#00A3FF",
+      "mascot": "active",
+      "screen": "paused-hud",
+      "audio": null
+    },
+    "OFFLINE": {
+      "accent": "#FF7518",
+      "mascot": "active",
+      "screen": "offline-indicator",
+      "audio": null
+    }
+  },
+  "syncStates": {
+    "PENDING": {
+      "color": "#FF7518",
+      "label": "MENUNGGU SINKRONISASI"
+    },
+    "SYNCED": {
+      "color": "#B7FF00",
+      "label": "TERSINKRON"
+    },
+    "FAILED": {
+      "color": "#FF7518",
+      "label": "GAGAL SINKRON"
+    }
+  },
+  "pricingSeed": {
+    "rentalId": "elvano_station",
+    "currency": "IDR",
+    "billingRounding": "CEIL_PER_MINUTE",
+    "units": [
+      {
+        "deviceId": "station_01",
+        "stationNumber": 1,
+        "displayName": "Station 01",
+        "consoleType": "PS3",
+        "hourlyRate": 5000
+      },
+      {
+        "deviceId": "station_02",
+        "stationNumber": 2,
+        "displayName": "Station 02",
+        "consoleType": "PS4",
+        "hourlyRate": 7000
+      },
+      {
+        "deviceId": "station_03",
+        "stationNumber": 3,
+        "displayName": "Station 03",
+        "consoleType": "PS4",
+        "hourlyRate": 7000
+      },
+      {
+        "deviceId": "station_04",
+        "stationNumber": 4,
+        "displayName": "Station 04",
+        "consoleType": "PS3",
+        "hourlyRate": 5000
+      },
+      {
+        "deviceId": "station_05",
+        "stationNumber": 5,
+        "displayName": "Station 05",
+        "consoleType": "STEAM_DECK",
+        "hourlyRate": 7000
+      },
+      {
+        "deviceId": "station_06",
+        "stationNumber": 6,
+        "displayName": "Station 06",
+        "consoleType": "STEAM_DECK",
+        "hourlyRate": 7000
+      }
+    ]
+  }
+}
