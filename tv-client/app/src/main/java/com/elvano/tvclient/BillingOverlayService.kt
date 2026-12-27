@@ -112,13 +112,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             state == null || state.status == "IDLE"
         }) { state, detail ->
             try {
-                hostServer?.broadcast(JSONObject().apply {
+                val status = JSONObject().apply {
                     put("action", "OTA_STATUS")
                     put("unitId", currentUnitId)
                     put("state", state)
                     put("detail", detail.take(240))
                     put("timestampEpoch", System.currentTimeMillis())
-                }.toString())
+                }
+                hostServer?.authenticatedConnections()?.forEach {
+                    sendAuthenticatedHostMessage(it, JSONObject(status.toString()))
+                }
             } catch (error: Exception) {
                 android.util.Log.w("ElvanoOTA", "Unable to report OTA state", error)
             }
