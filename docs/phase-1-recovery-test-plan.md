@@ -21,4 +21,4 @@ CI cannot power-cycle the venue's Android TV or phone. Run this test on the actu
 
 ## Security boundary
 
-The new HMAC proof authenticates command integrity and prevents replay of captured packets across a new socket challenge. It does not encrypt WebSocket payloads. The initial first-time pairing still transfers the shared token once over the LAN and is restricted to the visible TV setup screen. Production-grade confidentiality requires a separately provisioned TLS/WSS certificate and pinning strategy.
+The new HMAC proof authenticates both Admin commands and TV responses, and prevents replay of captured packets across a new socket challenge. It does not encrypt WebSocket payloads. The initial first-time pairing transfers the shared token once over the LAN, but is only sent after the cashier explicitly scans the physical TV setup QR and the TV setup screen is visible. Production-grade confidentiality still requires a separately provisioned TLS/WSS certificate and pinning strategy.
