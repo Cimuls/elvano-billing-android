@@ -525,9 +525,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
             // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
             if (action == "START") {
-                // A real session start takes precedence over configuration-screen suppression.
-                // Otherwise a previous HIDE_TIMER_OVERLAY can keep the gameplay HUD hidden.
-                timerOverlaySuppressed = false
+                // Session state is persisted while setup is open, but UI arbitration
+                // keeps every TV-owned surface hidden until the last Activity stops.
                 uiState = TvUiState.SESSION_ACTIVE
                 mainHandler.removeCallbacks(timerRunnable)
                 removeExistingStandbyIfAny()
@@ -724,23 +723,25 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun renderCurrentFullScreenState() {
-        if (clientInForeground || timerOverlaySuppressed || !sessionRestoreCompleted ||
-            (uiState == TvUiState.SESSION_ACTIVE && sessionStatus == "IDLE")) {
-            // Also keep standby hidden while START/STOP persistence is in flight.
-            removeOverlayCard()
+        if (!sessionRestoreCompleted || (uiState == TvUiState.SESSION_ACTIVE && sessionStatus == "IDLE")) {
+            hideTimerOverlay()
             removeExistingStandbyIfAny()
             return
         }
-        when (sessionStatus) {
-            "RUNNING", "PAUSED" -> {
+        when (TvDisplayCoordinator.resolve(sessionStatus, clientInForeground, timerOverlaySuppressed)) {
+            TvDisplayCoordinator.Surface.NONE -> {
+                hideTimerOverlay()
+                removeExistingStandbyIfAny()
+            }
+            TvDisplayCoordinator.Surface.HUD -> {
                 removeExistingStandbyIfAny()
                 refreshConfiguredOverlay()
             }
-            "EXPIRED" -> {
+            TvDisplayCoordinator.Surface.TIME_UP -> {
                 removeOverlayCard()
                 showLockScreen()
             }
-            else -> {
+            TvDisplayCoordinator.Surface.STANDBY -> {
                 removeOverlayCard()
                 showStandbyScreen()
             }
