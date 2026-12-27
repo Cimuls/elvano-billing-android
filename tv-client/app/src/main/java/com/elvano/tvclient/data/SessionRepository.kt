@@ -8,7 +8,11 @@ import java.util.UUID
  * TV-local source of truth. Every mutation is serialized and persisted before
  * the caller updates the UI or acknowledges a command.
  */
-class SessionRepository(private val dao: SessionDao) {
+class SessionRepository(
+    private val dao: SessionDao,
+    private val terminalTombstones: () -> Set<String> = { emptySet() },
+    private val onTerminalSession: (String) -> Unit = {}
+) {
     // Preserve an Admin-created UUID when supplied; legacy Admin builds omit it and
     // continue to receive a TV-generated UUID for backward compatibility.
     private val mutex = Mutex()
@@ -69,7 +73,7 @@ class SessionRepository(private val dao: SessionDao) {
                 customerName = it.customerName
             )
         }
-        val guardDecision = SnapshotGuard.evaluate(candidate, previousSnapshot, emptySet())
+        val guardDecision = SnapshotGuard.evaluate(candidate, previousSnapshot, terminalTombstones())
         check(guardDecision in setOf(SnapshotDecision.ACCEPT, SnapshotDecision.CLAMP_TO_TIME_UP)) {
             "TV rejected incoming START snapshot: $guardDecision"
         }
@@ -160,7 +164,10 @@ class SessionRepository(private val dao: SessionDao) {
             pausedRemainingMs = 0L,
             updatedAtEpoch = now,
             revision = old.revision + 1L
-        ).also { dao.upsert(it) }
+        ).also {
+            dao.upsert(it)
+            onTerminalSession(old.sessionId)
+        }
     }
 
     private suspend fun normalizeExpired(state: SessionEntity?): SessionEntity? {
