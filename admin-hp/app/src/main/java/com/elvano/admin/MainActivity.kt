@@ -768,16 +768,9 @@ class MainActivity : AppCompatActivity() {
         row("PIN KASIR", "Ubah keamanan akses aplikasi kasir", ::changePinDialog)
         row("BACKUP & PEMULIHAN CLOUD", "Simpan dan pulihkan riwayat serta pengaturan bisnis", ::showCloudBackupDialog)
         section("HUD OVERLAY TV")
-        panel.addView(TextView(this).apply {
-            text = "HUD timer tetap ringkas: emblem, unit/status, subjudul, dan timer. Opsi dekoratif yang tidak memiliki efek nyata di TV tidak ditampilkan."
-            textSize = 10f
-            setTextColor(ElvanoTheme.TextSecondary)
-            setPadding(dp(10), dp(7), dp(10), dp(12))
-        })
+        row("PENGATURAN HUD OVERLAY TV", "Aktif/nonaktif, posisi, margin aman, dan skala compact", ::showHudOverlaySettingsDialog)
         section("LAYAR TV / UNIT")
-        row("PESAN PEMBUKA", "Ditampilkan saat sesi permainan dimulai", { showMessageEditor("opening") })
-        row("PESAN PENUTUP", "Ditampilkan saat sesi permainan berakhir", { showMessageEditor("closing") })
-        row("BRANDING LAYAR TV", "Logo dan maskot standby / waktu habis", ::showBrandingStudioDialog)
+        row("BRANDING LAYAR TV", "Nama brand, tagline, logo, dan tampilan waktu habis", ::showBrandingStudioDialog)
         row("SCAN QR PAIRING TV", "Pindai QR dari layar KONFIGURASI PERANGKAT", ::startQrPairingScan)
         row("PAIRING IP", "Alamat TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
         section("PEMELIHARAAN TV")
@@ -992,6 +985,65 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun showHudOverlaySettingsDialog() {
+        val prefs = getSharedPreferences("tv_display_settings", MODE_PRIVATE)
+        val panel = settingsPanel()
+        val enabled = CheckBox(this).apply {
+            text = "Aktifkan HUD Timer Overlay"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("hudEnabled", true)
+        }
+        panel.addView(enabled)
+        val positions = listOf("TOP_RIGHT", "TOP_LEFT", "TOP_CENTER", "BOTTOM_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER")
+        val position = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, positions)
+            setSelection(positions.indexOf(prefs.getString("overlayPosition", "TOP_RIGHT")).coerceAtLeast(0))
+        }
+        panel.addView(TextView(this).apply { text = "POSISI HUD"; setTextColor(ElvanoTheme.TextSecondary); textSize = 11f })
+        panel.addView(position)
+        val x = settingsField(panel, "MARGIN AMAN HORIZONTAL (dp)", "0–160", prefs.getInt("offsetXDp", 48).toString(), true)
+        val y = settingsField(panel, "MARGIN AMAN VERTIKAL (dp)", "0–160", prefs.getInt("offsetYDp", 27).toString(), true)
+        val scale = settingsField(panel, "SKALA COMPACT (%)", "70–150", prefs.getInt("timerScalePercent", 100).toString(), true)
+        val showEnd = CheckBox(this).apply {
+            text = "Tampilkan jam selesai pada subjudul"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("showEndTime", true)
+        }
+        panel.addView(showEnd)
+        val preview = TextView(this).apply {
+            text = "U6 • PAKET       00:45:32\nJam selesai 22:15"
+            setTextColor(Color.WHITE); textSize = 12f; typeface = Typeface.MONOSPACE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(0xFF0B1730.toInt(), 10, ElvanoTheme.LimeGreen)
+        }
+        panel.addView(TextView(this).apply { text = "PRATINJAU HUD"; setTextColor(ElvanoTheme.LimeGreen); textSize = 11f })
+        panel.addView(preview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        val dialog = AlertDialog.Builder(this).setTitle("HUD OVERLAY TV").setView(ScrollView(this).apply { addView(panel) })
+            .setPositiveButton("SIMPAN & SINKRONKAN", null).setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                val offsetX = x.text.toString().toIntOrNull()
+                val offsetY = y.text.toString().toIntOrNull()
+                val timerScale = scale.text.toString().toIntOrNull()
+                if (offsetX == null || offsetY == null || timerScale == null) {
+                    Toast.makeText(this, "Isi margin dan skala dengan angka yang valid", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.edit().putBoolean("hudEnabled", enabled.isChecked)
+                    .putString("overlayPosition", positions[position.selectedItemPosition])
+                    .putInt("offsetXDp", offsetX.coerceIn(0, 160))
+                    .putInt("offsetYDp", offsetY.coerceIn(0, 160))
+                    .putInt("timerScalePercent", timerScale.coerceIn(70, 150))
+                    .putBoolean("showEndTime", showEnd.isChecked).apply()
+                val count = syncTvConfig(bumpVersion = true)
+                dialog.dismiss()
+                Toast.makeText(this, "Pengaturan HUD tersimpan • sinkron ke $count TV online", Toast.LENGTH_LONG).show()
+            }
+        }
+        dialog.show()
+    }
+
     private fun showBrandingStudioDialog() {
         val prefs = getSharedPreferences("branding_assets", MODE_PRIVATE)
         val panel = settingsPanel()
@@ -1023,6 +1075,8 @@ class MainActivity : AppCompatActivity() {
             row.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
             panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
+        val brandName = settingsField(panel, "NAMA RENTAL / BRAND", "ELVANO STATION", prefs.getString("brandName", "ELVANO STATION") ?: "ELVANO STATION")
+        val brandTagline = settingsField(panel, "SUBJUDUL / TAGLINE", "PlayStation & Gaming Lounge", prefs.getString("brandTagline", "PlayStation & Gaming Lounge") ?: "PlayStation & Gaming Lounge")
         panel.addView(TextView(this).apply {
             text = "TEKS PADA LAYAR TV"
             textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
@@ -1035,7 +1089,9 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
-                prefs.edit().putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
+                prefs.edit().putString("brandName", brandName.text.toString().trim().ifBlank { "ELVANO STATION" })
+                    .putString("brandTagline", brandTagline.text.toString().trim().ifBlank { "PlayStation & Gaming Lounge" })
+                    .putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
                     .putString("expiredMessage", expiredMessage.text.toString().ifBlank { "Silakan ke kasir untuk pembayaran atau perpanjang sesi." }).apply()
                 val count = syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
@@ -2724,8 +2780,15 @@ class MainActivity : AppCompatActivity() {
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
             put("expiredTitle", assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
             put("expiredMessage", assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.")
-            put("openingMessageJson", compactDisplayMessage("opening", "OPENING_MESSAGE"))
-            put("closingMessageJson", compactDisplayMessage("closing", "CLOSING_MESSAGE"))
+            put("brandName", assets.getString("brandName", "ELVANO STATION")?.trim().takeUnless { it.isNullOrBlank() } ?: "ELVANO STATION")
+            put("brandTagline", assets.getString("brandTagline", "PlayStation & Gaming Lounge")?.trim().takeUnless { it.isNullOrBlank() } ?: "PlayStation & Gaming Lounge")
+            val hud = getSharedPreferences("tv_display_settings", MODE_PRIVATE)
+            put("hudEnabled", hud.getBoolean("hudEnabled", true))
+            put("overlayPosition", hud.getString("overlayPosition", "TOP_RIGHT") ?: "TOP_RIGHT")
+            put("offsetXDp", hud.getInt("offsetXDp", 48).coerceIn(0, 160))
+            put("offsetYDp", hud.getInt("offsetYDp", 27).coerceIn(0, 160))
+            put("timerScalePercent", hud.getInt("timerScalePercent", 100).coerceIn(70, 150))
+            put("showEndTime", hud.getBoolean("showEndTime", true))
         }
         val payload = JSONObject().apply {
             put("action", "SYNC_CONFIG")
