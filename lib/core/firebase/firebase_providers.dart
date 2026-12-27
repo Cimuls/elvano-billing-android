@@ -5,8 +5,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_mode.dart';
-import 'firebase_options_admin.dart' as admin_options;
-import 'firebase_options_tv.dart' as tv_options;
+import 'firebase_options_template.dart';
 
 final firebaseReadyProvider = Provider<bool>((ref) => Firebase.apps.isNotEmpty);
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
@@ -26,9 +25,7 @@ Future<bool> initializeElvanoFirebase(AppMode mode) async {
     return false;
   }
   try {
-    final options = mode == AppMode.admin
-        ? admin_options.DefaultFirebaseOptions.currentPlatform
-        : tv_options.DefaultFirebaseOptions.currentPlatform;
+    final options = DefaultFirebaseOptionsTemplate.forMode(mode);
     final app = Firebase.apps.isEmpty
         ? await Firebase.initializeApp(options: options)
         : Firebase.app();
