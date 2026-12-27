@@ -23,8 +23,11 @@ internal object TvHostAuthTokenStore {
 
     fun get(context: Context): String {
         val secure = securePreferences(context)
-        secure.getString(TOKEN_KEY, null)?.takeIf { it.length >= 64 }?.let { return it }
         val legacyPrefs = context.applicationContext.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+        secure.getString(TOKEN_KEY, null)?.takeIf { it.length >= 64 }?.let {
+            legacyPrefs.edit().remove(LEGACY_KEY).commit()
+            return it
+        }
         val legacy = legacyPrefs.getString(LEGACY_KEY, null).orEmpty()
         if (legacy.length < 64) return ""
         check(secure.edit().putString(TOKEN_KEY, legacy).commit()) {
