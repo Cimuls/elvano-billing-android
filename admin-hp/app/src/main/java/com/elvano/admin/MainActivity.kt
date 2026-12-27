@@ -2269,6 +2269,10 @@ class MainActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
         }
         root.addView(actionButton(if (unit.isPaused) "LANJUTKAN" else "JEDA", ElvanoTheme.BgAlternative) {
+            if (pendingReduceUnits.contains(unit.id)) {
+                Toast.makeText(this, "Tunggu pengurangan waktu tersinkron dengan TV.", Toast.LENGTH_SHORT).show()
+                return@actionButton
+            }
             togglePause(unit); dialog.dismiss()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
         root.addView(actionButton("CATAT JAJAN / F&B", ElvanoTheme.BgAlternative) {
@@ -2618,6 +2622,7 @@ class MainActivity : AppCompatActivity() {
         }
         v.reduce.visibility = if (unit.isRunning && unit.mode != "OPEN") View.VISIBLE else View.GONE
         v.reduce.isEnabled = unit.isOnline && !pendingReduceUnits.contains(unit.id)
+        v.control.isEnabled = !(unit.isRunning && pendingReduceUnits.contains(unit.id))
         v.reduce.alpha = if (v.reduce.isEnabled) 1f else 0.4f
         v.more.text = if (unit.isRunning) "•••" else "⋯"
         // OPEN billing's primary action is already "Kelola Sesi"; hide the duplicate menu entry.
