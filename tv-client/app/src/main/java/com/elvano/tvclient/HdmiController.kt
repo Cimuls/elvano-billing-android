@@ -14,7 +14,7 @@ import android.util.Log
 
 data class HdmiInput(val inputId:String,val label:String,val type:Int,val passthrough:Boolean,val portNumber:Int=0)
 data class HdmiResult(val status:String,val message:String,val inputId:String="",val methodUsed:String="NONE",val exception:String="")
-data class HdmiDiagnostics(val model:String,val manufacturer:String,val androidVersion:String,val sdk:Int,val overlayGranted:Boolean,val foregroundServiceActive:Boolean,val rawInputs:List<HdmiInput>,val candidatePackages:List<String>)
+data class HdmiDiagnostics(val model:String,val manufacturer:String,val androidVersion:String,val sdk:Int,val overlayGranted:Boolean,val foregroundServiceActive:Boolean,val rawInputs:List<HdmiInput>,val candidatePackages:List<String>,val candidateActivities:List<String>)
 
 class HdmiController(context:Context) {
  private val appContext=context.applicationContext
@@ -43,8 +43,13 @@ class HdmiController(context:Context) {
    val n=p.packageName;val svc=p.services.orEmpty().any{it.name.contains("TvInput",true)||it.name.contains("InputService",true)}
    if(n.contains("live",true)||n.contains("tv",true)||n.contains("source",true)||n.contains("hdmi",true)||svc) n+(if(svc)" [TV INPUT SERVICE]" else "") else null
   }.distinct().sorted()}catch(e:Exception){listOf("PackageManager error: ${e.message}")}
+  val activities=try{pkgs.mapNotNull{entry->
+   val packageName=entry.substringBefore(" [")
+   @Suppress("DEPRECATION") val info=appContext.packageManager.getPackageInfo(packageName,PackageManager.GET_ACTIVITIES)
+   info.activities.orEmpty().filter{it.enabled&&it.exported}.map{"$packageName/${it.name} [exported]"}
+  }.flatten().distinct().sorted()}catch(e:Exception){listOf("Gagal membaca Activity OEM: ${e.message}")}
   return HdmiDiagnostics(Build.MODEL.orEmpty(),Build.MANUFACTURER.orEmpty(),Build.VERSION.RELEASE.orEmpty(),Build.VERSION.SDK_INT,
-   Build.VERSION.SDK_INT<23||Settings.canDrawOverlays(appContext),BillingOverlayService.isRunning,raw,pkgs)
+   Build.VERSION.SDK_INT<23||Settings.canDrawOverlays(appContext),BillingOverlayService.isRunning,raw,pkgs,activities)
  }
  fun switchOnSessionStart():HdmiResult=if(!isAutoSwitchEnabled())finish(HdmiResult("UNSUPPORTED","Auto-switch HDMI tidak diaktifkan.",methodUsed="SKIPPED")) else switchSelectedInput(true)
  fun switchSelectedInput(fromBackground:Boolean=true):HdmiResult {
