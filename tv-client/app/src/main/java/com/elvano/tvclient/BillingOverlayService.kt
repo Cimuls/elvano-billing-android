@@ -519,7 +519,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "STOP")
+        val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "REDUCE_TIME", "STOP")
         if (sessionCommand) {
             val commandGeneration = ++sessionCommandGeneration
             android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
@@ -547,6 +547,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             serviceScope.launch {
                 try {
+                    var reduceOutcome: com.elvano.tvclient.data.ReduceTimeOutcome? = null
                     val state = when (action) {
                         "START" -> sessionRepository.start(
                             currentUnitId,
@@ -564,6 +565,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         "SUB_TIME" -> sessionRepository.adjust(
                             currentUnitId, -json.optLong("seconds", 900L).coerceAtLeast(0L)
                         )
+                        "REDUCE_TIME" -> {
+                            reduceOutcome = sessionRepository.reduceTime(
+                                currentUnitId,
+                                json.optString("sessionId"),
+                                json.optLong("baseVersion", -1L),
+                                json.optLong("removedSeconds", json.optLong("removedMinutes", 0L) * 60L),
+                                json.optString("requestId")
+                            )
+                            reduceOutcome?.state
+                        }
                         "STOP" -> sessionRepository.stop(currentUnitId)
                         else -> null
                     }
@@ -586,16 +597,21 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             } catch (_: Exception) { null }
                             if (closing != null) mainHandler.postDelayed({ showMessageOverlay(closing) }, 180L)
                         }
+                        val reduceStatus = reduceOutcome?.status
+                        val commandStatus = reduceStatus ?: if (state != null) "SAVED" else "FAILED"
                         val ack = JSONObject().apply {
                             put("action", "COMMAND_ACK")
                             put("command", action)
-                            put("status", if (state != null) "SAVED" else "FAILED")
+                            put("success", commandStatus == "SAVED" || commandStatus == "DUPLICATE_REQUEST")
+                            put("status", commandStatus)
                             put("state", if (action == "STOP") "STANDBY" else state?.status ?: "UNKNOWN")
                             put("remainingMs", if (action == "STOP") 0L else state?.remainingMs() ?: 0L)
                             put("endTimeEpoch", if (action == "STOP") 0L else state?.endAtEpoch ?: 0L)
                             put("unitId", currentUnitId)
                             put("requestId", json.optString("requestId"))
                             put("revision", state?.revision ?: 0L)
+                            put("newVersion", state?.revision ?: 0L)
+                            put("newEndTimeMillis", state?.endAtEpoch ?: 0L)
                             put("receivedAtEpoch", System.currentTimeMillis())
                         }
                         try { if (connection.isOpen) connection.send(ack.toString()) } catch (sendError: Exception) {
