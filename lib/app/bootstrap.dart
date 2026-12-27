@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app_mode.dart';
+import '../core/firebase/firebase_providers.dart';
 
 Future<void> bootstrap({
   required AppMode mode,
@@ -37,7 +38,7 @@ Future<void> bootstrap({
   await Hive.openBox<dynamic>('sessions_box');
   await Hive.openBox<dynamic>('outbox_box');
 
-  // TODO STEP 3: Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)
+  await initializeElvanoFirebase(mode);
 
   runApp(ProviderScope(
     overrides: [appModeProvider.overrideWithValue(mode)],
