@@ -41,6 +41,7 @@ data class SnapshotState(
 object SnapshotGuard {
     const val DEFAULT_ORPHAN_TTL_MILLIS = 48L * 60L * 60L * 1000L
     private const val MAX_SESSION_MILLIS = 7L * 24L * 60L * 60L * 1000L
+    private const val MAX_FUTURE_SKEW_MILLIS = 5L * 60L * 1000L
 
     /** Pure function: caller supplies all state and time inputs; no I/O or Android APIs. */
     fun evaluate(
@@ -51,6 +52,9 @@ object SnapshotGuard {
         trustedNowMillis: Long? = null
     ): SnapshotDecision {
         if (!isValid(incoming)) return SnapshotDecision.REJECT_INVALID_PAYLOAD
+        if (trustedNowMillis != null && incoming.startTimeMillis - trustedNowMillis > MAX_FUTURE_SKEW_MILLIS) {
+            return SnapshotDecision.REJECT_INVALID_PAYLOAD
+        }
         if (incoming.sessionId in terminalTombstones) return SnapshotDecision.REJECT_TERMINAL_TOMBSTONE
 
         if (current != null && current.unitId == incoming.unitId) {
