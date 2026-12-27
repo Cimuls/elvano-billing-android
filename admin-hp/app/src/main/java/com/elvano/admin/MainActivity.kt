@@ -1022,6 +1022,12 @@ class MainActivity : AppCompatActivity() {
             panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
         panel.addView(TextView(this).apply {
+            text = "PENGATURAN HUD TIMER"
+            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        val timerScale = settingsField(panel, "Ukuran HUD timer (%)", "70 - 150", prefs.getInt("timerScalePercent", 100).toString(), numeric = true)
+        panel.addView(TextView(this).apply {
             text = "TEKS PADA LAYAR TV"
             textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
             setPadding(0, dp(12), 0, dp(6))
@@ -1033,7 +1039,9 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
-                prefs.edit().putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
+                val scalePercent = (timerScale.text.toString().toIntOrNull() ?: 100).coerceIn(70, 150)
+                prefs.edit().putInt("timerScalePercent", scalePercent)
+                    .putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
                     .putString("expiredMessage", expiredMessage.text.toString().ifBlank { "Silakan ke kasir untuk pembayaran atau perpanjang sesi." }).apply()
                 val count = syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
@@ -2676,6 +2684,7 @@ class MainActivity : AppCompatActivity() {
             put("ratePs4PerHour", units.firstOrNull { it.id == 5 }?.hourlyRate ?: 7000)
             put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
             units.forEach { unit -> put("rateUnit${unit.id}PerHour", unit.hourlyRate) }
+            put("timerScalePercent", assets.getInt("timerScalePercent", 100).coerceIn(70, 150))
             put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")
             put("standbyMascotBase64", assets.getString("standbyMascotBase64", "") ?: "")
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
