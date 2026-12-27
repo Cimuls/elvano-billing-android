@@ -167,7 +167,6 @@ class TvDirectConnectionManager(
                             send(JSONObject().apply {
                                 put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
                             }.toString())
-                            requestSync(unitId)
                         }
                         "CONFIG_ACK" -> onConfigAck(unitId, payload)
                         "HDMI_SWITCH_RESULT" -> if (payload.optInt("unitId", unitId) == unitId) onHdmiSwitchResult(unitId, payload)
@@ -176,7 +175,8 @@ class TvDirectConnectionManager(
                             if (payload.optString("status") == "PAIRED") {
                                 retryAttempts.remove(unitId)
                                 onConnectionChanged(unitId, true)
-                                Log.i(TAG, "TV $unitId paired successfully")
+                                requestSync(unitId)
+                                Log.i(TAG, "TV $unitId paired successfully; initial sync requested")
                             } else Log.w(TAG, "Pairing rejected for unit $unitId")
                         }
                     }
@@ -190,7 +190,12 @@ class TvDirectConnectionManager(
                     scheduleReconnect(unitId, ip)
                 }
             }
-            override fun onError(error: Exception?) { Log.w(TAG, "TV $unitId socket error", error) }
+            override fun onError(error: Exception?) {
+                Log.w(TAG, "TV $unitId socket error", error)
+                // Force the normal onClose path so one failed socket cannot remain
+                // registered as the current client and suppress future reconnect attempts.
+                handler.post { if (clients[unitId] === this) try { close() } catch (_: Exception) { } }
+            }
         }
         client.setConnectionLostTimeout(20)
         clients[unitId] = client
