@@ -1,0 +1,57 @@
+name: elvano_billing
+description: ELVANO STATION PlayStation rental billing application.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod:
+  go_router:
+  equatable:
+  uuid:
+  crypto:
+  intl:
+  firebase_core:
+  firebase_auth:
+  cloud_firestore:
+  firebase_database:
+  hive:
+  hive_flutter:
+  connectivity_plus:
+  qr_flutter:
+  mobile_scanner:
+  wakelock_plus:
+  audioplayers:
+  flutter_local_notifications:
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints:
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/branding/
+    - assets/audio/
+
+  # Aktifkan setelah seluruh file font tersedia di assets/fonts/:
+  # fonts:
+  #   - family: ElvanoDisplay
+  #     fonts:
+  #       - asset: assets/fonts/BarlowCondensed-Bold.ttf
+  #         weight: 700
+  #       - asset: assets/fonts/BarlowCondensed-ExtraBold.ttf
+  #         weight: 800
+  #   - family: ElvanoBody
+  #     fonts:
+  #       - asset: assets/fonts/Inter-Regular.ttf
+  #         weight: 400
+  #       - asset: assets/fonts/Inter-SemiBold.ttf
+  #         weight: 600
+  #       - asset: assets/fonts/Inter-Bold.ttf
+  #         weight: 700
