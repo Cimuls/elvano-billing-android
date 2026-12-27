@@ -2974,7 +2974,7 @@ class MainActivity : AppCompatActivity() {
                 val output = java.io.ByteArrayOutputStream()
                 @Suppress("DEPRECATION")
                 resized.compress(Bitmap.CompressFormat.WEBP, 82, output)
-                if (resized !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+                listOf(bitmap, resized).distinct().forEach { if (!it.isRecycled) it.recycle() }
                 if (output.size() !in 1..1_000_000) throw IllegalArgumentException("Ukuran gambar WebP harus di bawah 1 MB")
                 val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                 if (pendingBrandingKey == "standbyImage") {
