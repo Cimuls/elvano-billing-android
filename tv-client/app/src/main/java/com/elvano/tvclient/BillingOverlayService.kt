@@ -804,7 +804,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun showStandbyScreen() {
-        // One guarded entry point for the new standby surface.
         if (timerOverlaySuppressed || !sessionRestoreCompleted ||
             TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.STANDBY) return
         if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
@@ -812,42 +811,22 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
             .getBoolean("admin_connected", false)
         uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
-        if (fullScreenSurface == FullScreenSurface.STANDBY &&
-            fullScreenView?.isAttachedToWindow == true) return
+        if (ElvanoStandbyActivity.isShowing()) {
+            fullScreenSurface = FullScreenSurface.STANDBY
+            return
+        }
         removeExistingStandbyIfAny()
         removeOverlayCard()
-        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, connected, TvDisplayConfig.load(this))
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            com.elvano.tvclient.ui.StandbyVisualPolicy.WINDOW_PIXEL_FORMAT
-        ).apply {
-            gravity = Gravity.CENTER
-            width = WindowManager.LayoutParams.MATCH_PARENT
-            height = WindowManager.LayoutParams.MATCH_PARENT
-            x = 0
-            y = 0
-            alpha = 1.0f
-            format = PixelFormat.OPAQUE
-            dimAmount = 0.0f
-        }
-        fullScreenView = view
+        fullScreenView = null
         fullScreenSurface = FullScreenSurface.STANDBY
-        if (!attachOverlaySafely(view, params, "Standby overlay")) {
-            fullScreenView = null
+        try {
+            startActivity(Intent(this, ElvanoStandbyActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            })
+            android.util.Log.d("ELVANO_STANDBY", "mode=activity serviceHash=$serviceHash unit=$currentUnitId connected=$connected")
+        } catch (error: Exception) {
             fullScreenSurface = null
-        } else {
-            view.post {
-                val mascot = view.findViewWithTag<ImageView>("standby_mascot")
-                android.util.Log.d(
-                    "ELVANO_STANDBY",
-                    "mode=window w=${view.width} h=${view.height} format=${params.format} " +
-                        "lpAlpha=${params.alpha} rootAlpha=${view.alpha} " +
-                        "bgColor=0x${Integer.toHexString(com.elvano.tvclient.ui.StandbyVisualPolicy.BACKGROUND_COLOR)} " +
-                        "mascotAlpha=${mascot?.alpha ?: -1f} mascotImgAlpha=${mascot?.imageAlpha ?: -1} hasBorder=true"
-                )
-            }
+            android.util.Log.e("ELVANO_STANDBY", "Unable to launch opaque standby Activity", error)
         }
     }
 
@@ -933,12 +912,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val surface = fullScreenSurface
         fullScreenView = null
         fullScreenSurface = null
+        if (surface == FullScreenSurface.STANDBY) ElvanoStandbyActivity.finishActive()
         detachOverlaySafely(view, if (surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay")
     }
 
     private fun removeStandbyScreen() {
-        // START/PAUSE/HDMI/config transitions must clear any full-screen surface,
-        // even if a stale surface-kind marker no longer matches the attached view.
+        // Also close an Activity left by an earlier Service instance.
+        ElvanoStandbyActivity.finishActive()
         removeExistingStandbyIfAny()
     }
 
