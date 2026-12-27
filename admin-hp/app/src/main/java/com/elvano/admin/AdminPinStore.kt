@@ -43,7 +43,7 @@ object AdminPinStore {
         synchronized(this@AdminPinStore) {
             val existingHash = prefs.getString(HASH, null)
             val legacy = prefs.getString("pin", null)
-            if (existingHash.isNullOrBlank() && !legacy.isNullOrBlank()) {
+            if (existingHash.isNullOrBlank() && !legacy.isNullOrBlank() && legacy != "1234") {
                 val params = preferredParameters()
                 val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
                 val derived = derive(legacy, salt, params)
@@ -56,6 +56,30 @@ object AdminPinStore {
                     .commit()) { "Unable to persist PIN migration" }
             } else if (legacy != null) {
                 check(prefs.edit().remove("pin").commit()) { "Unable to remove legacy PIN" }
+            }
+
+            // Older releases hashed the insecure default 1234 during migration. Detect
+            // that exact credential and force enrollment rather than preserving it.
+            val currentHash = prefs.getString(HASH, null)
+            if (!currentHash.isNullOrBlank()) {
+                val isDefaultPin = try {
+                    val algorithm = prefs.getString(ALGORITHM, null).orEmpty()
+                    val iterations = prefs.getInt(ITERATIONS, 0)
+                    val saltValue = prefs.getString(SALT, null).orEmpty()
+                    val expected = Base64.decode(currentHash, Base64.NO_WRAP)
+                    val salt = Base64.decode(saltValue, Base64.NO_WRAP)
+                    iterations > 0 && algorithm.isNotBlank() && salt.isNotEmpty() &&
+                        MessageDigest.isEqual(expected, derive("1234", salt, Parameters(algorithm, iterations)))
+                } catch (_: Exception) {
+                    false
+                }
+                if (isDefaultPin) {
+                    check(prefs.edit()
+                        .remove(HASH).remove(SALT).remove(ALGORITHM).remove(ITERATIONS)
+                        .remove(FAILURES).remove(LOCKOUT_UNTIL).commit()) {
+                        "Unable to remove insecure default PIN"
+                    }
+                }
             }
             !prefs.getString(HASH, null).isNullOrBlank()
         }
