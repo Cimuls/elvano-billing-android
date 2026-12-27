@@ -264,6 +264,13 @@ class MainActivity : AppCompatActivity() {
     private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
     private var pendingBrandingKey = ""
     private var dashboardLogoView: ImageView? = null
+    private val cloudAutoBackupRunnable = Runnable {
+        lifecycleScope.launch {
+            val cloud = SupabaseCloudBackup(this@MainActivity)
+            if (cloud.isSignedIn()) runCatching { cloud.createBackup(buildCloudBackupPayload()) }
+                .onFailure { android.util.Log.w("ElvanoCloudBackup", "Automatic cloud backup failed", it) }
+        }
+    }
 
     private data class UnitCardViews(
         val title: TextView,
@@ -411,6 +418,7 @@ class MainActivity : AppCompatActivity() {
                         initDashboard()
                         startTvConnections()
                         startTicker()
+                        scheduleCloudBackup()
                     } else {
                         pin.error=if(result.lockedForMs>0L) "Akses dikunci sementara" else "PIN salah"
                         pin.text?.clear()
@@ -747,6 +755,7 @@ class MainActivity : AppCompatActivity() {
         section("UMUM & ADMIN HP")
         row("TARIF PER JAM", "Tarif per unit • disinkronkan ke TV", ::showHourlyRateEditor)
         row("PIN KASIR", "Ubah keamanan akses aplikasi kasir", ::changePinDialog)
+        row("BACKUP & PEMULIHAN CLOUD", "Simpan dan pulihkan riwayat serta pengaturan bisnis", ::showCloudBackupDialog)
         section("HUD OVERLAY TV")
         panel.addView(TextView(this).apply {
             text = "HUD timer tetap ringkas: emblem, unit/status, subjudul, dan timer. Opsi dekoratif yang tidak memiliki efek nyata di TV tidak ditampilkan."
@@ -763,6 +772,147 @@ class MainActivity : AppCompatActivity() {
         section("PEMELIHARAAN TV")
         row("ELVANO OTA UPDATE", "Periksa versi dan kirim pembaruan ke TV idle", ::showOtaDialog)
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
+    }
+
+
+    private fun scheduleCloudBackup() {
+        handler.removeCallbacks(cloudAutoBackupRunnable)
+        handler.postDelayed(cloudAutoBackupRunnable, 5000L)
+    }
+
+    private fun showCloudBackupDialog() {
+        val cloud = SupabaseCloudBackup(this)
+        if (cloud.isSignedIn()) { showCloudBackupActions(cloud); return }
+        val panel = settingsPanel()
+        val email = settingsField(panel, "EMAIL AKUN SUPABASE", "Email akun cloud", "")
+        email.inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        val password = settingsField(panel, "PASSWORD", "Password akun cloud", "").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("LOGIN BACKUP CLOUD").setView(panel)
+            .setPositiveButton("MASUK", null).setNegativeButton("BATAL", null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                val address = email.text.toString().trim()
+                val secret = password.text.toString()
+                if (address.isBlank() || secret.isBlank()) { email.error = "Email dan password wajib diisi"; return@setOnClickListener }
+                dialog.getButton(-1).isEnabled = false
+                lifecycleScope.launch {
+                    try {
+                        cloud.signIn(address, secret)
+                        if (dialog.isShowing) dialog.dismiss()
+                        showCloudBackupActions(cloud)
+                    } catch (error: Exception) {
+                        dialog.getButton(-1).isEnabled = true
+                        password.error = error.message ?: "Login gagal"
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showCloudBackupActions(cloud: SupabaseCloudBackup) {
+        val options = arrayOf("BUAT BACKUP SEKARANG", "PULIHKAN DARI CLOUD", "KELUAR DARI AKUN CLOUD")
+        AlertDialog.Builder(this).setTitle("BACKUP & PEMULIHAN CLOUD")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> lifecycleScope.launch {
+                        try {
+                            val backup = cloud.createBackup(buildCloudBackupPayload())
+                            Toast.makeText(this@MainActivity, "Backup berhasil dibuat (${backup.sizeBytes / 1024} KB)", Toast.LENGTH_LONG).show()
+                        } catch (error: Exception) {
+                            Toast.makeText(this@MainActivity, "Backup gagal: ${error.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    1 -> restoreCloudBackup(cloud)
+                    2 -> lifecycleScope.launch {
+                        cloud.signOut()
+                        Toast.makeText(this@MainActivity, "Akun cloud dikeluarkan dari perangkat", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.setNegativeButton("TUTUP", null).show()
+    }
+
+    private fun buildCloudBackupPayload(): JSONObject {
+        val prefs = JSONObject()
+        listOf("billing_rates", "display_messages", "branding_assets").forEach { name ->
+            val values = getSharedPreferences(name, MODE_PRIVATE).all
+            val group = JSONObject()
+            values.forEach { (key, value) ->
+                when (value) {
+                    is String -> group.put(key, value)
+                    is Int -> group.put(key, value)
+                    is Long -> group.put(key, value)
+                    is Boolean -> group.put(key, value)
+                    is Float -> group.put(key, value.toDouble())
+                }
+            }
+            prefs.put(name, group)
+        }
+        return JSONObject().put("schema_version", 1).put("created_at", System.currentTimeMillis())
+            .put("transactions", db.exportForCloud()).put("preferences", prefs)
+    }
+
+    private fun restoreCloudBackup(cloud: SupabaseCloudBackup) {
+        lifecycleScope.launch {
+            try {
+                val backups = cloud.listBackups()
+                if (backups.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "Belum ada backup di akun cloud", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val labels = backups.map { "${it.createdAt} • ${it.sizeBytes / 1024} KB" }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity).setTitle("PILIH BACKUP").setItems(labels) { _, index ->
+                    val selected = backups[index]
+                    AlertDialog.Builder(this@MainActivity).setTitle("KONFIRMASI PEMULIHAN")
+                        .setMessage("Data backup akan digabungkan dengan data lokal. Transaksi dengan session ID yang sama tidak digandakan. Sesi billing aktif tidak dipulihkan. Lanjutkan?")
+                        .setNegativeButton("BATAL", null).setPositiveButton("PULIHKAN") { _, _ ->
+                            lifecycleScope.launch {
+                                try {
+                                    val payload = cloud.downloadBackup(selected)
+                                    require(payload.optInt("schema_version") == 1) { "Versi backup tidak didukung." }
+                                    val inserted = db.restoreFromCloud(payload.optJSONArray("transactions") ?: JSONArray())
+                                    restoreCloudPreferences(payload.optJSONObject("preferences") ?: JSONObject())
+                                    totalIncome = db.totalIncome()
+                                    refreshHistoryTabIfReady()
+                                    Toast.makeText(this@MainActivity, "Pemulihan selesai. $inserted transaksi baru ditambahkan.", Toast.LENGTH_LONG).show()
+                                } catch (error: Exception) {
+                                    Toast.makeText(this@MainActivity, "Pemulihan gagal: ${error.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.show()
+                }.setNegativeButton("BATAL", null).show()
+            } catch (error: Exception) {
+                Toast.makeText(this@MainActivity, "Gagal memuat daftar backup: ${error.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun restoreCloudPreferences(data: JSONObject) {
+        listOf("billing_rates", "display_messages", "branding_assets").forEach { name ->
+            val group = data.optJSONObject(name) ?: return@forEach
+            val editor = getSharedPreferences(name, MODE_PRIVATE).edit()
+            group.keys().forEach { key ->
+                when (val value = group.opt(key)) {
+                    is String -> editor.putString(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Double -> editor.putFloat(key, value.toFloat())
+                }
+            }
+            editor.apply()
+        }
+        units.forEach { unit ->
+            unit.hourlyRate = getSharedPreferences("billing_rates", MODE_PRIVATE).getInt("unit_${unit.id}", unit.hourlyRate)
+        }
+        syncTvConfig(bumpVersion = true)
+    }
+
+    private fun refreshHistoryTabIfReady() {
+        if (::historyAdapter.isInitialized && navScreens[CashierTab.HISTORY]?.visibility == View.VISIBLE) refreshHistoryTab()
     }
 
     private fun showOtaDialog() {
@@ -2131,6 +2281,7 @@ class MainActivity : AppCompatActivity() {
             unit.sessionId = "legacy-${unit.id}-${unit.startTimeMillis}-${unit.endAtMillis}-${unit.billedSec}"
         }
         db.insertTransaction(unit.sessionId, unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
+        scheduleCloudBackup()
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
@@ -2605,6 +2756,46 @@ class MainActivity : AppCompatActivity() {
                 db.execSQL("UPDATE transactions SET session_id = 'legacy-' || id WHERE session_id IS NULL OR session_id = ''")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_session_id ON transactions(session_id)")
             }
+        }
+
+
+        fun exportForCloud(): JSONArray {
+            val rows = JSONArray()
+            readableDatabase.rawQuery("SELECT session_id, unit_id, unit_label, customer, billed_seconds, amount, reason, created_at FROM transactions ORDER BY created_at ASC", null).use { cursor ->
+                while (cursor.moveToNext()) rows.put(JSONObject()
+                    .put("session_id", cursor.getString(0)).put("unit_id", cursor.getInt(1))
+                    .put("unit_label", cursor.getString(2)).put("customer", cursor.getString(3))
+                    .put("billed_seconds", cursor.getLong(4)).put("amount", cursor.getLong(5))
+                    .put("reason", cursor.getString(6)).put("created_at", cursor.getLong(7)))
+            }
+            return rows
+        }
+
+        fun restoreFromCloud(rows: JSONArray): Int {
+            require(rows.length() <= 250000) { "Jumlah transaksi backup tidak wajar." }
+            val database = writableDatabase
+            var inserted = 0
+            database.beginTransaction()
+            try {
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val sessionId = row.optString("session_id")
+                    require(sessionId.isNotBlank() && sessionId.length <= 200) { "Session ID backup tidak valid." }
+                    val values = android.content.ContentValues().apply {
+                        put("session_id", sessionId); put("unit_id", row.getInt("unit_id"))
+                        put("unit_label", row.getString("unit_label").take(100))
+                        put("customer", row.getString("customer").take(200))
+                        put("billed_seconds", row.getLong("billed_seconds").coerceAtLeast(0L))
+                        put("amount", row.getLong("amount").coerceAtLeast(0L))
+                        put("reason", row.getString("reason").take(200))
+                        put("created_at", row.getLong("created_at").coerceAtLeast(0L))
+                    }
+                    if (database.insertWithOnConflict("transactions", null, values,
+                        android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE) != -1L) inserted++
+                }
+                database.setTransactionSuccessful()
+            } finally { database.endTransaction() }
+            return inserted
         }
 
         fun insertTransaction(sessionId: String, id: Int, label: String, customer: String, seconds: Long, amount: Long, reason: String) {

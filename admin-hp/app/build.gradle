@@ -3,21 +3,27 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+def supabaseUrl = (project.findProperty('SUPABASE_URL') ?: localProps.getProperty('SUPABASE_URL') ?: 'https://qxopfbcsudexodlrkzco.supabase.co').toString()
+def supabaseKey = (project.findProperty('SUPABASE_PUBLISHABLE_KEY') ?: localProps.getProperty('SUPABASE_PUBLISHABLE_KEY') ?: '').toString()
+
 android {
     namespace 'com.elvano.admin'
     compileSdk 34
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId "com.elvano.admin"
         minSdk 23
         targetSdk 34
         versionCode 1
         versionName "1.0"
+        buildConfigField "String", "SUPABASE_URL", "\"${supabaseUrl}\""
+        buildConfigField "String", "SUPABASE_PUBLISHABLE_KEY", "\"${supabaseKey}\""
     }
     buildTypes { release { minifyEnabled false } }
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
 }
 
@@ -30,4 +36,5 @@ dependencies {
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.4'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
 }

@@ -1,0 +1,14 @@
+# Local Android SDK / machine-specific configuration
+local.properties
+**/local.properties
+
+# Gradle and Android build outputs
+.gradle/
+**/build/
+*.iml
+.idea/
+
+# Signing material and local secrets
+*.jks
+*.keystore
+secrets.properties
