@@ -1,0 +1,13 @@
+import 'dart:convert';
+import 'package:equatable/equatable.dart';
+import '../../../core/utils/json_converters.dart';
+class LiveSessionStateModel extends Equatable {
+ const LiveSessionStateModel({required this.deviceId,this.sessionId,this.status='STANDBY',this.remainingMs=0,this.expectedEndAtMs,this.totalBill=0,this.paidAmount=0,this.paymentStatus='UNPAID',this.promoBannerText='',this.version=0,required this.updatedAtMs});
+ final String deviceId; final String? sessionId; final String status; final int remainingMs; final int? expectedEndAtMs; final int totalBill,paidAmount; final String paymentStatus,promoBannerText; final int version,updatedAtMs;
+ factory LiveSessionStateModel.fromMap(Map<String,dynamic> m)=>LiveSessionStateModel(deviceId:m['deviceId']?.toString()??'',sessionId:m['sessionId']?.toString(),status:m['status']?.toString()??'STANDBY',remainingMs:parseInt(m['remainingMs']),expectedEndAtMs:parseNullableEpochMs(m['expectedEndAtMs']),totalBill:parseInt(m['totalBill']),paidAmount:parseInt(m['paidAmount']),paymentStatus:m['paymentStatus']?.toString()??'UNPAID',promoBannerText:m['promoBannerText']?.toString()??'',version:parseInt(m['version']),updatedAtMs:parseEpochMs(m['updatedAtMs']));
+ factory LiveSessionStateModel.fromJson(String s)=>LiveSessionStateModel.fromMap(parseStringMap(s));
+ Map<String,dynamic> toMap()=>{'deviceId':deviceId,'sessionId':sessionId,'status':status,'remainingMs':remainingMs,'expectedEndAtMs':expectedEndAtMs,'totalBill':totalBill,'paidAmount':paidAmount,'paymentStatus':paymentStatus,'promoBannerText':promoBannerText,'version':version,'updatedAtMs':updatedAtMs};
+ String toJson()=>jsonEncode(toMap());
+ LiveSessionStateModel copyWith({String? deviceId,String? sessionId,bool clearSessionId=false,String? status,int? remainingMs,int? expectedEndAtMs,bool clearExpectedEndAt=false,int? totalBill,int? paidAmount,String? paymentStatus,String? promoBannerText,int? version,int? updatedAtMs})=>LiveSessionStateModel(deviceId:deviceId??this.deviceId,sessionId:clearSessionId?null:(sessionId??this.sessionId),status:status??this.status,remainingMs:remainingMs??this.remainingMs,expectedEndAtMs:clearExpectedEndAt?null:(expectedEndAtMs??this.expectedEndAtMs),totalBill:totalBill??this.totalBill,paidAmount:paidAmount??this.paidAmount,paymentStatus:paymentStatus??this.paymentStatus,promoBannerText:promoBannerText??this.promoBannerText,version:version??this.version,updatedAtMs:updatedAtMs??this.updatedAtMs);
+ @override List<Object?> get props=>[deviceId,sessionId,status,remainingMs,expectedEndAtMs,totalBill,paidAmount,paymentStatus,promoBannerText,version,updatedAtMs];
+}
