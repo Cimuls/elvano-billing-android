@@ -5,6 +5,7 @@ on:
     paths:
       - 'tv-client/**'
       - 'admin-hp/**'
+      - 'tools/audit_mascot_png_alpha.py'
       - '.github/workflows/test-android-modules.yml'
   workflow_dispatch:
 
@@ -31,6 +32,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ matrix.gradle }}
+      - name: Audit standby mascot PNG alpha channel
+        if: matrix.module == 'tv-client'
+        run: python3 tools/audit_mascot_png_alpha.py
       - name: Run JVM unit tests
         working-directory: ${{ matrix.module }}
         run: gradle test
