@@ -407,6 +407,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         nsdManager = null
     }
 
+    /** Sign every TV-to-Admin response with the same per-socket challenge. */
+    private fun sendAuthenticatedHostMessage(connection: WebSocket, payload: JSONObject) {
+        if (!connection.isOpen || hostServer?.isAuthenticated(connection) != true) return
+        val token = TvHostAuthTokenStore.get(this)
+        val challenge = hostServer?.challengeFor(connection).orEmpty()
+        if (token.isBlank() || challenge.isBlank()) return
+        payload.remove("proof")
+        payload.put("proof", TvSocketAuth.sign(token, challenge, payload))
+        connection.send(payload.toString())
+    }
+
     private fun handleHostCommand(connection: WebSocket, rawMessage: String) {
         if (rawMessage.startsWith("REGISTER:")) {
             val requestedUnit = rawMessage.removePrefix("REGISTER:").trim().toIntOrNull()
@@ -458,11 +469,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             hostServer?.markAuthenticated(connection)
             try {
-                connection.send(JSONObject().apply {
+                sendAuthenticatedHostMessage(connection, JSONObject().apply {
                     put("action", "PAIR_ACK")
                     put("status", "PAIRED")
                     put("unitId", currentUnitId)
-                }.toString())
+                })
             } catch (_: Exception) { }
             serviceScope.launch {
                 sendActiveSessionSnapshot(connection, sessionRepository.current(currentUnitId), "pair-$currentUnitId")
@@ -522,13 +533,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            try { connection.send(JSONObject().apply {
+            try { sendAuthenticatedHostMessage(connection, JSONObject().apply {
                 put("action", "CONFIG_ACK")
                 put("unitId", currentUnitId)
                 put("configVersion", version)
                 put("status", if (version >= currentVersion && config.length() > 0) "APPLIED" else "IGNORED")
                 put("updatedAtEpoch", System.currentTimeMillis())
-            }.toString()) } catch (_: Exception) { }
+            }) } catch (_: Exception) { }
             return
         }
 
@@ -557,7 +568,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         put("revision", state.revision)
                     })
                 }
-                try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
+                try { sendAuthenticatedHostMessage(connection, response) } catch (_: Exception) { }
                 sendActiveSessionSnapshot(connection, state, json.optString("requestId"))
             }
             return
@@ -583,7 +594,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         put("remainingMs", current?.remainingMs() ?: 0L)
                         put("revision", current?.revision ?: 0L)
                     }
-                    try { if (connection.isOpen) connection.send(duplicateAck.toString()) } catch (_: Exception) { }
+                    try { sendAuthenticatedHostMessage(connection, duplicateAck) } catch (_: Exception) { }
                     sendActiveSessionSnapshot(connection, current, requestId)
                 }
                 return
@@ -696,7 +707,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             put("newEndTimeMillis", state?.endAtEpoch ?: 0L)
                             put("receivedAtEpoch", System.currentTimeMillis())
                         }
-                        try { if (connection.isOpen) connection.send(ack.toString()) } catch (sendError: Exception) {
+                        try { sendAuthenticatedHostMessage(connection, ack) } catch (sendError: Exception) {
                             android.util.Log.e("ElvanoSession", "Unable to send $action acknowledgement", sendError)
                         }
                         sendSessionSnapshot(connection, json.optString("requestId"))
@@ -735,7 +746,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         put("unitId", currentUnitId)
                         put("message", error.message ?: "Session write failed")
                     }
-                    try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
+                    try { sendAuthenticatedHostMessage(connection, ack) } catch (_: Exception) { }
                 }
             }
         } else {
@@ -747,7 +758,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 put("unitId", currentUnitId)
                 put("receivedAtEpoch", System.currentTimeMillis())
             }
-            try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
+            try { sendAuthenticatedHostMessage(connection, ack) } catch (_: Exception) { }
         }
     }
 
@@ -1076,7 +1087,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             put("timestamp", System.currentTimeMillis())
         }
         try {
-            if (connection.isOpen) connection.send(response.toString())
+            sendAuthenticatedHostMessage(connection, response)
         } catch (error: Exception) {
             android.util.Log.e("ElvanoHDMI", "Unable to send HDMI result", error)
         }
@@ -1084,7 +1095,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun sendHdmiFailure(connection: WebSocket, requestId: String, error: Exception) {
         try {
-            if (connection.isOpen) connection.send(JSONObject().apply {
+            sendAuthenticatedHostMessage(connection, JSONObject().apply {
                 put("action", "HDMI_SWITCH_RESULT")
                 put("command", "HDMI_SWITCH")
                 put("status", "FAILED")
@@ -1092,7 +1103,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 put("unitId", currentUnitId)
                 put("requestId", requestId)
                 put("timestamp", System.currentTimeMillis())
-            }.toString())
+            })
         } catch (sendError: Exception) {
             android.util.Log.e("ElvanoHDMI", "Unable to send HDMI failure result", sendError)
         }
@@ -1123,7 +1134,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     put("revision", state.revision)
                 })
             }
-            try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
+            try { sendAuthenticatedHostMessage(connection, response) } catch (_: Exception) { }
         }
     }
 
@@ -1171,8 +1182,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             put("elapsedMillis", elapsed)
         }
         try {
-            if (connection != null && connection.isOpen) connection.send(snapshot.toString())
-            else hostServer?.broadcast(snapshot.toString())
+            if (connection != null && connection.isOpen) {
+                sendAuthenticatedHostMessage(connection, snapshot)
+            } else {
+                hostServer?.authenticatedConnections()?.forEach { sendAuthenticatedHostMessage(it, JSONObject(snapshot.toString())) }
+            }
         } catch (_: Exception) { }
     }
 
