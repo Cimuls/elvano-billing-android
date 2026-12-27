@@ -822,12 +822,32 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             com.elvano.tvclient.ui.StandbyVisualPolicy.WINDOW_PIXEL_FORMAT
-        ).apply { gravity = Gravity.CENTER }
+        ).apply {
+            gravity = Gravity.CENTER
+            width = WindowManager.LayoutParams.MATCH_PARENT
+            height = WindowManager.LayoutParams.MATCH_PARENT
+            x = 0
+            y = 0
+            alpha = 1.0f
+            format = PixelFormat.OPAQUE
+            dimAmount = 0.0f
+        }
         fullScreenView = view
         fullScreenSurface = FullScreenSurface.STANDBY
         if (!attachOverlaySafely(view, params, "Standby overlay")) {
             fullScreenView = null
             fullScreenSurface = null
+        } else {
+            view.post {
+                val mascot = view.findViewWithTag<ImageView>("standby_mascot")
+                android.util.Log.d(
+                    "ELVANO_STANDBY",
+                    "mode=window w=${view.width} h=${view.height} format=${params.format} " +
+                        "lpAlpha=${params.alpha} rootAlpha=${view.alpha} " +
+                        "bgColor=0x${Integer.toHexString(com.elvano.tvclient.ui.StandbyVisualPolicy.BACKGROUND_COLOR)} " +
+                        "mascotAlpha=${mascot?.alpha ?: -1f} mascotImgAlpha=${mascot?.imageAlpha ?: -1} hasBorder=true"
+                )
+            }
         }
     }
 
