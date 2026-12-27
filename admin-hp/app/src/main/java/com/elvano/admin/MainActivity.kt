@@ -1191,7 +1191,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pickBrandingImage(key: String) {
         pendingBrandingKey = key
-        startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), "Pilih gambar branding"), 7102)
+        startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), "Pilih gambar branding"), 7102)
     }
 
     private fun decodeBrandingBitmap(encoded: String?): Bitmap? {
