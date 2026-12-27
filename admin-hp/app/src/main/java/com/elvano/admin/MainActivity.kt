@@ -1049,8 +1049,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("branding_assets", MODE_PRIVATE)
         val panel = settingsPanel()
         val slots = listOf(
-            "brandLogoBase64" to "EMBLEM / LOGO • Layar TV",
-            "standbyMascotBase64" to "MASKOT • Layar Siap Dimainkan",
+            "brandLogoBase64" to "EMBLEM / LOGO • Konfigurasi dan Waktu Habis",
             "expiredMascotBase64" to "MASKOT • Layar Waktu Habis"
         )
         panel.addView(TextView(this).apply {
@@ -1175,6 +1174,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetStandbyImageOnTvs() {
         getSharedPreferences("branding_assets", MODE_PRIVATE).edit().remove("standbyImageWebpBase64").apply()
+        getSharedPreferences("tv_config_sync", MODE_PRIVATE).edit().putLong("standbyImageVersion", 0L).apply()
         val targets = units.filter { it.isOnline && tvConnections.isUnitOnline(it.id) }
         val sent = targets.count { tvConnections.sendResetStandbyImage(it.id) }
         Toast.makeText(this, "Reset dikirim ke $sent TV online; TV offline kembali memakai fallback", Toast.LENGTH_LONG).show()
