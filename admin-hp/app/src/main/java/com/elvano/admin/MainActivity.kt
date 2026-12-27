@@ -2973,7 +2973,9 @@ class MainActivity : AppCompatActivity() {
                 val resized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
                 val output = java.io.ByteArrayOutputStream()
                 @Suppress("DEPRECATION")
-                resized.compress(Bitmap.CompressFormat.WEBP, 80, output)
+                resized.compress(Bitmap.CompressFormat.WEBP, 82, output)
+                if (resized !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+                if (output.size() !in 1..1_000_000) throw IllegalArgumentException("Ukuran gambar WebP harus di bawah 1 MB")
                 val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
                 if (pendingBrandingKey == "standbyImage") {
                     getSharedPreferences("branding_assets", MODE_PRIVATE).edit().putString("standbyImageWebpBase64", encoded).apply()
