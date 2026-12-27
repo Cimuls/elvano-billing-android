@@ -421,7 +421,6 @@ class MainActivity : AppCompatActivity() {
             d.getButton(-2).setOnClickListener { handler.removeCallbacks(updateLockout); finish() }
             updateLockout.run()
         }
-        d.setOnDismissListener { handler.removeCallbacksAndMessages(null) }
         d.show()
     }
 
