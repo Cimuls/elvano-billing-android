@@ -11,6 +11,10 @@ class StandbyVisualPolicyTest {
         assertTrue(StandbyVisualPolicy.isOpaque(StandbyVisualPolicy.BACKGROUND_COLOR))
         assertEquals(0xFF, StandbyVisualPolicy.BACKGROUND_COLOR ushr 24)
         assertEquals(PixelFormat.OPAQUE, StandbyVisualPolicy.WINDOW_PIXEL_FORMAT)
+        assertEquals(0xFF, StandbyVisualPolicy.BORDER_COLOR ushr 24)
+        assertEquals(0xFFB7FF00.toInt(), StandbyVisualPolicy.BORDER_COLOR)
+        assertTrue(StandbyVisualPolicy.BORDER_INSET_DP >= 18)
+        assertTrue(StandbyVisualPolicy.BORDER_WIDTH_DP >= 2)
     }
 
     @Test fun readyMascotResourceExists() {
