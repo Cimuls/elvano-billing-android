@@ -1369,6 +1369,7 @@ class MainActivity : AppCompatActivity() {
             when (session.optString("status", "IDLE")) {
                 "RUNNING" -> "ACTIVE"
                 "EXPIRED" -> "TIME_UP"
+                "IDLE" -> "COMPLETED"
                 else -> session.optString("status", "IDLE")
             }
         }
@@ -1386,7 +1387,7 @@ class MainActivity : AppCompatActivity() {
             endTimeMillis = end,
             version = payload.optLong("version", session.optLong("revision", -1L)),
             updatedAtMillis = payload.optLong("updatedAtMillis", session.optLong("updatedAtEpoch", 0L)),
-            tvNowMillis = payload.optLong("tvNowMillis", 0L),
+            tvNowMillis = payload.optLong("tvNowMillis", payload.optLong("serverTimeEpoch", 0L)),
             remainingMillis = payload.optLong("remainingMillis", session.optLong("remainingMs", 0L)),
             accumulatedPausedMillis = payload.optLong("accumulatedPausedMillis", session.optLong("accumulatedPausedMillis", 0L)),
             pausedAtMillis = payload.optLong("pausedAtMillis", session.optLong("pausedAtEpoch", 0L)).takeIf { it > 0L },
@@ -1444,8 +1445,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
         val unit = units.firstOrNull { it.id == unitId } ?: return
-        val isActiveSnapshot = payload.optString("action") == "ACTIVE_SESSION_SNAPSHOT"
-        if (isActiveSnapshot) {
+        val snapshotEvent = payload.optString("action") in setOf("ACTIVE_SESSION_SNAPSHOT", "SESSION_SYNC")
+        if (snapshotEvent) {
             val syncPrefs = getSharedPreferences("tv_snapshot_sync", MODE_PRIVATE)
             val incoming = snapshotStateFromPayload(unitId, payload) ?: return
             val current = readSavedSnapshotState(unitId, syncPrefs)
@@ -1473,8 +1474,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         var session = payload.optJSONObject("session")
-        if (isActiveSnapshot && session != null) {
-            val tvNow = payload.optLong("tvNowMillis", 0L)
+        if (snapshotEvent && session != null) {
+            val tvNow = payload.optLong("tvNowMillis", payload.optLong("serverTimeEpoch", 0L))
             if (tvNow > 0L) {
                 val offset = System.currentTimeMillis() - tvNow
                 session = JSONObject(session.toString()).apply {
