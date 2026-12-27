@@ -2278,6 +2278,10 @@ class MainActivity : AppCompatActivity() {
             showTvMessageDialog(unit); dialog.dismiss()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         root.addView(actionButton("STOP & BAYAR", ElvanoTheme.Danger) {
+            if (pendingReduceUnits.contains(unit.id)) {
+                Toast.makeText(this, "Tunggu pengurangan waktu tersinkron dengan TV sebelum Stop & Bayar.", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
             val amount = calculatePrice(unit) + unit.fnbTotal
             val confirm = AlertDialog.Builder(this).setTitle("Konfirmasi Stop & Bayar")
                 .setMessage("Durasi: ${unit.billedSec / 60L} menit\nSewa: ${rupiah(calculatePrice(unit))}\nF&B: ${rupiah(unit.fnbTotal)}\nTOTAL: ${rupiah(amount)}")
@@ -2464,6 +2468,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning || pendingStopReasons.containsKey(unit.id)) return
+        if (pendingReduceUnits.contains(unit.id)) {
+            if (reason == "Waktu habis") tvConnections.requestSync(unit.id)
+            else Toast.makeText(this, "Tunggu pengurangan waktu tersinkron dengan TV sebelum Stop & Bayar.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (reason == "Waktu habis" && announcedExpiry.add(unit.id)) triggerExpiryFeedback(unit)
         if (unit.mode == "OPEN") {
             val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else System.currentTimeMillis()
