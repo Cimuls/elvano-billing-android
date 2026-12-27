@@ -287,6 +287,7 @@ class MainActivity : AppCompatActivity() {
         val control: Button,
         val syncStatus: TextView,
         val cost: TextView,
+        val reduce: Button,
         val more: Button,
         val hdmi: Button
     )
@@ -1252,6 +1253,13 @@ class MainActivity : AppCompatActivity() {
             minHeight = dp(44); minimumHeight = dp(44)
             setPadding(dp(5), 0, dp(5), 0)
         }
+        val reduce = actionButton("- Waktu", ElvanoTheme.FoxOrange) {
+            if (unit.isRunning && unit.mode != "OPEN") showReduceTimeDialog(unit)
+        }.apply {
+            textSize = 10f
+            minHeight = dp(44); minimumHeight = dp(44)
+            setPadding(dp(2), 0, dp(2), 0)
+        }
         val more = actionButton("⋯", ElvanoTheme.BgAlternative) {
             when {
                 unit.isRunning && unit.mode != "OPEN" -> showSessionActions(unit)
@@ -1267,8 +1275,9 @@ class MainActivity : AppCompatActivity() {
             background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
             backgroundTintList = null
         }
-        actions.addView(control, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) })
-        actions.addView(more, LinearLayout.LayoutParams(0, dp(46), 0.42f))
+        actions.addView(control, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
+        actions.addView(reduce, LinearLayout.LayoutParams(0, dp(46), 0.82f).apply { rightMargin = dp(4) })
+        actions.addView(more, LinearLayout.LayoutParams(0, dp(46), 0.32f))
         card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
         card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(16)))
         card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
@@ -1294,7 +1303,7 @@ class MainActivity : AppCompatActivity() {
             backgroundTintList = null
         }
         card.addView(hdmiControl, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
-        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, more, hdmiControl)
+        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, reduce, more, hdmiControl)
         updateUnitUI(unit)
         return card
     }
@@ -2280,6 +2289,7 @@ class MainActivity : AppCompatActivity() {
         fun newBilled(seconds: Long): Long = (unit.billedSec - seconds).coerceAtLeast(0L)
         fun priceFor(seconds: Long): Long = if (seconds <= 0L) 0L else
             ceil(seconds / 1800.0).toLong() * ((unit.hourlyRate.toLong() + 1L) / 2L)
+        var confirmButton: Button? = null
         fun updatePreview(): Pair<Long, Long> {
             val removeSeconds = (minutes.text.toString().toLongOrNull() ?: 0L).coerceAtLeast(0L) * 60L
             val oldRemaining = actualRemaining()
@@ -2297,6 +2307,7 @@ class MainActivity : AppCompatActivity() {
             val valid = removeSeconds > 0L && newRemaining >= 60L && unit.sessionId.isNotBlank() &&
                 unit.version > 0L && !pendingReduceUnits.contains(unit.id)
             warning.visibility = if (valid) View.GONE else View.VISIBLE
+            confirmButton?.isEnabled = valid
             warning.text = if (newRemaining < 60L) "Sisa waktu tidak mencukupi. Gunakan Stop & Bayar untuk mengakhiri sesi."
                 else if (removeSeconds <= 0L) "Masukkan durasi pengurangan yang valid."
                 else "Sesi belum memiliki versi sinkron yang valid."
@@ -2312,6 +2323,8 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             styleDialog(dialog)
             val confirm = dialog.getButton(-1)
+            confirmButton = confirm
+            updatePreview()
             confirm.setOnClickListener {
                 val (removeSeconds, newEnd) = updatePreview()
                 val remaining = actualRemaining()
@@ -2321,7 +2334,6 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 if (pendingReduceUnits.contains(unit.id)) return@setOnClickListener
-                val removedMs = removeSeconds * 1000L
                 val oldPrice = calculatePrice(unit)
                 val newPrice = priceFor(newBilled(removeSeconds))
                 val removedCost = (oldPrice - newPrice).coerceAtLeast(0L)
@@ -2566,6 +2578,9 @@ class MainActivity : AppCompatActivity() {
             unit.isRunning -> "+ Waktu"
             else -> actionLabel
         }
+        v.reduce.visibility = if (unit.isRunning && unit.mode != "OPEN") View.VISIBLE else View.GONE
+        v.reduce.isEnabled = unit.isOnline && !pendingReduceUnits.contains(unit.id)
+        v.reduce.alpha = if (v.reduce.isEnabled) 1f else 0.4f
         v.more.text = if (unit.isRunning) "•••" else "⋯"
         // OPEN billing's primary action is already "Kelola Sesi"; hide the duplicate menu entry.
         v.more.visibility = if (unit.isRunning && unit.mode == "OPEN") View.GONE else View.VISIBLE
