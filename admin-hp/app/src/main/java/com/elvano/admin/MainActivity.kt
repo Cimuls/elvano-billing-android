@@ -1143,7 +1143,8 @@ class MainActivity : AppCompatActivity() {
             if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches() || port !in 1..65535 || unitId !in 1..6) throw IllegalArgumentException("QR berisi IP, port, atau nomor unit tidak valid")
             getSharedPreferences("tv_connections",MODE_PRIVATE).edit().putString("unit_"+unitId+"_ip",ip).putInt("unit_"+unitId+"_port",port).apply()
             tvConnections.connect(unitId,ip)
-            Toast.makeText(this,"Pairing Unit "+unitId+" • "+ip+":"+port+" sedang dihubungkan",Toast.LENGTH_LONG).show()
+            tvConnections.authorizePairing(unitId)
+            Toast.makeText(this,"Pairing Unit "+unitId+" • "+ip+":"+port+" diizinkan dari QR TV",Toast.LENGTH_LONG).show()
         }catch(e:Exception){Toast.makeText(this,"QR pairing tidak valid: "+(e.message?: "format salah"),Toast.LENGTH_LONG).show()}
     }
 
