@@ -233,6 +233,8 @@ data class UnitState(
 
 class MainActivity : AppCompatActivity() {
     // Six sample stations for the portrait 2 × 3 monitoring layout.
+    private val sessionDialogTimerViews = mutableMapOf<Int, TextView>()
+
     private val units = listOf(
         UnitState(1, "PS3", 5000),
         UnitState(2, "PS3", 5000),
@@ -1768,6 +1770,12 @@ class MainActivity : AppCompatActivity() {
                         }
                         updateUnitUI(unit)
                     }
+                    sessionDialogTimerViews[unit.id]?.text = if (unit.mode == "OPEN") {
+                        "Durasi berjalan: ${unit.billedSec / 60L} menit"
+                    } else {
+                        "Sisa: " + String.format(Locale.US, "%02d:%02d:%02d",
+                            unit.remainingSec / 3600L, (unit.remainingSec % 3600L) / 60L, unit.remainingSec % 60L)
+                    }
                 }
                 findViewById<View>(android.R.id.content)
                     ?.findViewWithTag<TextView>("income_summary")
@@ -1832,7 +1840,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("BATAL", null)
             .setPositiveButton("SIMPAN & HUBUNGKAN", null)
             .create()
-        dialog.setOnDismissListener { openUnitDialogs.remove(dialogKey) }
+        dialog.setOnDismissListener { openUnitDialogs.remove(dialogKey); sessionDialogTimerViews.remove(unit.id) }
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -2139,8 +2147,10 @@ class MainActivity : AppCompatActivity() {
         root.addView(text(if (unit.isPaused) "JEDA" else if (unit.mode != "OPEN" && unit.remainingSec <= 300L) "HAMPIR HABIS" else "BERJALAN",
             12f, if (unit.isPaused) ElvanoTheme.TextSecondary else if (unit.remainingSec <= 300L && unit.mode != "OPEN") ElvanoTheme.FoxOrange else ElvanoTheme.LimeGreen, true))
         root.addView(text("Pelanggan: ${unit.customerName.ifBlank { "Player" }}"))
-        root.addView(text(if (unit.mode == "OPEN") "Durasi berjalan: ${unit.billedSec / 60L} menit" else
-            "Sisa: " + String.format(Locale.US, "%02d:%02d:%02d", unit.remainingSec / 3600L, (unit.remainingSec % 3600L) / 60L, unit.remainingSec % 60L)))
+        val sessionTimerView = text(if (unit.mode == "OPEN") "Durasi berjalan: ${unit.billedSec / 60L} menit" else
+            "Sisa: " + String.format(Locale.US, "%02d:%02d:%02d", unit.remainingSec / 3600L, (unit.remainingSec % 3600L) / 60L, unit.remainingSec % 60L))
+        root.addView(sessionTimerView)
+        sessionDialogTimerViews[unit.id] = sessionTimerView
         val rental = calculatePrice(unit)
         root.addView(text("Sewa: ${rupiah(rental)}  •  F&B: ${rupiah(unit.fnbTotal)}  •  Total: ${rupiah(rental + unit.fnbTotal)}",
             12f, ElvanoTheme.LimeGreen, true))
