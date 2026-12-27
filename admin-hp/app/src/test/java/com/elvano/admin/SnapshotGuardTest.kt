@@ -80,6 +80,20 @@ class SnapshotGuardTest {
             SnapshotGuard.evaluate(drifted, null, emptySet(), trustedNowMillis = now))
     }
 
+    @Test fun updatedAtCannotOverrideLowerRevision() {
+        val incoming = snapshot(version = 2).copy(updatedAtMillis = Long.MAX_VALUE)
+        val current = snapshot(version = 3).copy(updatedAtMillis = 1L)
+        assertEquals(SnapshotDecision.REJECT_STALE_VERSION,
+            SnapshotGuard.evaluate(incoming, current, emptySet()))
+    }
+
+    @Test fun updatedAtDifferenceDoesNotRestartIdenticalVersion() {
+        val incoming = snapshot(version = 4).copy(updatedAtMillis = 999_999L)
+        val current = snapshot(version = 4).copy(updatedAtMillis = 1L)
+        assertEquals(SnapshotDecision.ACCEPT_NOOP_DUPLICATE,
+            SnapshotGuard.evaluate(incoming, current, emptySet()))
+    }
+
     @Test fun negativeVersionIsInvalid() {
         assertEquals(SnapshotDecision.REJECT_INVALID_PAYLOAD,
             SnapshotGuard.evaluate(snapshot(version = -1L), null, emptySet()))
