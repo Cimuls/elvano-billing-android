@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import android.util.Log
 
 /** Starts the persistent TV host after boot/update; never stops an active session. */
@@ -75,17 +74,8 @@ class BootReceiver : BroadcastReceiver() {
             Log.e("ElvanoBoot", "Unable to start TV host after boot", error)
         }
 
-        // A direct Activity launch is only attempted when the user explicitly granted
-        // overlay permission. OEM firmware may still require its own Autostart whitelist.
-        val overlayAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
-        if (overlayAllowed) {
-            try {
-                val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                launchIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                if (launchIntent != null) context.startActivity(launchIntent)
-            } catch (error: Exception) {
-                Log.w("ElvanoBoot", "Launcher activity blocked by TV firmware; service remains requested", error)
-            }
-        }
+        // Do not launch MainActivity here: it is the configuration screen and would
+        // suppress the Standby/HUD surfaces. The foreground service restores session
+        // state and owns the Standby overlay after the boot receiver returns.
     }
 }
