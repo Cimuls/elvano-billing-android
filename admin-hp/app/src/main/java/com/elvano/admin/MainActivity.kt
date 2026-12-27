@@ -1473,7 +1473,7 @@ class MainActivity : AppCompatActivity() {
                     if (command == "REDUCE_TIME") {
                         val pendingPrefs = getSharedPreferences("pending_reduce_time", MODE_PRIVATE)
                         val pendingRaw = pendingPrefs.getString("unit_${unitId}", null)
-                        if (status == "SAVED" || status == "DUPLICATE_REQUEST") {
+                        if (status in setOf("SAVED", "DUPLICATE_REQUEST", "TIME_UP")) {
                             try {
                                 val pending = pendingRaw?.let { JSONObject(it) }
                                 if (pending != null) {
@@ -1494,7 +1494,7 @@ class MainActivity : AppCompatActivity() {
                             pendingReduceUnits.remove(unitId)
                         }
                     }
-                    val commandSucceeded = status == "SAVED" || (command == "REDUCE_TIME" && status == "DUPLICATE_REQUEST")
+                    val commandSucceeded = status == "SAVED" || (command == "REDUCE_TIME" && status in setOf("DUPLICATE_REQUEST", "TIME_UP"))
                     if (commandSucceeded) {
                         if (command == "STOP") {
                             pendingStopReasons.remove(unitId)?.let { reason -> completeSessionStop(unit, reason) }
@@ -2295,7 +2295,7 @@ class MainActivity : AppCompatActivity() {
                 "Jam selesai: ${fmt.format(java.util.Date(oldEnd))} → ${fmt.format(java.util.Date(newEnd))}\n" +
                 "Potongan biaya: ${rupiah(removedCost)}\nTotal tagihan baru: ${rupiah(newTotal)}"
             val valid = removeSeconds > 0L && newRemaining >= 60L && unit.sessionId.isNotBlank() &&
-                unit.version >= 0L && !pendingReduceUnits.contains(unit.id)
+                unit.version > 0L && !pendingReduceUnits.contains(unit.id)
             warning.visibility = if (valid) View.GONE else View.VISIBLE
             warning.text = if (newRemaining < 60L) "Sisa waktu tidak mencukupi. Gunakan Stop & Bayar untuk mengakhiri sesi."
                 else if (removeSeconds <= 0L) "Masukkan durasi pengurangan yang valid."

@@ -9,11 +9,12 @@ class ReduceTimePolicyTest {
     @Test fun normalReductionIsAccepted() {
         assertTrue(ReduceTimeRules.canReduce(3_600_000L, 900_000L))
     }
-    @Test fun zeroNegativeAndUnderOneMinuteAreRejected() {
-        assertFalse(ReduceTimeRules.canReduce(900_000L, 900_000L))
-        assertFalse(ReduceTimeRules.canReduce(900_000L, 901_000L))
+    @Test fun resultAtOrBelowZeroBecomesTimeUpAndPositiveUnderMinuteIsBlocked() {
+        assertEquals("TIME_UP", ReduceTimeRules.resultAfterReduction(900_000L, 900_000L))
+        assertEquals("TIME_UP", ReduceTimeRules.resultAfterReduction(900_000L, 901_000L))
+        assertEquals("INSUFFICIENT_TIME", ReduceTimeRules.resultAfterReduction(900_000L, 841_000L))
+        assertEquals("SAVED", ReduceTimeRules.resultAfterReduction(900_000L, 840_000L))
         assertFalse(ReduceTimeRules.canReduce(900_000L, 841_000L))
-        assertFalse(ReduceTimeRules.canReduce(0L, 60_000L))
     }
     @Test fun duplicateRequestIdIsRejected() {
         val processed = setOf("reduce-1", "reduce-2")

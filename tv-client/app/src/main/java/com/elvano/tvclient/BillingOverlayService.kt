@@ -630,7 +630,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         val ack = JSONObject().apply {
                             put("action", "COMMAND_ACK")
                             put("command", action)
-                            put("success", commandStatus == "SAVED" || commandStatus == "DUPLICATE_REQUEST")
+                            put("success", commandStatus in setOf("SAVED", "DUPLICATE_REQUEST", "TIME_UP"))
                             put("status", commandStatus)
                             put("state", if (action == "STOP") "STANDBY" else state?.status ?: "UNKNOWN")
                             put("remainingMs", if (action == "STOP") 0L else state?.remainingMs() ?: 0L)

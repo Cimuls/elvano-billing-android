@@ -5,6 +5,13 @@ object ReduceTimeRules {
     fun canReduce(remainingMillis: Long, removedMillis: Long): Boolean =
         removedMillis > 0L && remainingMillis - removedMillis >= 60_000L
 
+    fun resultAfterReduction(remainingMillis: Long, removedMillis: Long): String = when {
+        removedMillis <= 0L -> "INVALID_DURATION"
+        remainingMillis - removedMillis <= 0L -> "TIME_UP"
+        remainingMillis - removedMillis < 60_000L -> "INSUFFICIENT_TIME"
+        else -> "SAVED"
+    }
+
     fun nonNegativeCost(value: Long): Long = value.coerceAtLeast(0L)
 
     fun isDuplicateRequest(requestId: String, processedIds: Set<String>): Boolean =

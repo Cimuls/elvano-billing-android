@@ -171,6 +171,14 @@ class SessionRepository(
         val now = System.currentTimeMillis()
         val remaining = if (old.status == "PAUSED") old.pausedRemainingMs else (old.endAtEpoch - now).coerceAtLeast(0L)
         val newRemaining = remaining - removeMs
+        if (newRemaining <= 0L) {
+            val expired = old.copy(status = "EXPIRED", endAtEpoch = now, pausedRemainingMs = 0L,
+                totalDurationMs = (old.totalDurationMs - removeMs).coerceAtLeast(0L),
+                updatedAtEpoch = now, revision = old.revision + 1L)
+            dao.upsert(expired)
+            processedReduceRequests.add(requestId)
+            return@withLock ReduceTimeOutcome("TIME_UP", expired)
+        }
         if (!ReduceTimeRules.canReduce(remaining, removeMs)) {
             return@withLock ReduceTimeOutcome("INSUFFICIENT_TIME", old)
         }
