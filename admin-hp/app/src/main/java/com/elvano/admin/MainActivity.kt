@@ -2918,7 +2918,7 @@ class MainActivity : AppCompatActivity() {
             val save=d.getButton(-1)
             save.setOnClickListener {
                 val value=fresh.text.toString()
-                if(value.length<6||!value.all{it.isDigit()}){fresh.error="Minimal 4 angka";return@setOnClickListener}
+                if(value.length<6||!value.all{it.isDigit()}){fresh.error="Minimal 6 angka";return@setOnClickListener}
                 if(value!=confirm.text.toString()){confirm.error="PIN tidak sama";return@setOnClickListener}
                 save.isEnabled=false
                 lifecycleScope.launch {
