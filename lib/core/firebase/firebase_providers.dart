@@ -12,7 +12,6 @@ final firebaseReadyProvider = Provider<bool>((ref) => Firebase.apps.isNotEmpty);
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
 final firestoreProvider = Provider<FirebaseFirestore>((ref) => FirebaseFirestore.instance);
 final rtdbProvider = Provider<FirebaseDatabase>((ref) {
-  final mode = ref.watch(appModeProvider);
   final app = Firebase.app();
   final url = app.options.databaseURL;
   return url == null || url.isEmpty
