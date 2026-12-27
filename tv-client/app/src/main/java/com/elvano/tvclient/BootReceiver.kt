@@ -29,7 +29,18 @@ class BootReceiver : BroadcastReceiver() {
         val bootCount = if (Build.VERSION.SDK_INT >= 24) {
             android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
         } else -1
-        prefs.edit().putLong("last_boot_event_at", System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val bootAction = action in setOf(Intent.ACTION_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON", "com.htc.intent.action.QUICKBOOT_POWERON")
+        val previousBootCount = prefs.getInt("last_boot_count", -2)
+        val previousResult = prefs.getString("last_boot_service_result", "").orEmpty()
+        val previousEventAt = prefs.getLong("last_boot_event_at", 0L)
+        val sameBoot = bootCount >= 0 && bootCount == previousBootCount
+        val recentBootEvent = bootCount < 0 && now - previousEventAt in 0L..30_000L
+        if (bootAction && previousResult in setOf("PENDING", "REQUESTED", "RUNNING") && (sameBoot || recentBootEvent)) {
+            Log.i("ElvanoBoot", "Duplicate boot event ignored: $action")
+            return
+        }
+        prefs.edit().putLong("last_boot_event_at", now)
             .putInt("last_boot_count", bootCount)
             .putString("last_boot_event_action", action)
             .putString("last_boot_service_result", "PENDING").apply()
