@@ -37,6 +37,41 @@ class SessionRepository(private val dao: SessionDao) {
         val normalizedMode = if (mode.equals("OPEN", true)) "OPEN" else "PAKET"
         val startedAt = requestedStartTimeMillis.takeIf { it > 0L } ?: now
         val durationMs = if (normalizedMode == "OPEN") 0L else durationSeconds.coerceAtLeast(0L).coerceAtMost(MAX_SESSION_SECONDS) * 1000L
+        val previous = dao.get(unitId)
+        val nextRevision = (previous?.revision ?: 0L) + 1L
+        val candidate = SnapshotState(
+            sessionId = requestedSessionId.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+            unitId = "U$unitId",
+            mode = normalizedMode,
+            status = if (normalizedMode == "OPEN" || durationMs > 0L) "RUNNING" else "TIME_UP",
+            startTimeMillis = startedAt,
+            endTimeMillis = if (normalizedMode == "OPEN") null else startedAt + durationMs,
+            version = nextRevision,
+            tvNowMillis = maxOf(now, startedAt),
+            remainingMillis = durationMs,
+            customerName = customerName.ifBlank { "Player" }
+        )
+        val previousSnapshot = previous?.let {
+            SnapshotState(
+                sessionId = it.sessionId,
+                unitId = "U$unitId",
+                mode = it.mode,
+                status = it.status,
+                startTimeMillis = it.startedAtEpoch,
+                endTimeMillis = it.endAtEpoch.takeIf { end -> end > 0L },
+                version = it.revision,
+                updatedAtMillis = it.updatedAtEpoch,
+                tvNowMillis = now,
+                remainingMillis = it.remainingMs(now),
+                accumulatedPausedMillis = it.accumulatedPausedMillis,
+                pausedAtMillis = it.pausedAtEpoch.takeIf { paused -> paused > 0L },
+                customerName = it.customerName
+            )
+        }
+        val guardDecision = SnapshotGuard.evaluate(candidate, previousSnapshot, emptySet())
+        check(guardDecision in setOf(SnapshotDecision.ACCEPT, SnapshotDecision.CLAMP_TO_TIME_UP)) {
+            "TV rejected incoming START snapshot: $guardDecision"
+        }
         val state = SessionEntity(
             unitId = unitId,
             sessionId = requestedSessionId.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
@@ -47,7 +82,7 @@ class SessionRepository(private val dao: SessionDao) {
             pausedRemainingMs = 0L,
             totalDurationMs = durationMs,
             updatedAtEpoch = now,
-            revision = (dao.get(unitId)?.revision ?: 0L) + 1L,
+            revision = nextRevision,
             mode = normalizedMode,
             accumulatedPausedMillis = 0L,
             pausedAtEpoch = 0L
