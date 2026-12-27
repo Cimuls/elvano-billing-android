@@ -1,5 +1,8 @@
-// Generated-options safe stub. FlutterFire CLI should replace this file.
-// No API key or project credential is embedded in this template.
+// Safe stub. Replace this file with FlutterFire CLI output for the TV package.
 import 'package:firebase_core/firebase_core.dart';
-const FirebaseOptions? firebaseOptionsTv = null;
-const String? firebaseDatabaseUrlTv = null;
+
+class DefaultFirebaseOptions {
+  static FirebaseOptions get currentPlatform => throw StateError(
+    'TV Firebase options are not configured. Run flutterfire configure for id.elvanostation.elvano_billing.tv.',
+  );
+}
