@@ -1447,6 +1447,8 @@ class MainActivity : AppCompatActivity() {
         val unit = units.firstOrNull { it.id == unitId } ?: return
         val snapshotEvent = payload.optString("action") in setOf("ACTIVE_SESSION_SNAPSHOT", "SESSION_SYNC")
         var clampIncomingSessionToTimeUp = false
+        var acceptedTerminalSessionId: String? = null
+        var acceptedTerminalStatus = ""
         if (snapshotEvent) {
             val syncPrefs = getSharedPreferences("tv_snapshot_sync", MODE_PRIVATE)
             val incoming = snapshotStateFromPayload(unitId, payload) ?: return
@@ -1472,7 +1474,8 @@ class MainActivity : AppCompatActivity() {
                 SnapshotDecision.REJECT_INVALID_PAYLOAD -> return
             }
             if (incoming.status.uppercase() in setOf("COMPLETED", "CANCELLED", "TRANSFERRED")) {
-                rememberTerminalTombstone(incoming.sessionId, incoming.status)
+                acceptedTerminalSessionId = incoming.sessionId
+                acceptedTerminalStatus = incoming.status.uppercase()
             }
         }
         var session = payload.optJSONObject("session")
@@ -1548,6 +1551,19 @@ class MainActivity : AppCompatActivity() {
                     unit.endAtMillis = 0L
                 }
                 else -> {
+                    val terminalId = acceptedTerminalSessionId
+                    if (terminalId != null) {
+                        if (unit.isRunning && unit.sessionId == terminalId) {
+                            val reason = when (acceptedTerminalStatus) {
+                                "CANCELLED" -> "Sesi dibatalkan"
+                                "TRANSFERRED" -> "Sesi dipindahkan"
+                                else -> "Sesi selesai"
+                            }
+                            completeSessionStop(unit, reason)
+                            return
+                        }
+                        rememberTerminalTombstone(terminalId, acceptedTerminalStatus)
+                    }
                     unit.isRunning = false
                     unit.isPaused = false
                     unit.hasExpired = false
