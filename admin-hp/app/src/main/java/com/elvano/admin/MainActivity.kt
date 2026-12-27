@@ -2190,10 +2190,23 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             if (unit.version == expectedVersion) {
-                // The TV applied the command but the previous ACK was lost; the snapshot is authoritative.
-                recordReduceTimeAudit(unit, request)
-                prefs.edit().remove("unit_${unitId}").apply()
-                pendingReduceUnits.remove(unitId)
+                // The TV may have applied the command but lost the ACK. Confirm the snapshot
+                // reflects this exact deadline/remaining-time change before recording the audit.
+                val expectedRemaining = request.optLong("expectedRemainingSeconds", -1L)
+                val snapshotMatches = unit.hasExpired || if (request.optBoolean("wasPaused", false)) {
+                    unit.isPaused && expectedRemaining >= 0L && kotlin.math.abs(unit.remainingSec - expectedRemaining) <= 2L
+                } else {
+                    !unit.isPaused && kotlin.math.abs(unit.endAtMillis - request.optLong("newEndTimeMillis", 0L)) <= 2_000L
+                }
+                if (snapshotMatches) {
+                    recordReduceTimeAudit(unit, request)
+                    prefs.edit().remove("unit_${unitId}").apply()
+                    pendingReduceUnits.remove(unitId)
+                } else {
+                    prefs.edit().remove("unit_${unitId}").apply()
+                    pendingReduceUnits.remove(unitId)
+                    Toast.makeText(this, "Versi TV sudah berubah, tetapi hasil pengurangan belum cocok. Periksa sisa waktu.", Toast.LENGTH_LONG).show()
+                }
                 return
             }
             if (unit.version != baseVersion) {
@@ -2360,6 +2373,7 @@ class MainActivity : AppCompatActivity() {
                 val request = JSONObject().apply {
                     put("requestId", requestId); put("sessionId", unit.sessionId); put("baseVersion", baseVersion)
                     put("removedSeconds", removeSeconds); put("newEndTimeMillis", newEnd)
+                    put("wasPaused", unit.isPaused); put("expectedRemainingSeconds", (remaining - removeSeconds).coerceAtLeast(0L))
                     put("removedCost", removedCost); put("newTotalCost", newTotal)
                     put("newVersion", newVersion); put("updatedAtMillis", now)
                 }
