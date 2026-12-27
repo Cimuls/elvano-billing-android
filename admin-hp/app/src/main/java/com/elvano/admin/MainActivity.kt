@@ -1446,6 +1446,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
         val unit = units.firstOrNull { it.id == unitId } ?: return
         val snapshotEvent = payload.optString("action") in setOf("ACTIVE_SESSION_SNAPSHOT", "SESSION_SYNC")
+        var clampIncomingSessionToTimeUp = false
         if (snapshotEvent) {
             val syncPrefs = getSharedPreferences("tv_snapshot_sync", MODE_PRIVATE)
             val incoming = snapshotStateFromPayload(unitId, payload) ?: return
@@ -1460,7 +1461,8 @@ class MainActivity : AppCompatActivity() {
                 SnapshotDecision.ACCEPT_NOOP_DUPLICATE -> return
                 SnapshotDecision.ACCEPT -> persistAcceptedSnapshot(incoming, syncPrefs)
                 SnapshotDecision.CLAMP_TO_TIME_UP -> {
-                    persistAcceptedSnapshot(incoming.copy(status = "TIME_UP", remainingMillis = 0L), syncPrefs)
+                    persistAcceptedSnapshot(incoming, syncPrefs)
+                    clampIncomingSessionToTimeUp = true
                 }
                 SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN,
                 SnapshotDecision.REJECT_TERMINAL_TOMBSTONE,
@@ -1484,11 +1486,7 @@ class MainActivity : AppCompatActivity() {
                     if (optLong("pausedAtEpoch", 0L) > 0L) put("pausedAtEpoch", optLong("pausedAtEpoch") + offset)
                 }
             }
-            if (SnapshotGuard.evaluate(
-                    snapshotStateFromPayload(unitId, payload)!!.copy(status = "TIME_UP"),
-                    null,
-                    emptySet()
-                ) == SnapshotDecision.CLAMP_TO_TIME_UP) {
+            if (clampIncomingSessionToTimeUp) {
                 session = JSONObject(session.toString()).put("status", "EXPIRED").put("remainingMs", 0L)
             }
         }
