@@ -10,6 +10,7 @@ class OpenTvClientPolicyTest {
         assertEquals("MAIN", OpenTvClientPolicy.normalizeTarget("MAIN"))
         assertEquals("CONFIG", OpenTvClientPolicy.normalizeTarget("config"))
         assertEquals("MAIN", OpenTvClientPolicy.normalizeTarget("unknown"))
+        assertEquals("MAIN", OpenTvClientPolicy.normalizeTarget(null))
     }
 
     @Test fun requestIdsAreDeduplicated() {
