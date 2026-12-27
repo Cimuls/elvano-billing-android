@@ -288,6 +288,49 @@ class TvDirectConnectionManager(
         Log.i(TAG, "TX command=" + command + " unit=" + id + " requestId=" + requestId + " target=" + target)
         return true
     }
+    fun sendStandbyImage(id: Int, url: String, sizeBytes: Long, sha256: String, version: Long): Boolean {
+        if (!isUnitOnline(id) || !url.startsWith("http://")) return false
+        val requestId = "standby-image-$id-" + java.util.UUID.randomUUID()
+        val payload = JSONObject().apply {
+            put("action", "SET_STANDBY_IMAGE"); put("type", "SET_STANDBY_IMAGE")
+            put("requestId", requestId); put("unitId", id); put("url", url)
+            put("sizeBytes", sizeBytes); put("sha256", sha256); put("version", version)
+        }
+        if (!send(id, payload)) return false
+        val timeout = Runnable {
+            commandTimeouts.remove(requestId)
+            onCommandAck(id, JSONObject().apply {
+                put("action", "COMMAND_ACK"); put("commandType", "SET_STANDBY_IMAGE")
+                put("success", false); put("code", "TIMEOUT"); put("requestId", requestId)
+                put("message", "TV belum menyelesaikan pemasangan gambar Standby")
+            })
+        }
+        commandTimeouts[requestId] = timeout
+        handler.postDelayed(timeout, 20_000L)
+        return true
+    }
+
+    fun sendResetStandbyImage(id: Int): Boolean {
+        if (!isUnitOnline(id)) return false
+        val requestId = "reset-standby-$id-" + java.util.UUID.randomUUID()
+        val payload = JSONObject().apply {
+            put("action", "RESET_STANDBY_IMAGE"); put("type", "RESET_STANDBY_IMAGE")
+            put("requestId", requestId); put("unitId", id)
+        }
+        if (!send(id, payload)) return false
+        val timeout = Runnable {
+            commandTimeouts.remove(requestId)
+            onCommandAck(id, JSONObject().apply {
+                put("action", "COMMAND_ACK"); put("commandType", "RESET_STANDBY_IMAGE")
+                put("success", false); put("code", "TIMEOUT"); put("requestId", requestId)
+                put("message", "TV belum mengonfirmasi reset gambar Standby")
+            })
+        }
+        commandTimeouts[requestId] = timeout
+        handler.postDelayed(timeout, 10_000L)
+        return true
+    }
+
     fun sendReduceTime(
         id: Int, requestId: String, sessionId: String, baseVersion: Long,
         removedSeconds: Long, newEndTimeMillis: Long, removedCost: Long,
