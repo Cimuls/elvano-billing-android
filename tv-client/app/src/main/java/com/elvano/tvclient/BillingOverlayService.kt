@@ -460,6 +460,39 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (action == "OPEN_TV_CLIENT") {
+            mainHandler.post {
+                try {
+                    val launchIntent = Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    startActivity(launchIntent)
+                    android.util.Log.i("ElvanoTvHost", "Admin requested TV Client screen for unit $currentUnitId")
+                    if (connection.isOpen) connection.send(JSONObject().apply {
+                        put("action", "COMMAND_ACK")
+                        put("command", action)
+                        put("status", "OPENED")
+                        put("unitId", currentUnitId)
+                        put("requestId", json.optString("requestId"))
+                        put("receivedAtEpoch", System.currentTimeMillis())
+                    }.toString())
+                } catch (error: Exception) {
+                    android.util.Log.e("ElvanoTvHost", "Unable to open TV Client screen", error)
+                    if (connection.isOpen) connection.send(JSONObject().apply {
+                        put("action", "COMMAND_ACK")
+                        put("command", action)
+                        put("status", "FAILED")
+                        put("unitId", currentUnitId)
+                        put("requestId", json.optString("requestId"))
+                        put("message", error.message ?: "TV Client tidak dapat dibuka")
+                    }.toString())
+                }
+            }
+            return
+        }
+
         if (action == "HDMI_SWITCH") {
             // Clear only full-screen app-owned surfaces. Keep this ForegroundService,
             // WebSocket host, Room session and timer runnable alive.
