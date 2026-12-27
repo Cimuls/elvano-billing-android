@@ -61,6 +61,8 @@ object StandbyImageInstaller {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
             bounds.outWidth > 1920 || bounds.outHeight > 1080) return Result(false, "INVALID_IMAGE")
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return Result(false, "INVALID_IMAGE")
+        decoded.recycle()
         val directory = File(context.filesDir, "custom_standby")
         if (!directory.exists() && !directory.mkdirs()) return Result(false, "STORAGE_FAILED")
         val target = File(directory, "screen_standby.webp")
