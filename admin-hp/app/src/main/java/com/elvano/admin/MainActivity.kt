@@ -1580,7 +1580,7 @@ class MainActivity : AppCompatActivity() {
                     if (terminalId != null) {
                         if (unit.isRunning && unit.sessionId != terminalId) return
                         if (unit.isRunning && unit.sessionId == terminalId) {
-                            val reason = when (acceptedTerminalStatus) {
+                            val reason = pendingStopReasons.remove(unitId) ?: when (acceptedTerminalStatus) {
                                 "CANCELLED" -> "Sesi dibatalkan"
                                 "TRANSFERRED" -> "Sesi dipindahkan"
                                 else -> "Sesi selesai"
