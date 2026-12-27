@@ -34,7 +34,9 @@ class TvHostWebSocketServer(
     private val consumedRequestIds = ConcurrentHashMap<WebSocket, MutableSet<String>>()
 
     fun challengeFor(connection: WebSocket): String? = challenges[connection]
-    fun markAuthenticated(connection: WebSocket) { authenticated.add(connection) }
+    fun markAuthenticated(connection: WebSocket) {
+        if (authenticated.add(connection)) onConnectionChanged(true)
+    }
     fun isAuthenticated(connection: WebSocket): Boolean = authenticated.contains(connection)
 
     /** Prevents replay of a signed request on the same live socket. */
@@ -56,7 +58,6 @@ class TvHostWebSocketServer(
     }
 
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
-        onConnectionChanged(true)
         val nonceBytes = ByteArray(32).also(SecureRandom()::nextBytes)
         val challenge = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         challenges[conn] = challenge
@@ -98,7 +99,7 @@ class TvHostWebSocketServer(
         challenges.remove(conn)
         authenticated.remove(conn)
         consumedRequestIds.remove(conn)
-        onConnectionChanged(connections.any { it.isOpen })
+        onConnectionChanged(authenticated.isNotEmpty())
     }
 
     override fun onError(conn: WebSocket?, ex: Exception) {
