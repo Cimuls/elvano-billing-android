@@ -15,13 +15,19 @@ object StandbyImageInstaller {
         val parts = host.split(".").mapNotNull { it.toIntOrNull() }
         if (parts.size != 4 || parts.any { it !in 0..255 }) return false
         val a = parts[0]; val b = parts[1]
-        return a == 10 || (a == 172 && b in 16..31) || (a == 192 && a == 192 && b == 168)
+        return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
+    }
+
+    fun validateRequest(urlText: String, expectedSize: Long, version: Long): String? {
+        if (expectedSize !in 1..1_000_000L || version <= 0L) return "INVALID_METADATA"
+        val url = try { URL(urlText) } catch (_: Exception) { return "INVALID_URL" }
+        if (url.protocol != "http" || !isPrivateLanHost(url.host)) return "URL_NOT_LAN"
+        return null
     }
 
     fun install(context: Context, urlText: String, expectedSize: Long, expectedSha256: String, version: Long): Result {
-        if (expectedSize !in 1..1_000_000L || version <= 0L) return Result(false, "INVALID_METADATA")
+        validateRequest(urlText, expectedSize, version)?.let { return Result(false, it) }
         val url = try { URL(urlText) } catch (_: Exception) { return Result(false, "INVALID_URL") }
-        if (url.protocol != "http" || !isPrivateLanHost(url.host)) return Result(false, "URL_NOT_LAN")
         val connection = try { (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
             readTimeout = 12_000
