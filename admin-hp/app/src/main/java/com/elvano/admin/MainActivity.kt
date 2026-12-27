@@ -1264,9 +1264,8 @@ class MainActivity : AppCompatActivity() {
         }
         val more = actionButton("⋯", ElvanoTheme.BgAlternative) {
             when {
-                unit.isRunning && unit.mode != "OPEN" -> showSessionActions(unit)
-                !unit.isRunning -> showUnitOptions(unit)
-                // OPEN billing uses Kelola Sesi as its only primary action; no duplicate sheet.
+                unit.isRunning -> showSessionActions(unit)
+                else -> showUnitOptions(unit)
             }
         }.apply {
             textSize = 13f
