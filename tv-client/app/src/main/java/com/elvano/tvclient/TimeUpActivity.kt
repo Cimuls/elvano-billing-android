@@ -80,7 +80,7 @@ class TimeUpActivity : Activity() {
     }
 
     private fun renderScreen(source: android.content.Intent?) {
-        val unitId = (source?.getIntExtra(EXTRA_UNIT_ID, 1) ?: 1).coerceIn(1, 6)
+        val unitId = TimeUpLaunchPolicy.normalizeUnitId(source?.getIntExtra(EXTRA_UNIT_ID, 1) ?: 1)
         val summary = source?.getStringExtra(EXTRA_SUMMARY).orEmpty()
         configureOpaqueWindow()
         try {
