@@ -1913,7 +1913,8 @@ class MainActivity : AppCompatActivity() {
         }
         val now = System.currentTimeMillis()
         val last = lastOpenTvClientRequestAt[unit.id] ?: 0L
-        if (unit.id in pendingOpenTvClientUnits || now - last < 1500L) return
+        val elapsed = if (last == 0L) 1500L else now - last
+        if (!OpenTvClientRequestPolicy.canSend(true, unit.id in pendingOpenTvClientUnits, elapsed)) return
         pendingOpenTvClientUnits.add(unit.id)
         lastOpenTvClientRequestAt[unit.id] = now
         if (tvConnections.sendOpenTvClient(unit.id, targetScreen)) {

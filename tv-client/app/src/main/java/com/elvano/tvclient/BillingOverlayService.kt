@@ -859,7 +859,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val overlayAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(this)
         if (!overlayAllowed) {
             postOpenTvClientFallback(target, requestId, targetScreen)
-            sendOpenTvClientAck(connection, requestId, false, "BG_LAUNCH_BLOCKED", "Gagal membuka otomatis - aktifkan izin tampil di atas aplikasi di TV", targetScreen)
+            sendOpenTvClientAck(connection, requestId, false, com.elvano.tvclient.data.OpenTvClientPolicy.launchFailureCode(false, false), "Gagal membuka otomatis - aktifkan izin tampil di atas aplikasi di TV", targetScreen)
             return
         }
         try {
@@ -868,7 +868,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         } catch (error: SecurityException) {
             android.util.Log.w("ElvanoOpenTv", "Background activity launch blocked", error)
             postOpenTvClientFallback(target, requestId, targetScreen)
-            sendOpenTvClientAck(connection, requestId, false, "BG_LAUNCH_BLOCKED", "Gagal membuka otomatis - cek izin tampil di atas aplikasi di TV", targetScreen)
+            sendOpenTvClientAck(connection, requestId, false, com.elvano.tvclient.data.OpenTvClientPolicy.launchFailureCode(true, true), "Gagal membuka otomatis - cek izin tampil di atas aplikasi di TV", targetScreen)
         } catch (error: Exception) {
             android.util.Log.e("ElvanoOpenTv", "Unable to launch TV Client", error)
             postOpenTvClientFallback(target, requestId, targetScreen)
