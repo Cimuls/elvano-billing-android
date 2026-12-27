@@ -325,6 +325,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 unitIdProvider = { currentUnitId },
                 consoleTypeProvider = { getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("console_type", "").orEmpty() },
                 configVersionProvider = { getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE).getInt("config_version", 0) },
+                standbyImageVersionProvider = { getSharedPreferences("standby_image", Context.MODE_PRIVATE).getLong("version", 0L) },
                 versionNameProvider = { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" },
                 versionCodeProvider = {
                     val info = packageManager.getPackageInfo(packageName, 0)
