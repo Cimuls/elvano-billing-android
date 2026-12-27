@@ -1,0 +1,36 @@
+name: Test Elvano Android Modules
+
+on:
+  pull_request:
+    paths:
+      - 'tv-client/**'
+      - 'admin-hp/**'
+      - '.github/workflows/test-android-modules.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: tv-client
+            gradle: '8.7'
+          - module: admin-hp
+            gradle: '8.9'
+    defaults:
+      run:
+        working-directory: ./
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ matrix.gradle }}
+      - name: Run JVM unit tests
+        working-directory: ${{ matrix.module }}
+        run: gradle test
