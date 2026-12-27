@@ -273,7 +273,9 @@ object TvUiComponents {
             setImageBitmap(mascotBitmap)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Maskot Elvano Station"
-        } else FoxMascotView(context).apply {
+        } else ImageView(context).apply {
+            setImageResource(R.drawable.mascot_elvan_ready)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Maskot Elvano Station"
         }
         body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.12f))
