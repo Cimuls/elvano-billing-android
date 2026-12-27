@@ -18,6 +18,7 @@ class TvHostWebSocketServer(
     private val unitIdProvider: () -> Int,
     private val consoleTypeProvider: () -> String = { "UNKNOWN" },
     private val configVersionProvider: () -> Int = { 0 },
+    private val standbyImageVersionProvider: () -> Long = { 0L },
     private val versionNameProvider: () -> String = { "unknown" },
     private val versionCodeProvider: () -> Long = { 0L },
     private val onCommand: (WebSocket, String) -> Unit,
@@ -38,6 +39,7 @@ class TvHostWebSocketServer(
                 put("port", 8080)
                 put("consoleType", consoleTypeProvider())
                 put("configVersion", configVersionProvider())
+                put("standbyImageVersion", standbyImageVersionProvider())
                 put("versionName", versionNameProvider())
                 put("versionCode", versionCodeProvider())
             }.toString())
