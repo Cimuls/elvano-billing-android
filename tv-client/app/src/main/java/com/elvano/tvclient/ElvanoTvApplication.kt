@@ -24,7 +24,26 @@ class ElvanoTvApplication : Application(), Application.ActivityLifecycleCallback
 
     override fun onCreate() {
         super.onCreate()
+        installCrashRecorder()
         registerActivityLifecycleCallbacks(this)
+    }
+
+    /** Persist the last uncaught failure for TVs without ADB, then delegate to Android's handler. */
+    private fun installCrashRecorder() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                val stamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", java.util.Locale.US)
+                    .format(java.util.Date())
+                java.io.File(filesDir, "last_crash.txt").writeText(
+                    "timestamp=" + stamp + "\nthread=" + thread.name + "\n" + error.stackTraceToString().take(48_000)
+                )
+            } catch (writeError: Exception) {
+                android.util.Log.e("ElvanoCrash", "Unable to persist crash report", writeError)
+            }
+            if (previous != null) previous.uncaughtException(thread, error)
+            else throw error
+        }
     }
 
     private fun publish(activity: Activity? = resumed.lastOrNull() ?: started.lastOrNull()) {
