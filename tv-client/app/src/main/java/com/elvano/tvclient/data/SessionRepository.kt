@@ -171,7 +171,7 @@ class SessionRepository(
         val now = System.currentTimeMillis()
         val remaining = if (old.status == "PAUSED") old.pausedRemainingMs else (old.endAtEpoch - now).coerceAtLeast(0L)
         val newRemaining = remaining - removeMs
-        if (newRemaining < MIN_REMAINING_AFTER_REDUCTION_MS) {
+        if (!ReduceTimeRules.canReduce(remaining, removeMs)) {
             return@withLock ReduceTimeOutcome("INSUFFICIENT_TIME", old)
         }
         val updated = old.copy(

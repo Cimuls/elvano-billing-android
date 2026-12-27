@@ -94,6 +94,12 @@ class SnapshotGuardTest {
             SnapshotGuard.evaluate(incoming, current, emptySet()))
     }
 
+    @Test fun higherVersionCanMoveDeadlineEarlierForSameSession() {
+        val current = snapshot(version = 7, end = 3_601_000L)
+        val reduced = snapshot(version = 8, end = 2_701_000L)
+        assertEquals(SnapshotDecision.ACCEPT, SnapshotGuard.evaluate(reduced, current, emptySet()))
+    }
+
     @Test fun negativeVersionIsInvalid() {
         assertEquals(SnapshotDecision.REJECT_INVALID_PAYLOAD,
             SnapshotGuard.evaluate(snapshot(version = -1L), null, emptySet()))

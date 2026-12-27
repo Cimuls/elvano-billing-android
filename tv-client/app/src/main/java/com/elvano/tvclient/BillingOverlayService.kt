@@ -566,13 +566,22 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             currentUnitId, -json.optLong("seconds", 900L).coerceAtLeast(0L)
                         )
                         "REDUCE_TIME" -> {
-                            reduceOutcome = sessionRepository.reduceTime(
-                                currentUnitId,
-                                json.optString("sessionId"),
-                                json.optLong("baseVersion", -1L),
-                                json.optLong("removedSeconds", json.optLong("removedMinutes", 0L) * 60L),
-                                json.optString("requestId")
-                            )
+                            val requestId = json.optString("requestId")
+                            val requestPrefs = getSharedPreferences("reduce_time_requests", Context.MODE_PRIVATE)
+                            val processed = (requestPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
+                            if (requestId in processed) {
+                                reduceOutcome = com.elvano.tvclient.data.ReduceTimeOutcome("DUPLICATE_REQUEST", sessionRepository.current(currentUnitId))
+                            } else {
+                                reduceOutcome = sessionRepository.reduceTime(
+                                    currentUnitId, json.optString("sessionId"), json.optLong("baseVersion", -1L),
+                                    json.optLong("removedSeconds", json.optLong("removedMinutes", 0L) * 60L), requestId
+                                )
+                                if (reduceOutcome?.status == "SAVED") {
+                                    processed.add(requestId)
+                                    while (processed.size > 100) processed.remove(processed.first())
+                                    requestPrefs.edit().putStringSet("processed", processed).apply()
+                                }
+                            }
                             reduceOutcome?.state
                         }
                         "STOP" -> sessionRepository.stop(currentUnitId)

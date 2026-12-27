@@ -1692,6 +1692,7 @@ class MainActivity : AppCompatActivity() {
             unit.billedSec = 0L
             unit.endAtMillis = 0L
             unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
+        unit.version = 0L; unit.totalReducedMillis = 0L; unit.costAdjustment = 0L; unit.reductionAudit = ""
         } else {
             val status = session.optString("status", "IDLE")
             val remainingMs = session.optLong("remainingMs", 0L).coerceAtLeast(0L)
@@ -2853,6 +2854,7 @@ class MainActivity : AppCompatActivity() {
                 u.totalReducedMillis = item.optLong("totalReducedMillis", 0L).coerceAtLeast(0L)
                 u.costAdjustment = item.optLong("costAdjustment", 0L).coerceAtLeast(0L)
                 u.reductionAudit = item.optString("reductionAudit", "")
+                if (getSharedPreferences("pending_reduce_time", MODE_PRIVATE).getString("unit_${u.id}", null) != null) pendingReduceUnits.add(u.id)
                 if (u.isRunning && u.mode == "OPEN" && u.startTimeMillis > 0L) {
                     val stopAt = if (u.isPaused && u.pausedAtMillis > 0L) u.pausedAtMillis else System.currentTimeMillis()
                     u.billedSec = ((stopAt - u.startTimeMillis - u.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
