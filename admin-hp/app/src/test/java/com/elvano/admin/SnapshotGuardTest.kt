@@ -73,6 +73,13 @@ class SnapshotGuardTest {
         assertEquals(SnapshotDecision.ACCEPT, SnapshotGuard.evaluate(expired, null, emptySet()))
     }
 
+    @Test fun tvClockDriftDisablesWallClockExpiryInference() {
+        val now = 10_000_000L
+        val drifted = snapshot(start = now - 7_200_000L, end = now - 1_000L, now = now + 86_400_000L)
+        assertEquals(SnapshotDecision.ACCEPT,
+            SnapshotGuard.evaluate(drifted, null, emptySet(), trustedNowMillis = now))
+    }
+
     @Test fun negativeVersionIsInvalid() {
         assertEquals(SnapshotDecision.REJECT_INVALID_PAYLOAD,
             SnapshotGuard.evaluate(snapshot(version = -1L), null, emptySet()))
