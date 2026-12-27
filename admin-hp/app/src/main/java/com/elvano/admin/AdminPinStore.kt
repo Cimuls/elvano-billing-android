@@ -35,16 +35,19 @@ object AdminPinStore {
     }
 
     /** Called during startup, before the login dialog is shown. */
-    suspend fun migrateLegacyPin(context: Context) = withContext(Dispatchers.Default) {
+    /**
+     * Migrates an existing legacy PIN without inventing a credential for new installs.
+     * Returns false when the cashier must create the first PIN before login.
+     */
+    suspend fun migrateLegacyPin(context: Context): Boolean = withContext(Dispatchers.Default) {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         synchronized(this@AdminPinStore) {
             val existingHash = prefs.getString(HASH, null)
             val legacy = prefs.getString("pin", null)
-            if (existingHash.isNullOrBlank()) {
-                val pin = legacy ?: "1234"
+            if (existingHash.isNullOrBlank() && !legacy.isNullOrBlank()) {
                 val params = preferredParameters()
                 val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
-                val derived = derive(pin, salt, params)
+                val derived = derive(legacy, salt, params)
                 check(prefs.edit()
                     .putString(HASH, Base64.encodeToString(derived, Base64.NO_WRAP))
                     .putString(SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
@@ -55,6 +58,7 @@ object AdminPinStore {
             } else if (legacy != null) {
                 check(prefs.edit().remove("pin").commit()) { "Unable to remove legacy PIN" }
             }
+            !prefs.getString(HASH, null).isNullOrBlank()
         }
     }
 
@@ -113,7 +117,7 @@ object AdminPinStore {
     }
 
     suspend fun setPin(context: Context, pin: String) = withContext(Dispatchers.Default) {
-        require(pin.length >= 4 && pin.all(Char::isDigit)) { "PIN must contain at least four digits" }
+        require(pin.length >= 6 && pin.all(Char::isDigit)) { "PIN must contain at least six digits" }
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         synchronized(this@AdminPinStore) {
             val params = preferredParameters()
