@@ -958,7 +958,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val surface = fullScreenSurface
         fullScreenView = null
         fullScreenSurface = null
-        if (surface == FullScreenSurface.STANDBY) ElvanoStandbyActivity.finishActive()
+        when (surface) {
+            FullScreenSurface.STANDBY -> ElvanoStandbyActivity.finishActive()
+            FullScreenSurface.LOCK -> TimeUpActivity.finishActive()
+            null -> Unit
+        }
         detachOverlaySafely(view, if (surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay")
     }
 
@@ -1624,30 +1628,42 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (timerOverlaySuppressed || !sessionRestoreCompleted ||
             TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.TIME_UP) return
         uiState = TvUiState.SESSION_TIME_UP
-        if (fullScreenSurface == FullScreenSurface.LOCK &&
-            fullScreenView?.isAttachedToWindow == true) return
-        removeExistingStandbyIfAny()
+        if (TimeUpActivity.isShowing()) {
+            fullScreenView = null
+            fullScreenSurface = FullScreenSurface.LOCK
+            return
+        }
+
+        // TIME_UP is an opaque Activity, not a translucent WindowManager overlay.
+        removeStandbyScreen()
+        removeOverlayCard()
         val totalHours = sessionTotalSec / 3600L
         val totalMinutes = (sessionTotalSec % 3600L) / 60L
-        val durationText = if (totalHours > 0L) totalHours.toString() + " Jam" + (if (totalMinutes > 0L) " " + totalMinutes + " Menit" else "") else totalMinutes.toString() + " Menit"
+        val durationText = if (totalHours > 0L) totalHours.toString() + " Jam" +
+            (if (totalMinutes > 0L) " " + totalMinutes + " Menit" else "")
+        else totalMinutes.toString() + " Menit"
         val summary = if (sessionTotalSec > 0L) "Total: " + durationText + " • " + currentCostText() else ""
-        val view = TvUiComponents.createLockScreen(this, currentUnitId, summary, TvDisplayConfig.load(this))
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.CENTER }
-        fullScreenView = view
+        fullScreenView = null
         fullScreenSurface = FullScreenSurface.LOCK
-        if (!attachOverlaySafely(view, params, "Expired-session lock screen")) {
-            fullScreenView = null
+        try {
+            startActivity(Intent(this, TimeUpActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(TimeUpActivity.EXTRA_UNIT_ID, currentUnitId)
+                putExtra(TimeUpActivity.EXTRA_SUMMARY, summary)
+            })
+            android.util.Log.i("ElvanoTimeUp", "TIME_UP Activity launched unit=$currentUnitId serviceHash=$serviceHash")
+        } catch (error: Exception) {
             fullScreenSurface = null
+            android.util.Log.e("ElvanoTimeUp", "Unable to launch opaque TIME_UP Activity", error)
         }
     }
 
     private fun removeLock() {
-        if (fullScreenSurface == FullScreenSurface.LOCK) removeExistingStandbyIfAny()
+        if (fullScreenSurface == FullScreenSurface.LOCK) {
+            removeExistingStandbyIfAny()
+        } else {
+            TimeUpActivity.finishActive()
+        }
     }
 
     private fun speak(message: String) {
