@@ -1358,7 +1358,18 @@ class MainActivity : AppCompatActivity() {
      */
     private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
         val unit = units.firstOrNull { it.id == unitId } ?: return
-        val session = payload.optJSONObject("session")
+        var session = payload.optJSONObject("session")
+        if (payload.optString("action") == "ACTIVE_SESSION_SNAPSHOT") {
+            val tvNow = payload.optLong("tvNowMillis", 0L)
+            if (tvNow > 0L && session != null) {
+                val offset = System.currentTimeMillis() - tvNow
+                session = JSONObject(session.toString()).apply {
+                    put("startedAtEpoch", optLong("startedAtEpoch", 0L) + offset)
+                    if (optLong("endAtEpoch", 0L) > 0L) put("endAtEpoch", optLong("endAtEpoch") + offset)
+                    if (optLong("pausedAtEpoch", 0L) > 0L) put("pausedAtEpoch", optLong("pausedAtEpoch") + offset)
+                }
+            }
+        }
         if (session == null) {
             unit.isRunning = false
             unit.isPaused = false
@@ -1373,6 +1384,8 @@ class MainActivity : AppCompatActivity() {
             val status = session.optString("status", "IDLE")
             val remainingMs = session.optLong("remainingMs", 0L).coerceAtLeast(0L)
             unit.customerName = session.optString("customerName", "")
+            val snapshotSessionId = session.optString("sessionId")
+            if (snapshotSessionId.isNotBlank()) unit.sessionId = snapshotSessionId
             if (unit.sessionId.isBlank()) {
                 unit.sessionId = "tv-${unitId}-${session.optLong("startedAtEpoch")}-${session.optLong("totalDurationMs")}"
             }

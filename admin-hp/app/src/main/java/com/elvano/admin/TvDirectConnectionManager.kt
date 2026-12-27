@@ -141,7 +141,10 @@ class TvDirectConnectionManager(
                 try {
                     val payload = JSONObject(message)
                     when (payload.optString("action")) {
-                        "SESSION_SYNC" -> if (payload.optInt("unitId", unitId) == unitId) onSessionSync(unitId, payload)
+                        "SESSION_SYNC", "ACTIVE_SESSION_SNAPSHOT" -> {
+                            val n = payload.optInt("unitId", unitId)
+                            if (n == unitId || payload.optString("unitId") == "U$unitId") onSessionSync(unitId, payload)
+                        }
                         "COMMAND_ACK" -> {
                             val requestId = payload.optString("requestId")
                             commandTimeouts.remove(requestId)?.let { handler.removeCallbacks(it) }
