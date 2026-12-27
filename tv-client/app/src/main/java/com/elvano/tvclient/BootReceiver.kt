@@ -3,6 +3,10 @@ package com.elvano.tvclient
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.os.Build
 import android.util.Log
 
@@ -65,17 +69,50 @@ class BootReceiver : BroadcastReceiver() {
             Log.i("ElvanoBoot", "Foreground host service requested for $action")
         } catch (error: SecurityException) {
             prefs.edit().putString("last_boot_service_result", "BLOCKED_SECURITY").apply()
+            postBootFallbackNotification(context, "Android/OEM memblokir start otomatis. Izinkan Autostart Elvano di Pengaturan Pabrik.")
             Log.e("ElvanoBoot", "OEM/Android blocked foreground service start", error)
         } catch (error: IllegalStateException) {
             prefs.edit().putString("last_boot_service_result", "BLOCKED_STATE").apply()
+            postBootFallbackNotification(context, "TV belum mengizinkan layanan berjalan otomatis. Buka pengaturan Autostart.")
             Log.e("ElvanoBoot", "Foreground service start not allowed", error)
         } catch (error: RuntimeException) {
             prefs.edit().putString("last_boot_service_result", "FAILED").apply()
+            postBootFallbackNotification(context, "Elvano TV belum berhasil aktif setelah boot. Periksa izin sistem.")
             Log.e("ElvanoBoot", "Unable to start TV host after boot", error)
         }
 
+        val overlayAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(context)
+        if (!overlayAllowed) postBootFallbackNotification(context, "Izin Tampil di atas aplikasi belum aktif. Berikan izin Overlay untuk Elvano TV.")
         // Do not launch MainActivity here: it is the configuration screen and would
         // suppress the Standby/HUD surfaces. The foreground service restores session
         // state and owns the Standby overlay after the boot receiver returns.
+    }
+
+    private fun postBootFallbackNotification(context: Context, message: String) {
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "elvano_boot_fallback"
+            if (Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(NotificationChannel(channelId, "Elvano TV Auto-Start", NotificationManager.IMPORTANCE_HIGH))
+            }
+            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val pending = launch?.let { PendingIntent.getActivity(context, 4701, it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+            val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channelId) else Notification.Builder(context)
+            val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("Elvano TV perlu perhatian")
+                .setContentText(message)
+                .setStyle(Notification.BigTextStyle().bigText(message))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setPriority(Notification.PRIORITY_MAX)
+                .setAutoCancel(true)
+                .apply { if (pending != null) setContentIntent(pending) }
+                .build()
+            manager.notify(4701, notification)
+        } catch (error: Exception) {
+            Log.w("ElvanoBoot", "High-priority fallback notification unavailable", error)
+        }
     }
 }
