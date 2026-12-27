@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    {"collectionGroup":"devices","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"stationNumber","order":"ASCENDING"}]},
+    {"collectionGroup":"devices","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"isEnabled","order":"ASCENDING"},{"fieldPath":"stationNumber","order":"ASCENDING"}]},
+    {"collectionGroup":"devices","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"consoleType","order":"ASCENDING"}]},
+    {"collectionGroup":"sessions","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"deviceId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"}]},
+    {"collectionGroup":"sessions","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"expectedEndAtMs","order":"ASCENDING"}]},
+    {"collectionGroup":"sessions","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"startedAtMs","order":"DESCENDING"}]},
+    {"collectionGroup":"transactions","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"createdAtMs","order":"DESCENDING"}]},
+    {"collectionGroup":"transactions","queryScope":"COLLECTION","fields":[{"fieldPath":"rentalId","order":"ASCENDING"},{"fieldPath":"sessionId","order":"ASCENDING"},{"fieldPath":"createdAtMs","order":"ASCENDING"}]}
+  ],
+  "fieldOverrides": []
+}
