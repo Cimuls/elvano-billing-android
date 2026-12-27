@@ -264,6 +264,7 @@ class MainActivity : AppCompatActivity() {
     private val announcedExpiry = mutableSetOf<Int>()
     private val pendingStopReasons = mutableMapOf<Int, String>()
     private val pendingStartUnits = mutableSetOf<Int>()
+    private val pendingReduceUnits = mutableSetOf<Int>()
     private val openUnitDialogs = mutableSetOf<String>()
     private val tvVersions = mutableMapOf<Int, String>()
     private val tvOtaStates = mutableMapOf<Int, String>()
@@ -2167,6 +2168,11 @@ class MainActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
         }
         root.addView(extend)
+        if (unit.mode != "OPEN") {
+            root.addView(actionButton("- Waktu", ElvanoTheme.FoxOrange) {
+                showReduceTimeDialog(unit); dialog.dismiss()
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
+        }
         root.addView(actionButton(if (unit.isPaused) "LANJUTKAN" else "JEDA", ElvanoTheme.BgAlternative) {
             togglePause(unit); dialog.dismiss()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
@@ -2194,6 +2200,109 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
         dialog.window?.setLayout(-1, (resources.displayMetrics.heightPixels * 0.82f).toInt())
         dialog.window?.setGravity(Gravity.BOTTOM)
+    }
+
+    private fun showReduceTimeDialog(unit: UnitState) {
+        if (!unit.isRunning || unit.mode == "OPEN" || pendingReduceUnits.contains(unit.id)) return
+        val panel = settingsPanel()
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val minutes = settingsField(panel, "KURANGI DURASI (MENIT)", "Contoh: 15", "15", true)
+        val preview = TextView(this).apply { textSize = 12f; setTextColor(ElvanoTheme.TextPrimary); setPadding(0, dp(10), 0, dp(8)) }
+        val warning = TextView(this).apply { textSize = 11f; setTextColor(ElvanoTheme.Danger); visibility = View.GONE }
+        listOf(15 to "-15 Menit", 30 to "-30 Menit", 60 to "-1 Jam").forEach { (value, label) ->
+            quick.addView(actionButton(label, ElvanoTheme.BgAlternative) { minutes.setText(value.toString()) },
+                LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4) })
+        }
+        panel.addView(quick)
+        panel.addView(minutes)
+        panel.addView(preview)
+        panel.addView(warning)
+
+        fun actualRemaining(): Long = if (unit.isPaused) unit.remainingSec.coerceAtLeast(0L)
+            else ((unit.endAtMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+        fun newBilled(seconds: Long): Long = (unit.billedSec - seconds).coerceAtLeast(0L)
+        fun priceFor(seconds: Long): Long = if (seconds <= 0L) 0L else
+            ceil(seconds / 1800.0).toLong() * ((unit.hourlyRate.toLong() + 1L) / 2L)
+        fun updatePreview(): Pair<Long, Long> {
+            val removeSeconds = (minutes.text.toString().toLongOrNull() ?: 0L).coerceAtLeast(0L) * 60L
+            val oldRemaining = actualRemaining()
+            val newRemaining = oldRemaining - removeSeconds
+            val oldEnd = if (unit.isPaused) System.currentTimeMillis() + oldRemaining * 1000L else unit.endAtMillis
+            val newEnd = oldEnd - removeSeconds * 1000L
+            val oldPrice = calculatePrice(unit).coerceAtLeast(0L)
+            val newPrice = priceFor(newBilled(removeSeconds)).coerceAtLeast(0L)
+            val removedCost = (oldPrice - newPrice).coerceAtLeast(0L)
+            val newTotal = (newPrice + unit.fnbTotal).coerceAtLeast(0L)
+            val fmt = java.text.SimpleDateFormat("HH:mm", Locale("id", "ID"))
+            preview.text = "Sisa waktu: ${oldRemaining / 60} menit → ${newRemaining.coerceAtLeast(0L) / 60} menit\n" +
+                "Jam selesai: ${fmt.format(java.util.Date(oldEnd))} → ${fmt.format(java.util.Date(newEnd))}\n" +
+                "Potongan biaya: ${rupiah(removedCost)}\nTotal tagihan baru: ${rupiah(newTotal)}"
+            val valid = removeSeconds > 0L && newRemaining >= 60L && unit.sessionId.isNotBlank() &&
+                unit.version >= 0L && !pendingReduceUnits.contains(unit.id)
+            warning.visibility = if (valid) View.GONE else View.VISIBLE
+            warning.text = if (newRemaining < 60L) "Sisa waktu tidak mencukupi. Gunakan Stop & Bayar untuk mengakhiri sesi."
+                else if (removeSeconds <= 0L) "Masukkan durasi pengurangan yang valid."
+                else "Sesi belum memiliki versi sinkron yang valid."
+            return removeSeconds to newEnd
+        }
+        minutes.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updatePreview() }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        val dialog = AlertDialog.Builder(this).setTitle("KURANGI WAKTU • U${unit.id}")
+            .setView(panel).setNegativeButton("BATAL", null).setPositiveButton("KONFIRMASI", null).create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            val confirm = dialog.getButton(-1)
+            confirm.setOnClickListener {
+                val (removeSeconds, newEnd) = updatePreview()
+                val remaining = actualRemaining()
+                if (removeSeconds <= 0L || remaining - removeSeconds < 60L) {
+                    warning.visibility = View.VISIBLE
+                    warning.text = "Sisa waktu tidak mencukupi. Gunakan Stop & Bayar untuk mengakhiri sesi."
+                    return@setOnClickListener
+                }
+                if (!tvConnections.isUnitOnline(unit.id)) {
+                    Toast.makeText(this, "TV offline. Pengurangan waktu belum dikirim.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                if (pendingReduceUnits.contains(unit.id)) return@setOnClickListener
+                val removedMs = removeSeconds * 1000L
+                val oldPrice = calculatePrice(unit)
+                val newPrice = priceFor(newBilled(removeSeconds))
+                val removedCost = (oldPrice - newPrice).coerceAtLeast(0L)
+                val newTotal = (newPrice + unit.fnbTotal).coerceAtLeast(0L)
+                val requestId = "reduce-${unit.id}-${unit.sessionId}-${java.util.UUID.randomUUID()}"
+                val baseVersion = unit.version
+                val newVersion = baseVersion + 1L
+                val now = System.currentTimeMillis()
+                pendingReduceUnits.add(unit.id)
+                confirm.isEnabled = false
+                val sent = tvConnections.sendReduceTime(unit.id, requestId, unit.sessionId, baseVersion,
+                    removeSeconds, newEnd, removedCost, newTotal, newVersion, now)
+                if (!sent) {
+                    pendingReduceUnits.remove(unit.id)
+                    confirm.isEnabled = true
+                    Toast.makeText(this, "Gagal mengirim pengurangan waktu.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                unit.totalReducedMillis += removedMs
+                unit.costAdjustment += removedCost
+                unit.reductionAudit = (unit.reductionAudit + "; ").trim(';', ' ') +
+                    "-${removeSeconds / 60} menit (potongan ${rupiah(removedCost)})"
+                unit.version = newVersion
+                unit.billedSec = newBilled(removeSeconds)
+                unit.endAtMillis = newEnd
+                unit.remainingSec = (remaining - removeSeconds).coerceAtLeast(0L)
+                persistSessions()
+                updateUnitUI(unit)
+                Toast.makeText(this, "Pengurangan waktu dikirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+        updatePreview()
     }
 
     private fun showFnbEntry(unit: UnitState) {
@@ -2267,6 +2376,7 @@ class MainActivity : AppCompatActivity() {
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning || pendingStopReasons.containsKey(unit.id)) return
         if (reason == "Waktu habis" && announcedExpiry.add(unit.id)) triggerExpiryFeedback(unit)
+        val finalReason = if (unit.reductionAudit.isBlank()) reason else "$reason • Riwayat pengurangan: ${unit.reductionAudit}"
         if (unit.mode == "OPEN") {
             val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else System.currentTimeMillis()
             unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
@@ -2295,7 +2405,7 @@ class MainActivity : AppCompatActivity() {
         if (unit.sessionId.isBlank()) {
             unit.sessionId = "legacy-${unit.id}-${unit.startTimeMillis}-${unit.endAtMillis}-${unit.billedSec}"
         }
-        db.insertTransaction(unit.sessionId, unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
+        db.insertTransaction(unit.sessionId, unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, finalReason)
         scheduleCloudBackup()
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
