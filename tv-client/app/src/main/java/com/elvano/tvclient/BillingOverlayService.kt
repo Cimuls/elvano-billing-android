@@ -1634,6 +1634,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             fullScreenSurface = FullScreenSurface.LOCK
             return
         }
+        // Timer expiry, Room restore and Admin snapshots can converge on the same
+        // terminal state. Serialize the launch so only one Activity transition wins.
+        if (!TimeUpActivity.beginLaunch()) {
+            android.util.Log.d("ElvanoTimeUp", "TIME_UP launch already pending serviceHash=$serviceHash")
+            return
+        }
 
         // TIME_UP is an opaque Activity, not a translucent WindowManager overlay.
         removeStandbyScreen()
@@ -1654,6 +1660,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             })
             android.util.Log.i("ElvanoTimeUp", "TIME_UP Activity launched unit=$currentUnitId serviceHash=$serviceHash")
         } catch (error: Exception) {
+            TimeUpActivity.releaseLaunch()
             fullScreenSurface = null
             android.util.Log.e("ElvanoTimeUp", "Unable to launch opaque TIME_UP Activity", error)
         }
