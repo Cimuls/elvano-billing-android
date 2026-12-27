@@ -57,7 +57,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private lateinit var windowManager: WindowManager
-    private var overlayView: View? = null
+    private val serviceHash: Int get() = System.identityHashCode(this)
+    private val overlayView: View? get() = HudOverlayRegistry.currentView()
     private var timerOverlaySuppressed = false
     @Volatile private var clientInForeground = false
     private var uiVisibilityReceiver: android.content.BroadcastReceiver? = null
@@ -839,15 +840,19 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun hideTimerOverlay() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { mainHandler.post { hideTimerOverlay() }; return }
         stopHudBlink()
-        overlayView?.visibility = View.GONE
+        val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
+        val time = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
+        HudOverlayRegistry.hide(serviceHash, subtitle, time, inApp = clientInForeground)
     }
 
     private fun removeOverlayCard() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { mainHandler.post { removeOverlayCard() }; return }
         stopHudBlink()
-        val view = overlayView
-        overlayView = null
-        detachOverlaySafely(view, "Gameplay timer overlay")
+        val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
+        val time = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
+        HudOverlayRegistry.detachAllOverlaysImmediately(serviceHash, "terminal-session-or-service", subtitle, time)
     }
 
     private fun updateHudBlink() {
@@ -894,9 +899,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             overlayView?.findViewWithTag<View>(tag)?.alpha = 1f
         }
         overlayView?.foreground?.alpha = 255
+        overlayView?.alpha = 1f
     }
 
     private fun renderConfiguredOverlay() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { renderConfiguredOverlay() }
+            return
+        }
+        if (Looper.myLooper() != Looper.getMainLooper()) { mainHandler.post { renderConfiguredOverlay() }; return }
         if (clientInForeground || timerOverlaySuppressed) {
             hideTimerOverlay()
             return
@@ -914,21 +925,63 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
         } else ""
         val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
-        val card = TvUiComponents.createOverlayCard(
-            this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
-            paused = sessionStatus == "PAUSED",
-            openBilling = sessionMode == "OPEN",
-            endTimeText = endTimeText
-        )
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            // Respect the saved placement and safe-area offsets instead of forcing top-right.
+        val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
+        val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
+            "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
+        } else ""
+        val subtitle = when {
+            sessionStatus == "PAUSED" -> "Waktu jeda"
+            status == "WARNING" -> "Tambah waktu"
+            sessionMode == "OPEN" -> "Waktu jalan"
+            else -> endTimeText.ifBlank { "Waktu tersisa" }
+        }
+        var view = overlayView
+        if (view == null || !view.isAttachedToWindow) {
+            val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+            val candidate = TvUiComponents.createOverlayCard(
+                applicationContext, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
+                paused = sessionStatus == "PAUSED",
+                openBilling = sessionMode == "OPEN",
+                endTimeText = endTimeText
+            )
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                val position = config.overlayPosition.uppercase(Locale.US)
+                gravity = when (position) {
+                    "TOP_LEFT" -> Gravity.TOP or Gravity.START
+                    "TOP_CENTER" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
+                    "BOTTOM_CENTER" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
+                    else -> Gravity.TOP or Gravity.END
+                }
+                val safeX = dp(config.offsetXDp.coerceIn(0, 160))
+                val safeY = dp(config.offsetYDp.coerceIn(0, 160))
+                x = if (position.endsWith("CENTER")) 0 else safeX
+                y = safeY
+            }
+            view = HudOverlayRegistry.attachOnce(this, candidate, params, serviceHash, subtitle, timeText)
+                ?: return
+        }
+        overlayView = view
+        tvHeader = view.findViewWithTag("tv_header")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_header")
+        tvStatus = view.findViewWithTag("tv_status")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_status")
+        tvTimer = view.findViewWithTag("tv_timer")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_timer")
+        TvUiComponents.updateOverlayCard(view, "UNIT $currentUnitId", timeText, status,
+            paused = sessionStatus == "PAUSED", openBilling = sessionMode == "OPEN", endTimeText = endTimeText)
+        view.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+        val params = view.layoutParams as? WindowManager.LayoutParams
+        if (params != null) {
+            // Existing window is retained; update its placement without creating a second one.
             val position = config.overlayPosition.uppercase(Locale.US)
-            gravity = when (position) {
+            params.gravity = when (position) {
                 "TOP_LEFT" -> Gravity.TOP or Gravity.START
                 "TOP_CENTER" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
@@ -936,21 +989,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
                 else -> Gravity.TOP or Gravity.END
             }
-            val safeX = dp(config.offsetXDp.coerceIn(0, 160))
-            val safeY = dp(config.offsetYDp.coerceIn(0, 160))
-            x = if (position.endsWith("CENTER")) 0 else safeX
-            y = safeY
+            params.x = if (position.endsWith("CENTER")) 0 else dp(config.offsetXDp.coerceIn(0, 160))
+            params.y = dp(config.offsetYDp.coerceIn(0, 160))
+            HudOverlayRegistry.updateLayout(params)
         }
-        removeOverlayCard()
-        overlayView = card
-        tvHeader = card.findViewWithTag("tv_header")
-            ?: throw IllegalStateException("Gameplay overlay is missing tv_header")
-        tvStatus = card.findViewWithTag("tv_status")
-            ?: throw IllegalStateException("Gameplay overlay is missing tv_status")
-        tvTimer = card.findViewWithTag("tv_timer")
-            ?: throw IllegalStateException("Gameplay overlay is missing tv_timer")
-        if (attachOverlaySafely(card, params, "Gameplay timer overlay")) updateHudBlink()
-        else overlayView = null
+        if (view.visibility != View.VISIBLE) HudOverlayRegistry.show(serviceHash, subtitle, timeText, inApp = false)
+        updateHudBlink()
+        if (remainingSec in 1L..300L && remainingSec > 60L) {
+            android.util.Log.d("ELVANO_HUD", "threshold<=5m serviceHash=$serviceHash viewHash=${view.hashCode()} addViewCount=${HudOverlayRegistry.addCount()} attachedCount=${HudOverlayRegistry.attachedCount()} subtitle=$subtitle formattedTime=$timeText")
+        } else if (remainingSec in 1L..60L) {
+            android.util.Log.d("ELVANO_HUD", "threshold<=1m serviceHash=$serviceHash viewHash=${view.hashCode()} addViewCount=${HudOverlayRegistry.addCount()} attachedCount=${HudOverlayRegistry.attachedCount()} subtitle=$subtitle formattedTime=$timeText")
+        }
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
@@ -1500,6 +1549,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
         stopHudBlink()
+        removeOverlayCard()
         tts?.shutdown()
         tone?.release()
         removeOverlayCard()

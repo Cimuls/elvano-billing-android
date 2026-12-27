@@ -60,9 +60,10 @@ object TvUiComponents {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(5), dp(8), dp(5))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(207, 21, 27, 39))
+                setColor(0xFF0B1730.toInt())
             }
             elevation = dp(3).toFloat()
+            setLayerType(View.LAYER_TYPE_NONE, null)
             clipChildren = false
             clipToPadding = false
         }
@@ -112,7 +113,43 @@ object TvUiComponents {
         ))
         panel.foreground = TimerHudBorderDrawable(context, accent)
         panel.tag = "tv_hud_panel"
+        panel.setLayerType(View.LAYER_TYPE_NONE, null)
         return panel
+    }
+
+    /** Update the one persistent HUD tree; never replace its TextViews during a phase change. */
+    fun updateOverlayCard(view: View, unitLabel: String, timeText: String, status: String,
+                          paused: Boolean, openBilling: Boolean, endTimeText: String) {
+        val warning = status == "WARNING"
+        val accent = when {
+            paused -> 0xFF00A3FF.toInt()
+            warning -> ElvanoTheme.FoxOrange
+            openBilling -> 0xFF00A3FF.toInt()
+            else -> ElvanoTheme.LimeGreen
+        }
+        val header = view.findViewWithTag<TextView>("tv_header")
+        val subtitle = view.findViewWithTag<TextView>("tv_status")
+        val timer = view.findViewWithTag<TextView>("tv_timer")
+        val strip = view.findViewWithTag<View>("tv_accent_strip")
+        header?.text = when {
+            paused -> unitLabel.replace("UNIT ", "U") + " • JEDA"
+            warning -> unitLabel.replace("UNIT ", "U") + " • HAMPIR HABIS"
+            openBilling -> unitLabel.replace("UNIT ", "U") + " • OPEN"
+            else -> unitLabel.replace("UNIT ", "U") + " • PAKET"
+        }
+        subtitle?.text = when {
+            paused -> "Waktu jeda"
+            warning -> "Tambah waktu"
+            openBilling -> "Waktu jalan"
+            else -> endTimeText.ifBlank { "Waktu tersisa" }
+        }
+        subtitle?.setTextColor(if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt())
+        timer?.text = timeText
+        timer?.setTextColor(if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE)
+        strip?.setBackgroundColor(accent)
+        (view as? LinearLayout)?.foreground = TimerHudBorderDrawable(view.context, accent)
+        view.setLayerType(View.LAYER_TYPE_NONE, null)
+        listOf(header, subtitle, timer).forEach { it?.setLayerType(View.LAYER_TYPE_NONE, null) }
     }
 
     private class TimerHudBorderDrawable(context: Context, accent: Int) : Drawable() {
