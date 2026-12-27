@@ -1,0 +1,24 @@
+{
+  "rentalId": "elvano_station",
+  "currency": "IDR",
+  "devices": [
+    {"deviceId":"station_01","rentalId":"elvano_station","name":"Station 01","consoleType":"PS3","hourlyRate":5000,"boundTvUid":null,"isPaired":false,"pairedAtMs":null,"currentSessionId":null,"isOnline":false,"lastSeenAtMs":null,"promoBannerText":"WELCOME TO ELVANO STATION","updatedAtMs":0},
+    {"deviceId":"station_02","rentalId":"elvano_station","name":"Station 02","consoleType":"PS3","hourlyRate":5000,"boundTvUid":null,"isPaired":false,"pairedAtMs":null,"currentSessionId":null,"isOnline":false,"lastSeenAtMs":null,"promoBannerText":"WELCOME TO ELVANO STATION","updatedAtMs":0},
+    {"deviceId":"station_03","rentalId":"elvano_station","name":"Station 03","consoleType":"PS3","hourlyRate":5000,"boundTvUid":null,"isPaired":false,"pairedAtMs":null,"currentSessionId":null,"isOnline":false,"lastSeenAtMs":null,"promoBannerText":"WELCOME TO ELVANO STATION","updatedAtMs":0},
+    {"deviceId":"station_04","rentalId":"elvano_station","name":"Station 04","consoleType":"PS4","hourlyRate":7000,"boundTvUid":null,"isPaired":false,"pairedAtMs":null,"currentSessionId":null,"isOnline":false,"lastSeenAtMs":null,"promoBannerText":"WELCOME TO ELVANO STATION","updatedAtMs":0},
+    {"deviceId":"station_05","rentalId":"elvano_station","name":"Station 05","consoleType":"PS4","hourlyRate":7000,"boundTvUid":null,"isPaired":false,"pairedAtMs":null,"currentSessionId":null,"isOnline":false,"lastSeenAtMs":null,"promoBannerText":"WELCOME TO ELVANO STATION","updatedAtMs":0},
+    {"deviceId":"station_06","rentalId":"elvano_station","name":"Station 06","consoleType":"STEAM_DECK","hourlyRate":7000,"boundTvUid":null,"isPaired":false,"pairedAtMs":null,"currentSessionId":null,"isOnline":false,"lastSeenAtMs":null,"promoBannerText":"WELCOME TO ELVANO STATION","updatedAtMs":0}
+  ],
+  "rtdbExamples": {
+    "device_bindings": {
+      "station_01": {"rentalId":"elvano_station","boundTvUid":"REPLACE_WITH_TV_AUTH_UID"}
+    },
+    "staff_roles": {
+      "elvano_station": {
+        "REPLACE_WITH_OWNER_AUTH_UID": "OWNER",
+        "REPLACE_WITH_CASHIER_AUTH_UID": "CASHIER"
+      }
+    }
+  },
+  "_notes": "Replace UID examples only in Firebase Console. Do not import these example strings as actual identities."
+}
