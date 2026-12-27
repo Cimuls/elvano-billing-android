@@ -7,9 +7,9 @@ import org.junit.Test
 
 class TimeUpLaunchPolicyTest {
     @Test fun launchesTerminalActivityInItsOwnTaskAndReusesExistingInstance() {
-        assertTrue(TimeUpLaunchPolicy.FLAGS and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
-        assertTrue(TimeUpLaunchPolicy.FLAGS and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
-        assertTrue(TimeUpLaunchPolicy.FLAGS and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
+        assertTrue((TimeUpLaunchPolicy.FLAGS and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue((TimeUpLaunchPolicy.FLAGS and Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
+        assertTrue((TimeUpLaunchPolicy.FLAGS and Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
     }
 
     @Test fun unitIdIsBoundedForSafeRendering() {
