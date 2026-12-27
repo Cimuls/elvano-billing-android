@@ -1452,7 +1452,30 @@ class MainActivity : AppCompatActivity() {
         if (snapshotEvent) {
             val syncPrefs = getSharedPreferences("tv_snapshot_sync", MODE_PRIVATE)
             val incoming = snapshotStateFromPayload(unitId, payload) ?: return
-            val current = readSavedSnapshotState(unitId, syncPrefs)
+            val current = readSavedSnapshotState(unitId, syncPrefs) ?: unit.takeIf {
+                it.isRunning && it.sessionId.isNotBlank() && it.startTimeMillis > 0L
+            }?.let {
+                SnapshotState(
+                    sessionId = it.sessionId,
+                    unitId = "U$unitId",
+                    mode = it.mode,
+                    status = if (it.isPaused) "PAUSED" else "ACTIVE",
+                    startTimeMillis = it.startTimeMillis,
+                    endTimeMillis = it.endAtMillis.takeIf { end -> it.mode != "OPEN" && end > 0L },
+                    version = syncPrefs.getLong("unit_${unitId}_version", 0L).coerceAtLeast(0L),
+                    tvNowMillis = incoming.tvNowMillis,
+                    remainingMillis = it.remainingSec.coerceAtLeast(0L) * 1000L,
+                    accumulatedPausedMillis = it.accumulatedPausedMillis,
+                    pausedAtMillis = it.pausedAtMillis.takeIf { paused -> paused > 0L },
+                    customerName = it.customerName
+                )
+            }
+            // A locally running HP session is an explicit unit claim. A terminal packet
+            // for another session must never clear or finalize that newer local session.
+            if (unit.isRunning && unit.sessionId.isNotBlank() && unit.sessionId != incoming.sessionId) {
+                android.util.Log.w("ElvanoSnapshotGuard", "reject mismatched session for running unit=$unitId")
+                return
+            }
             val tombstones = syncPrefs.getStringSet("terminal_tombstones", emptySet()) ?: emptySet()
             val decision = SnapshotGuard.evaluate(incoming, current, tombstones)
             android.util.Log.i(
@@ -1553,6 +1576,7 @@ class MainActivity : AppCompatActivity() {
                 else -> {
                     val terminalId = acceptedTerminalSessionId
                     if (terminalId != null) {
+                        if (unit.isRunning && unit.sessionId != terminalId) return
                         if (unit.isRunning && unit.sessionId == terminalId) {
                             val reason = when (acceptedTerminalStatus) {
                                 "CANCELLED" -> "Sesi dibatalkan"
