@@ -1087,6 +1087,14 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE); textSize = 11f; typeface = Typeface.DEFAULT_BOLD
         }
         standbyRow.addView(standbyState)
+        val standbyPreviewBitmap = decodeBrandingBitmap(prefs.getString("standbyImageWebpBase64", ""))
+        val standbyPreview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(0xFF080B12.toInt())
+            if (standbyPreviewBitmap != null) setImageBitmap(standbyPreviewBitmap)
+            contentDescription = "Pratinjau gambar layar Standby rasio 16:9"
+        }
+        standbyRow.addView(standbyPreview, LinearLayout.LayoutParams(-1, dp(92)).apply { topMargin = dp(8) })
         standbyRow.addView(TextView(this).apply {
             text = "Gambar 16:9 WebP dikirim melalui Wi-Fi LAN, bukan payload SYNC_CONFIG."
             setTextColor(ElvanoTheme.TextSecondary); textSize = 10f
