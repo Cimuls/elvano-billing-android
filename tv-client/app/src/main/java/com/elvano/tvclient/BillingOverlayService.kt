@@ -1127,6 +1127,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleCommand(rawJson: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { handleCommand(rawJson) }
+            return
+        }
         try {
             val json = JSONObject(rawJson)
             when (json.optString("action").ifBlank { json.optString("type") }) {
