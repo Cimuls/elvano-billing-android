@@ -10,7 +10,7 @@ class AdminUnitOptionsPolicyTest {
         val choices = AdminUnitOptionsPolicy.choices(isOnline = true, hasSavedIp = true)
         assertTrue("Buka TV Client" in choices)
         assertFalse("Buka Konfigurasi TV" in choices)
-        assertFalse("Buka Konfigurasi TV" in choices.map(String::uppercase))
+        assertFalse(choices.any { it.equals("Buka Konfigurasi TV", ignoreCase = true) })
         assertTrue("Kirim Pesan ke TV" in choices)
     }
 
