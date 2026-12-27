@@ -9,6 +9,8 @@ import java.util.UUID
  * the caller updates the UI or acknowledges a command.
  */
 class SessionRepository(private val dao: SessionDao) {
+    // Preserve an Admin-created UUID when supplied; legacy Admin builds omit it and
+    // continue to receive a TV-generated UUID for backward compatibility.
     private val mutex = Mutex()
 
     suspend fun current(unitId: Int): SessionEntity? = mutex.withLock {
@@ -28,7 +30,8 @@ class SessionRepository(private val dao: SessionDao) {
         customerName: String,
         durationSeconds: Long,
         mode: String = "PAKET",
-        requestedStartTimeMillis: Long = 0L
+        requestedStartTimeMillis: Long = 0L,
+        requestedSessionId: String = ""
     ): SessionEntity = mutex.withLock {
         val now = System.currentTimeMillis()
         val normalizedMode = if (mode.equals("OPEN", true)) "OPEN" else "PAKET"
@@ -36,7 +39,7 @@ class SessionRepository(private val dao: SessionDao) {
         val durationMs = if (normalizedMode == "OPEN") 0L else durationSeconds.coerceAtLeast(0L).coerceAtMost(MAX_SESSION_SECONDS) * 1000L
         val state = SessionEntity(
             unitId = unitId,
-            sessionId = UUID.randomUUID().toString(),
+            sessionId = requestedSessionId.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
             customerName = customerName.ifBlank { "Player" },
             status = if (normalizedMode == "OPEN" || durationMs > 0L) "RUNNING" else "EXPIRED",
             startedAtEpoch = startedAt,

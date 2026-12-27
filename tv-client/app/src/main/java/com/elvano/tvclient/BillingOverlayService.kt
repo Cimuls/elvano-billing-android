@@ -39,6 +39,7 @@ import java.util.Locale
 import com.elvano.tvclient.data.ElvanoSessionDatabase
 import com.elvano.tvclient.data.SessionEntity
 import com.elvano.tvclient.data.SessionRepository
+import com.elvano.tvclient.data.ActiveSessionSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -388,6 +389,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     put("unitId", currentUnitId)
                 }.toString())
             } catch (_: Exception) { }
+            serviceScope.launch {
+                sendActiveSessionSnapshot(connection, sessionRepository.current(currentUnitId), "pair-$currentUnitId")
+            }
             return
         }
         if (expectedToken.isBlank() || !java.security.MessageDigest.isEqual(
@@ -475,6 +479,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     })
                 }
                 try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
+                sendActiveSessionSnapshot(connection, state, json.optString("requestId"))
             }
             return
         }
@@ -514,7 +519,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             json.optString("customerName", "Player"),
                             json.optLong("seconds", 3600L).coerceAtLeast(0L),
                             json.optString("mode", "PAKET"),
-                            json.optLong("startTimeMillis", 0L)
+                            json.optLong("startTimeMillis", 0L),
+                            json.optString("sessionId", "")
                         )
                         "PAUSE" -> sessionRepository.pause(currentUnitId)
                         "RESUME" -> sessionRepository.resume(currentUnitId)
@@ -562,6 +568,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             android.util.Log.e("ElvanoSession", "Unable to send $action acknowledgement", sendError)
                         }
                         sendSessionSnapshot(connection, json.optString("requestId"))
+                        serviceScope.launch {
+                            sendActiveSessionSnapshot(connection, sessionRepository.current(currentUnitId), json.optString("requestId"))
+                        }
                         if (action == "START") {
                             // Do not let an OEM HDMI launch delay the state ACK or overlay transition.
                             mainHandler.post {
@@ -920,6 +929,55 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun sendActiveSessionSnapshot(connection: WebSocket?, state: SessionEntity?, requestId: String = "") {
+        val now = System.currentTimeMillis()
+        val elapsed = state?.elapsedMs(now) ?: 0L
+        val remaining = state?.remainingMs(now) ?: 0L
+        val legacy = state?.let {
+            JSONObject().apply {
+                put("sessionId", it.sessionId); put("customerName", it.customerName); put("status", it.status)
+                put("startedAtEpoch", it.startedAtEpoch); put("endAtEpoch", it.endAtEpoch)
+                put("pausedRemainingMs", it.pausedRemainingMs); put("totalDurationMs", it.totalDurationMs)
+                put("remainingMs", remaining); put("mode", it.mode)
+                put("accumulatedPausedMillis", it.accumulatedPausedMillis); put("pausedAtEpoch", it.pausedAtEpoch)
+                put("elapsedMs", elapsed); put("updatedAtEpoch", it.updatedAtEpoch); put("revision", it.revision)
+            }
+        }
+        val snapshot = ActiveSessionSnapshot(
+            sessionId = state?.sessionId,
+            unitId = "U$currentUnitId",
+            mode = state?.mode ?: "PAKET",
+            status = when (state?.status) {
+                "RUNNING" -> "ACTIVE"
+                "PAUSED" -> "PAUSED"
+                "EXPIRED" -> "TIME_UP"
+                else -> "COMPLETED"
+            },
+            startTimeMillis = state?.startedAtEpoch ?: 0L,
+            endTimeMillis = state?.takeIf { it.mode != "OPEN" }?.endAtEpoch,
+            isPaused = state?.status == "PAUSED",
+            pausedAtMillis = state?.pausedAtEpoch?.takeIf { it > 0L },
+            accumulatedPausedMillis = state?.accumulatedPausedMillis ?: 0L,
+            baseCost = 0L,
+            extendCost = 0L,
+            fnbCost = 0L,
+            totalExtendMillis = 0L,
+            version = state?.revision ?: 0L,
+            updatedAtMillis = state?.updatedAtEpoch ?: now,
+            tvNowMillis = now
+        ).toJson(legacy).apply {
+            put("requestId", requestId)
+            put("customerName", state?.customerName ?: "")
+            put("totalDurationMillis", state?.totalDurationMs ?: 0L)
+            put("remainingMillis", remaining)
+            put("elapsedMillis", elapsed)
+        }
+        try {
+            if (connection != null && connection.isOpen) connection.send(snapshot.toString())
+            else hostServer?.broadcast(snapshot.toString())
+        } catch (_: Exception) { }
+    }
+
     private fun handleCommand(rawJson: String) {
         try {
             val json = JSONObject(rawJson)
@@ -1027,6 +1085,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun applySessionState(state: SessionEntity, showOpening: Boolean = false) {
         sessionRestoreCompleted = true
+        sendActiveSessionSnapshot(null, state)
         sessionStartedAtEpoch = state.startedAtEpoch
         sessionEndAtEpoch = state.endAtEpoch
         sessionMode = if (state.mode.equals("OPEN", true)) "OPEN" else "PAKET"
