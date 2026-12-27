@@ -106,7 +106,10 @@ object TvUiComponents {
         panel.addView(copy, LinearLayout.LayoutParams(dp(84), -2).apply { rightMargin = dp(3) })
         panel.addView(View(context).apply { setBackgroundColor(0xFF252D3A.toInt()) },
             LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(6) })
-        val timer = label(context, timeText, 17f,
+        // Keep the timer legible from typical gaming-room viewing distance while
+        // honoring the scale saved in older/newer TV display configuration JSON.
+        val timerScale = config.timerScalePercent.coerceIn(70, 150) / 100f
+        val timer = label(context, timeText, 20f * timerScale,
             if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
             tag = "tv_timer"
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
@@ -115,7 +118,10 @@ object TvUiComponents {
             gravity = Gravity.CENTER
             setSingleLine(true)
         }
-        panel.addView(timer, LinearLayout.LayoutParams(dp(76), dp(27)))
+        panel.addView(timer, LinearLayout.LayoutParams(
+            dp((94f * timerScale).toInt().coerceAtLeast(66)),
+            dp((32f * timerScale).toInt().coerceAtLeast(22))
+        ))
         panel.foreground = TimerHudBorderDrawable(context, accent)
         panel.tag = "tv_hud_panel"
         return panel
