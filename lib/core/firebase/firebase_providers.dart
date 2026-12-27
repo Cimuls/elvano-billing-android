@@ -5,16 +5,16 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_mode.dart';
-import 'firebase_options_admin.dart';
-import 'firebase_options_tv.dart';
+import 'firebase_options_admin.dart' as admin_options;
+import 'firebase_options_tv.dart' as tv_options;
 
 final firebaseReadyProvider = Provider<bool>((ref) => Firebase.apps.isNotEmpty);
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
-final firestoreProvider = Provider< FirebaseFirestore>((ref) => FirebaseFirestore.instance);
+final firestoreProvider = Provider<FirebaseFirestore>((ref) => FirebaseFirestore.instance);
 final rtdbProvider = Provider<FirebaseDatabase>((ref) {
   final mode = ref.watch(appModeProvider);
-  final url = mode == AppMode.admin ? firebaseDatabaseUrlAdmin : firebaseDatabaseUrlTv;
   final app = Firebase.app();
+  final url = app.options.databaseURL;
   return url == null || url.isEmpty
       ? FirebaseDatabase.instanceFor(app: app)
       : FirebaseDatabase.instanceFor(app: app, databaseURL: url);
@@ -27,8 +27,9 @@ Future<bool> initializeElvanoFirebase(AppMode mode) async {
     return false;
   }
   try {
-    final options = mode == AppMode.admin ? firebaseOptionsAdmin : firebaseOptionsTv;
-    final databaseUrl = mode == AppMode.admin ? firebaseDatabaseUrlAdmin : firebaseDatabaseUrlTv;
+    final options = mode == AppMode.admin
+        ? admin_options.DefaultFirebaseOptions.currentPlatform
+        : tv_options.DefaultFirebaseOptions.currentPlatform;
     final app = Firebase.apps.isEmpty
         ? await Firebase.initializeApp(options: options)
         : Firebase.app();
@@ -41,6 +42,7 @@ Future<bool> initializeElvanoFirebase(AppMode mode) async {
     } catch (error) {
       debugPrint('Firestore persistence setting not applied (possibly already initialized): $error');
     }
+    final databaseUrl = options.databaseURL;
     final database = databaseUrl == null || databaseUrl.isEmpty
         ? FirebaseDatabase.instanceFor(app: app)
         : FirebaseDatabase.instanceFor(app: app, databaseURL: databaseUrl);
