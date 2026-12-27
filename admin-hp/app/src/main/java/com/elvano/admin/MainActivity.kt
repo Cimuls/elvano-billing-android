@@ -2088,22 +2088,9 @@ class MainActivity : AppCompatActivity() {
     private fun showUnitOptions(unit: UnitState) {
         val key = "options-${unit.id}"
         if (!openUnitDialogs.add(key)) return
-        val choices = if (!unit.isOnline) {
-            mutableListOf("Buka TV Client", "Scan QR Pairing", "Input IP Manual").apply {
-                val ip = getSharedPreferences("tv_connections", MODE_PRIVATE)
-                    .getString("unit_${unit.id}_ip", "").orEmpty()
-                if (ip.isNotBlank()) add("Coba Sambungkan Ulang")
-            }
-        } else {
-            mutableListOf(
-                "Buka TV Client",
-                "Kirim Pesan ke TV",
-                "Sinkronkan Pengaturan / Refresh Koneksi",
-                "Pairing Ulang • Scan QR",
-                "Atur IP Manual",
-                "Putuskan Koneksi"
-            )
-        }
+        val savedIp = getSharedPreferences("tv_connections", MODE_PRIVATE)
+            .getString("unit_${unit.id}_ip", "").orEmpty()
+        val choices = AdminUnitOptionsPolicy.choices(unit.isOnline, savedIp.isNotBlank())
         val dialog = AlertDialog.Builder(this)
             .setTitle("OPSI UNIT • U${unit.id}")
             .setItems(choices.toTypedArray()) { d, which ->
