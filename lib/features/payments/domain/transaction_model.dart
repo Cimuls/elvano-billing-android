@@ -13,7 +13,7 @@ enum PaymentMethod { cash, transfer, qris;
 }
 enum TransactionStatus { paid, voided;
  String get value=>this==TransactionStatus.voided?'VOID':'PAID';
- static TransactionStatus fromValue(dynamic v)=>v.toString().toUpperCase()=='VOID'?TransactionStatus.voided:TransactionStatus.paid;
+ static TransactionStatus fromValue(dynamic v)=>v.toString().toUpperCase()=='PAID'?TransactionStatus.paid:TransactionStatus.voided;
 }
 class TransactionModel extends Equatable {
  const TransactionModel({required this.transactionId,required this.localIdempotencyKey,required this.rentalId,required this.sessionId,required this.deviceId,required this.cashierId,required this.type,required this.addedMinutes,required this.amount,required this.paymentMethod,this.status=TransactionStatus.paid,this.notes,this.createdAtMs,required this.updatedAtMs,this.syncStatus=SyncStatus.pending});
