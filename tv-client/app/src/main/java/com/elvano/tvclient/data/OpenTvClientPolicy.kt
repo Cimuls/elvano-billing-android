@@ -7,4 +7,7 @@ object OpenTvClientPolicy {
 
     fun isDuplicate(requestId: String, processed: Set<String>): Boolean =
         requestId.isNotBlank() && requestId in processed
+
+    fun launchFailureCode(hasOverlayPermission: Boolean, securityBlocked: Boolean): String =
+        if (!hasOverlayPermission || securityBlocked) "BG_LAUNCH_BLOCKED" else "LAUNCH_FAILED"
 }
