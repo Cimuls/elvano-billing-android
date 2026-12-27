@@ -14,6 +14,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Gradle maps ORG_GRADLE_PROJECT_* to project properties.
+      # Configure SUPABASE_PUBLISHABLE_KEY in repository Actions secrets.
+      ORG_GRADLE_PROJECT_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
