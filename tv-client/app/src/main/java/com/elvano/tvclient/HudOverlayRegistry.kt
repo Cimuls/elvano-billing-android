@@ -77,6 +77,12 @@ object HudOverlayRegistry {
             Log.d("ELVANO_HUD", "attach serviceHash=$serviceHash viewHash=${candidate.hashCode()} addViewCount=$addViewCount attachedCount=${attachedCount()} inApp=false subtitle=$subtitle formattedTime=$formattedTime")
             candidate
         } catch (error: Exception) {
+            // Some OEM WindowManager implementations can throw after partially attaching.
+            // Retain ownership if the window did attach; never permit a replacement above it.
+            if (candidate.isAttachedToWindow) {
+                overlayView = candidate
+                attachedViews.add(candidate)
+            }
             Log.e("ELVANO_HUD", "attach-failed serviceHash=$serviceHash viewHash=${candidate.hashCode()} addViewCount=$addViewCount attachedCount=${attachedCount()}", error)
             null
         }
