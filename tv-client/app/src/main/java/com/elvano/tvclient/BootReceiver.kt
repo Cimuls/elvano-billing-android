@@ -40,10 +40,15 @@ class BootReceiver : BroadcastReceiver() {
             Log.i("ElvanoBoot", "Duplicate boot event ignored: $action")
             return
         }
-        prefs.edit().putLong("last_boot_event_at", now)
-            .putInt("last_boot_count", bootCount)
-            .putString("last_boot_event_action", action)
-            .putString("last_boot_service_result", "PENDING").apply()
+        if (bootAction) {
+            prefs.edit().putLong("last_boot_event_at", now)
+                .putInt("last_boot_count", bootCount)
+                .putString("last_boot_event_action", action)
+                .putString("last_boot_service_result", "PENDING").apply()
+        } else {
+            // Package replacement restarts the host but must not overwrite the last real boot result.
+            prefs.edit().putLong("last_package_replaced_at", now).apply()
+        }
         if (!prefs.getBoolean("configured", false)) {
             Log.i("ElvanoBoot", "Boot event received but TV is not configured")
             return
