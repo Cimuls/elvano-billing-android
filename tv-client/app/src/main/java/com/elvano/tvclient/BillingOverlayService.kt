@@ -850,7 +850,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         removeStandbyScreen()
         removeLock()
         dismissMessageOverlay()
-        val target = if (targetScreen == "CONFIG") HdmiSettingsActivity::class.java else MainActivity::class.java
+        val target = MainActivity::class.java
         val launchIntent = Intent(this, target).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra("opened_by_admin_command", true)
