@@ -42,6 +42,8 @@ import android.view.View
 import android.widget.*
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONArray
@@ -364,17 +366,62 @@ class MainActivity : AppCompatActivity() {
         totalIncome = db.totalIncome()
         units.forEach { unit -> unit.hourlyRate = getSharedPreferences("billing_rates", MODE_PRIVATE).getInt("unit_"+unit.id, unit.hourlyRate) }
         restoreSessions()
-        showPinDialog()
+        lifecycleScope.launch {
+            try {
+                AdminPinStore.migrateLegacyPin(this@MainActivity)
+                if (!isFinishing && !isDestroyed) showPinDialog()
+            } catch (error: Exception) {
+                Toast.makeText(this@MainActivity, "Gagal menyiapkan keamanan PIN", Toast.LENGTH_LONG).show()
+                finish()
+            }
+        }
     }
 
     private fun showPinDialog(){
         val panel=settingsPanel()
         val pin=settingsField(panel,"PIN KASIR","Masukkan PIN untuk membuka aplikasi","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val status=TextView(this).apply { textSize=11f; setTextColor(Color.LTGRAY); visibility=View.GONE }
+        panel.addView(status)
         val d=AlertDialog.Builder(this).setTitle("ELVANO • LOGIN KASIR").setView(panel).setCancelable(false).setPositiveButton("MASUK",null).setNegativeButton("KELUAR",null).create()
-        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            if(AdminPinStore.verify(this, pin.text.toString())){d.dismiss();initDashboard();startTvConnections();startTicker()}
-            else{pin.error="PIN salah";pin.text?.clear()}
-        };d.getButton(-2).setOnClickListener{finish()}}
+        d.setOnShowListener {
+            styleDialog(d)
+            val submit=d.getButton(-1)
+            val updateLockout=object:Runnable {
+                override fun run() {
+                    val left=AdminPinStore.lockoutRemainingMs(this@MainActivity)
+                    if(left>0L && d.isShowing) {
+                        status.visibility=View.VISIBLE
+                        status.text="Terlalu banyak percobaan. Coba lagi dalam ${(left+999L)/1000L} detik."
+                        submit.isEnabled=false
+                        handler.postDelayed(this,1000L)
+                    } else {
+                        status.visibility=View.GONE
+                        submit.isEnabled=true
+                    }
+                }
+            }
+            submit.setOnClickListener {
+                submit.isEnabled=false
+                lifecycleScope.launch {
+                    val result=AdminPinStore.verify(this@MainActivity,pin.text.toString())
+                    if(!d.isShowing || isFinishing) return@launch
+                    if(result.valid) {
+                        handler.removeCallbacks(updateLockout)
+                        d.dismiss()
+                        initDashboard()
+                        startTvConnections()
+                        startTicker()
+                    } else {
+                        pin.error=if(result.lockedForMs>0L) "Akses dikunci sementara" else "PIN salah"
+                        pin.text?.clear()
+                        updateLockout.run()
+                    }
+                }
+            }
+            d.getButton(-2).setOnClickListener { handler.removeCallbacks(updateLockout); finish() }
+            updateLockout.run()
+        }
+        d.setOnDismissListener { handler.removeCallbacksAndMessages(null) }
         d.show()
     }
 
@@ -2249,13 +2296,33 @@ class MainActivity : AppCompatActivity() {
         val fresh=settingsField(panel,"PIN BARU","Minimal 4 angka","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val confirm=settingsField(panel,"KONFIRMASI PIN BARU","Ulangi PIN baru","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val d=AlertDialog.Builder(this).setTitle("KEAMANAN • PIN KASIR").setView(panel).setPositiveButton("SIMPAN PIN",null).setNegativeButton("BATAL",null).create()
-        d.setOnShowListener{styleDialog(d);d.getButton(-1).setOnClickListener{
-            val value=fresh.text.toString()
-            if(!AdminPinStore.verify(this, old.text.toString())){old.error="PIN lama salah atau sementara terkunci";return@setOnClickListener}
-            if(value.length<4||!value.all{it.isDigit()}){fresh.error="Minimal 4 angka";return@setOnClickListener}
-            if(value!=confirm.text.toString()){confirm.error="PIN tidak sama";return@setOnClickListener}
-            AdminPinStore.setPin(this, value);d.dismiss();Toast.makeText(this,"PIN berhasil diperbarui",Toast.LENGTH_SHORT).show()
-        }};d.show()
+        d.setOnShowListener {
+            styleDialog(d)
+            val save=d.getButton(-1)
+            save.setOnClickListener {
+                val value=fresh.text.toString()
+                if(value.length<4||!value.all{it.isDigit()}){fresh.error="Minimal 4 angka";return@setOnClickListener}
+                if(value!=confirm.text.toString()){confirm.error="PIN tidak sama";return@setOnClickListener}
+                save.isEnabled=false
+                lifecycleScope.launch {
+                    val verified=AdminPinStore.verify(this@MainActivity,old.text.toString())
+                    if(!verified.valid) {
+                        old.error=if(verified.lockedForMs>0L) "Akses dikunci sementara" else "PIN lama salah"
+                        save.isEnabled=true
+                        return@launch
+                    }
+                    try {
+                        AdminPinStore.setPin(this@MainActivity,value)
+                        if(d.isShowing) d.dismiss()
+                        Toast.makeText(this@MainActivity,"PIN berhasil diperbarui",Toast.LENGTH_SHORT).show()
+                    } catch (_: Exception) {
+                        save.isEnabled=true
+                        Toast.makeText(this@MainActivity,"Gagal menyimpan PIN",Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+        d.show()
     }
 
     private fun persistSessions() {
