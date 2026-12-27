@@ -270,6 +270,7 @@ class MainActivity : AppCompatActivity() {
     private val openUnitDialogs = mutableSetOf<String>()
     private val tvVersions = mutableMapOf<Int, String>()
     private val tvOtaStates = mutableMapOf<Int, String>()
+    private val tvStandbyImageVersions = mutableMapOf<Int, Long>()
     private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
     private var pendingBrandingKey = ""
     private val standbyImageServers = mutableListOf<StandbyImageHttpServer>()
@@ -1561,7 +1562,13 @@ class MainActivity : AppCompatActivity() {
                     unit.isOnline = online
                     unit.configSynced = false
                     updateUnitUI(unit)
-                    if (online) sendOverlayStyleToUnit(unitId)
+                    if (online) {
+                        sendOverlayStyleToUnit(unitId)
+                        val desiredImageVersion = getSharedPreferences("tv_config_sync", MODE_PRIVATE).getLong("standbyImageVersion", 0L)
+                        val tvImageVersion = tvStandbyImageVersions[unitId] ?: 0L
+                        if (desiredImageVersion > tvImageVersion) sendStandbyImageToOnlineTvs(setOf(unitId), incrementVersion = false)
+                        else if (desiredImageVersion == 0L && tvImageVersion > 0L) tvConnections.sendResetStandbyImage(unitId)
+                    }
                 }
             },
             { unitId, payload ->
@@ -1591,10 +1598,7 @@ class MainActivity : AppCompatActivity() {
                     if (unit.configVersion > localVersion) {
                         localVersionPrefs.edit().putInt("version", unit.configVersion).apply()
                     }
-                    val desiredImageVersion = localVersionPrefs.getLong("standbyImageVersion", 0L)
-                    val tvImageVersion = info.optLong("standbyImageVersion", 0L)
-                    if (desiredImageVersion > tvImageVersion) sendStandbyImageToOnlineTvs(setOf(unitId), incrementVersion = false)
-                    else if (desiredImageVersion == 0L && tvImageVersion > 0L) tvConnections.sendResetStandbyImage(unitId)
+                    tvStandbyImageVersions[unitId] = info.optLong("standbyImageVersion", 0L)
                     updateUnitUI(unit)
                 }
             },
@@ -1643,6 +1647,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (command == "SET_STANDBY_IMAGE" || command == "RESET_STANDBY_IMAGE") {
                         val success = ack.optBoolean("success", status == "APPLIED" || status == "RESET")
+                        if (success) tvStandbyImageVersions[unitId] = ack.optLong("standbyImageVersion", if (command == "RESET_STANDBY_IMAGE") 0L else getSharedPreferences("tv_config_sync", MODE_PRIVATE).getLong("standbyImageVersion", 0L))
                         Toast.makeText(this,
                             if (success) "Gambar Standby Unit $unitId berhasil diterapkan"
                             else "Gambar Standby Unit $unitId: " + ack.optString("message", status),
