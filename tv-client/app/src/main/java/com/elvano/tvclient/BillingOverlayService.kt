@@ -472,7 +472,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val requestPrefs = getSharedPreferences("standby_image_requests", Context.MODE_PRIVATE)
             val processed = (requestPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
             if (requestId.isBlank() || requestId in processed) {
-                sendStandbyImageAck(connection, requestId, false, "DUPLICATE_REQUEST_IGNORED")
+                sendStandbyImageAck(connection, action, requestId, false, "DUPLICATE_REQUEST_IGNORED")
                 return
             }
             processed.add(requestId)
@@ -491,7 +491,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     )
                 }
                 withContext(Dispatchers.Main) {
-                    sendStandbyImageAck(connection, requestId, result.success, result.code, result.version)
+                    sendStandbyImageAck(connection, action, requestId, result.success, result.code, result.version)
                 }
             }
             return
@@ -861,11 +861,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun sendStandbyImageAck(connection: WebSocket, requestId: String, success: Boolean, code: String, version: Long = 0L) {
+    private fun sendStandbyImageAck(connection: WebSocket, command: String, requestId: String, success: Boolean, code: String, version: Long = 0L) {
         try {
             if (connection.isOpen) connection.send(JSONObject().apply {
                 put("action", "COMMAND_ACK"); put("type", "COMMAND_ACK")
-                put("command", "SET_STANDBY_IMAGE"); put("commandType", "SET_STANDBY_IMAGE")
+                put("command", command); put("commandType", command)
                 put("requestId", requestId); put("unitId", currentUnitId)
                 put("success", success); put("code", code); put("status", code)
                 put("standbyImageVersion", version)
