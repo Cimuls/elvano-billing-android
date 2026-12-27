@@ -7,8 +7,21 @@ local.properties
 **/build/
 *.iml
 .idea/
+.dart_tool/
+.packages
+.pub/
+.flutter-plugins
+.flutter-plugins-dependencies
 
 # Signing material and local secrets
 *.jks
 *.keystore
+key.properties
 secrets.properties
+service-account*.json
+*adminsdk*.json
+.env
+.env.*
+# Recommended for public repositories; keep flavor files local/CI secret.
+google-services.json
+**/google-services.json
