@@ -466,6 +466,36 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (action == "SET_STANDBY_IMAGE" || action == "RESET_STANDBY_IMAGE") {
+            val requestId = json.optString("requestId").trim()
+            val requestPrefs = getSharedPreferences("standby_image_requests", Context.MODE_PRIVATE)
+            val processed = (requestPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
+            if (requestId.isBlank() || requestId in processed) {
+                sendStandbyImageAck(connection, requestId, false, "DUPLICATE_REQUEST_IGNORED")
+                return
+            }
+            processed.add(requestId)
+            while (processed.size > 100) processed.remove(processed.first())
+            requestPrefs.edit().putStringSet("processed", processed).apply()
+            serviceScope.launch(Dispatchers.IO) {
+                val result = if (action == "RESET_STANDBY_IMAGE") {
+                    StandbyImageInstaller.reset(applicationContext)
+                } else {
+                    StandbyImageInstaller.install(
+                        applicationContext,
+                        json.optString("url"),
+                        json.optLong("sizeBytes", -1L),
+                        json.optString("sha256"),
+                        json.optLong("version", 0L)
+                    )
+                }
+                withContext(Dispatchers.Main) {
+                    sendStandbyImageAck(connection, requestId, result.success, result.code, result.version)
+                }
+            }
+            return
+        }
+
         if (action == "HDMI_SWITCH") {
             // Clear only full-screen app-owned surfaces. Keep this ForegroundService,
             // WebSocket host, Room session and timer runnable alive.
@@ -827,6 +857,21 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         } catch (error: Exception) {
             fullScreenSurface = null
             android.util.Log.e("ELVANO_STANDBY", "Unable to launch opaque standby Activity", error)
+        }
+    }
+
+    private fun sendStandbyImageAck(connection: WebSocket, requestId: String, success: Boolean, code: String, version: Long = 0L) {
+        try {
+            if (connection.isOpen) connection.send(JSONObject().apply {
+                put("action", "COMMAND_ACK"); put("type", "COMMAND_ACK")
+                put("command", "SET_STANDBY_IMAGE"); put("commandType", "SET_STANDBY_IMAGE")
+                put("requestId", requestId); put("unitId", currentUnitId)
+                put("success", success); put("code", code); put("status", code)
+                put("standbyImageVersion", version)
+                put("message", if (success) "Gambar Standby diterapkan" else "Gagal memasang gambar Standby: $code")
+            }.toString())
+        } catch (error: Exception) {
+            android.util.Log.w("ELVANO_STANDBY", "Unable to send standby image ACK", error)
         }
     }
 
