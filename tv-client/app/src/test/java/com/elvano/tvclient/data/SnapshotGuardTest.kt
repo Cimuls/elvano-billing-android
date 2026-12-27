@@ -9,7 +9,7 @@ class SnapshotGuardTest {
         start: Long = 1_000L, end: Long? = 3_601_000L, now: Long = 2_000L,
         name: String = "Player"
     ) = SnapshotState(id, "U1", "PAKET", status, start, end, version,
-        tvNowMillis = now, remainingMillis = (end ?: now) - now, customerName = name)
+        tvNowMillis = now, remainingMillis = ((end ?: now) - now).coerceAtLeast(0L), customerName = name)
 
     @Test fun identicalSnapshotIsNoop() {
         val value = snapshot()
@@ -92,6 +92,12 @@ class SnapshotGuardTest {
         val current = snapshot(version = 4).copy(updatedAtMillis = 1L)
         assertEquals(SnapshotDecision.ACCEPT_NOOP_DUPLICATE,
             SnapshotGuard.evaluate(incoming, current, emptySet()))
+    }
+
+    @Test fun higherVersionCanMoveDeadlineEarlierForSameSession() {
+        val current = snapshot(version = 7, end = 3_601_000L)
+        val reduced = snapshot(version = 8, end = 2_701_000L)
+        assertEquals(SnapshotDecision.ACCEPT, SnapshotGuard.evaluate(reduced, current, emptySet()))
     }
 
     @Test fun negativeVersionIsInvalid() {

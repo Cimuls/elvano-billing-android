@@ -53,11 +53,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         @Volatile
         var isRunning: Boolean = false
             private set
+        const val ACTION_UI_VISIBILITY = "com.elvano.tvclient.ACTION_UI_VISIBILITY"
     }
 
     private lateinit var windowManager: WindowManager
-    private var overlayView: View? = null
+    private val serviceHash: Int get() = System.identityHashCode(this)
+    private val overlayView: View? get() = HudOverlayRegistry.currentView()
     private var timerOverlaySuppressed = false
+    @Volatile private var clientInForeground = false
+    private var uiVisibilityReceiver: android.content.BroadcastReceiver? = null
+    private var screenOnReceiver: android.content.BroadcastReceiver? = null
     // One owner for every full-screen surface: standby OR expired lock, never both.
     private enum class FullScreenSurface { STANDBY, LOCK }
     private enum class TvUiState { STANDBY_DISCONNECTED, STANDBY_READY, SESSION_ACTIVE, SESSION_TIME_UP }
@@ -76,6 +81,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var isTimerTest = false
     private val localTimerTestLabel = "Test User"
     private var hudBlinkCritical = false
+    private var lastLoggedHudThreshold = ""
     private var sessionMode = "PAKET"
 
     private lateinit var tvHeader: TextView
@@ -163,6 +169,41 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        clientInForeground = ElvanoTvApplication.startedActivityCount > 0
+        uiVisibilityReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val count = intent?.getIntExtra("startedActivityCount", 0) ?: 0
+                clientInForeground = count > 0
+                mainHandler.post {
+                    if (clientInForeground) {
+                        hideTimerOverlay()
+                        dismissMessageOverlay()
+                    }
+                    if (sessionRestoreCompleted) renderCurrentFullScreenState()
+                }
+            }
+        }
+        val visibilityFilter = android.content.IntentFilter(ACTION_UI_VISIBILITY)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(uiVisibilityReceiver, visibilityFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(uiVisibilityReceiver, visibilityFilter)
+        }
+        screenOnReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_ON) mainHandler.post {
+                    if (hostServer == null) startTvHostServer()
+                    if (sessionRestoreCompleted) renderCurrentFullScreenState()
+                }
+            }
+        }
+        val screenOnFilter = android.content.IntentFilter(Intent.ACTION_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOnReceiver, screenOnFilter, Context.RECEIVER_NOT_EXPORTED)
+        else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenOnReceiver, screenOnFilter)
+        }
         // Promote immediately so Room/TTS/WindowManager initialization cannot delay FGS status.
         startForegroundNotification()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -187,6 +228,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         isRunning = true
+        if (intent?.action == "HOST") {
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putString("last_boot_service_result", "RUNNING")
+                .putLong("last_boot_service_started_at", System.currentTimeMillis()).apply()
+        }
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
         if (intent == null) {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -222,7 +268,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             "HIDE_TIMER_OVERLAY" -> {
                 timerOverlaySuppressed = true
                 // The standby/expired surfaces are also app-owned overlays and must not cover setup.
-                removeOverlayCard()
+                hideTimerOverlay()
                 removeStandbyScreen()
                 removeLock()
             }
@@ -496,19 +542,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "STOP")
+        val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "REDUCE_TIME", "STOP")
         if (sessionCommand) {
             val commandGeneration = ++sessionCommandGeneration
             android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
             // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
             if (action == "START") {
-                // A real session start takes precedence over configuration-screen suppression.
-                // Otherwise a previous HIDE_TIMER_OVERLAY can keep the gameplay HUD hidden.
-                timerOverlaySuppressed = false
+                // Session state is persisted while setup is open, but UI arbitration
+                // keeps every TV-owned surface hidden until the last Activity stops.
                 uiState = TvUiState.SESSION_ACTIVE
                 mainHandler.removeCallbacks(timerRunnable)
                 removeExistingStandbyIfAny()
-                removeOverlayCard()
+                if (clientInForeground || timerOverlaySuppressed) hideTimerOverlay() else removeOverlayCard()
                 sessionStatus = "IDLE"
                 remainingSec = 0L
                 android.util.Log.i("ElvanoSession", "START accepted: suppression cleared; standby removed before persistence/HDMI")
@@ -525,6 +570,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             serviceScope.launch {
                 try {
+                    var reduceOutcome: com.elvano.tvclient.data.ReduceTimeOutcome? = null
                     val state = when (action) {
                         "START" -> sessionRepository.start(
                             currentUnitId,
@@ -542,6 +588,25 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         "SUB_TIME" -> sessionRepository.adjust(
                             currentUnitId, -json.optLong("seconds", 900L).coerceAtLeast(0L)
                         )
+                        "REDUCE_TIME" -> {
+                            val requestId = json.optString("requestId")
+                            val requestPrefs = getSharedPreferences("reduce_time_requests", Context.MODE_PRIVATE)
+                            val processed = (requestPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
+                            if (com.elvano.tvclient.data.ReduceTimeRules.isDuplicateRequest(requestId, processed)) {
+                                reduceOutcome = com.elvano.tvclient.data.ReduceTimeOutcome("DUPLICATE_REQUEST", sessionRepository.current(currentUnitId))
+                            } else {
+                                reduceOutcome = sessionRepository.reduceTime(
+                                    currentUnitId, json.optString("sessionId"), json.optLong("baseVersion", -1L),
+                                    json.optLong("removedSeconds", json.optLong("removedMinutes", 0L) * 60L), requestId
+                                )
+                                if (reduceOutcome?.status in setOf("SAVED", "TIME_UP")) {
+                                    processed.add(requestId)
+                                    while (processed.size > 100) processed.remove(processed.first())
+                                    requestPrefs.edit().putStringSet("processed", processed).apply()
+                                }
+                            }
+                            reduceOutcome?.state
+                        }
                         "STOP" -> sessionRepository.stop(currentUnitId)
                         else -> null
                     }
@@ -564,16 +629,21 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             } catch (_: Exception) { null }
                             if (closing != null) mainHandler.postDelayed({ showMessageOverlay(closing) }, 180L)
                         }
+                        val reduceStatus = reduceOutcome?.status
+                        val commandStatus = reduceStatus ?: if (state != null) "SAVED" else "FAILED"
                         val ack = JSONObject().apply {
                             put("action", "COMMAND_ACK")
                             put("command", action)
-                            put("status", if (state != null) "SAVED" else "FAILED")
+                            put("success", commandStatus in setOf("SAVED", "DUPLICATE_REQUEST", "TIME_UP"))
+                            put("status", commandStatus)
                             put("state", if (action == "STOP") "STANDBY" else state?.status ?: "UNKNOWN")
                             put("remainingMs", if (action == "STOP") 0L else state?.remainingMs() ?: 0L)
                             put("endTimeEpoch", if (action == "STOP") 0L else state?.endAtEpoch ?: 0L)
                             put("unitId", currentUnitId)
                             put("requestId", json.optString("requestId"))
                             put("revision", state?.revision ?: 0L)
+                            put("newVersion", state?.revision ?: 0L)
+                            put("newEndTimeMillis", state?.endAtEpoch ?: 0L)
                             put("receivedAtEpoch", System.currentTimeMillis())
                         }
                         try { if (connection.isOpen) connection.send(ack.toString()) } catch (sendError: Exception) {
@@ -701,23 +771,26 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun renderCurrentFullScreenState() {
-        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
-            (uiState == TvUiState.SESSION_ACTIVE && sessionStatus == "IDLE")) {
-            // Also keep standby hidden while START/STOP persistence is in flight.
-            removeOverlayCard()
+        if (!sessionRestoreCompleted || (uiState == TvUiState.SESSION_ACTIVE && sessionStatus == "IDLE")) {
+            hideTimerOverlay()
             removeExistingStandbyIfAny()
             return
         }
-        when (sessionStatus) {
-            "RUNNING", "PAUSED" -> {
+        when (TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed)) {
+            TvDisplayCoordinator.Surface.NONE -> {
+                hideTimerOverlay()
+                removeExistingStandbyIfAny()
+            }
+            TvDisplayCoordinator.Surface.HUD -> {
                 removeExistingStandbyIfAny()
                 refreshConfiguredOverlay()
             }
-            "EXPIRED" -> {
+            TvDisplayCoordinator.Surface.TIME_UP -> {
                 removeOverlayCard()
                 showLockScreen()
+                if (!clientInForeground && !timerOverlaySuppressed) startAlarm()
             }
-            else -> {
+            TvDisplayCoordinator.Surface.STANDBY -> {
                 removeOverlayCard()
                 showStandbyScreen()
             }
@@ -726,7 +799,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun showStandbyScreen() {
         // One guarded entry point for the new standby surface.
-        if (timerOverlaySuppressed || !sessionRestoreCompleted) return
+        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
+            TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.STANDBY) return
         if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
             sessionStatus == "RUNNING" || sessionStatus == "PAUSED" || sessionStatus == "EXPIRED") return
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -766,29 +840,51 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         removeExistingStandbyIfAny()
     }
 
-    private fun removeOverlayCard() {
+    private fun hideTimerOverlay() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { mainHandler.post { hideTimerOverlay() }; return }
         stopHudBlink()
-        val view = overlayView
-        overlayView = null
-        detachOverlaySafely(view, "Gameplay timer overlay")
+        val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
+        val time = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
+        HudOverlayRegistry.hide(serviceHash, subtitle, time, inApp = clientInForeground)
+    }
+
+    private fun removeOverlayCard() {
+        if (Looper.myLooper() != Looper.getMainLooper()) { mainHandler.post { removeOverlayCard() }; return }
+        stopHudBlink()
+        val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
+        val time = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
+        HudOverlayRegistry.detachAllOverlaysImmediately(serviceHash, "terminal-session-or-service", subtitle, time)
     }
 
     private fun updateHudBlink() {
-        if (overlayView == null || timerOverlaySuppressed || sessionStatus != "RUNNING") {
+        if (overlayView == null || clientInForeground || timerOverlaySuppressed || sessionStatus != "RUNNING") {
             stopHudBlink()
             return
         }
         val warning = isTimerTest || (sessionMode != "OPEN" && remainingSec in 1L..300L)
+        val threshold = when {
+            sessionStatus == "EXPIRED" || remainingSec <= 0L -> "TIME_UP"
+            sessionMode != "OPEN" && remainingSec <= 60L -> "CRITICAL_1M"
+            sessionMode != "OPEN" && remainingSec <= 300L -> "WARNING_5M"
+            else -> "NORMAL"
+        }
+        if (threshold != lastLoggedHudThreshold) {
+            lastLoggedHudThreshold = threshold
+            val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
+            val formatted = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
+            android.util.Log.d("ELVANO_HUD", "threshold=$threshold serviceHash=$serviceHash viewHash=${overlayView?.hashCode()} addViewCount=${HudOverlayRegistry.addCount()} attachedCount=${HudOverlayRegistry.attachedCount()} inApp=$clientInForeground subtitle=$subtitle formattedTime=$formatted")
+        }
         if (!warning) {
             stopHudBlink()
             return
         }
-        val critical = isTimerTest || remainingSec <= 60L
+        val interval = com.elvano.tvclient.data.ReduceTimeRules.blinkIntervalMillis(remainingSec * 1000L)
+        val critical = isTimerTest || interval == 500L
         if (hudBlinkAnimator?.isStarted == true && hudBlinkCritical == critical) return
         stopHudBlink()
         hudBlinkCritical = critical
         val lowAlpha = if (critical) 0.25f else 0.35f
-        val period = if (critical) 500L else 1000L
+        val period = if (isTimerTest) 500L else interval.takeIf { it > 0L } ?: 1000L
         val targets = listOfNotNull(
             overlayView?.findViewWithTag<View>("tv_timer"),
             overlayView?.findViewWithTag<View>("tv_accent_strip"),
@@ -812,15 +908,20 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         hudBlinkAnimator?.cancel()
         hudBlinkAnimator = null
         hudBlinkCritical = false
-        listOf("tv_timer", "tv_accent_strip", "tv_status_dot").forEach { tag ->
+        listOf("tv_timer", "tv_accent_strip", "tv_status_dot", "tv_border").forEach { tag ->
             overlayView?.findViewWithTag<View>(tag)?.alpha = 1f
         }
         overlayView?.foreground?.alpha = 255
+        overlayView?.alpha = 1f
     }
 
     private fun renderConfiguredOverlay() {
-        if (timerOverlaySuppressed) {
-            removeOverlayCard()
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { renderConfiguredOverlay() }
+            return
+        }
+        if (clientInForeground || timerOverlaySuppressed) {
+            hideTimerOverlay()
             return
         }
         val config = TvDisplayConfig.load(this)
@@ -835,22 +936,58 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
             "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
         } else ""
-        val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
-        val card = TvUiComponents.createOverlayCard(
-            this, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
-            paused = sessionStatus == "PAUSED",
-            openBilling = sessionMode == "OPEN",
-            endTimeText = endTimeText
-        )
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            // Respect the saved placement and safe-area offsets instead of forcing top-right.
+        val subtitle = when {
+            sessionStatus == "PAUSED" -> "Waktu jeda"
+            status == "WARNING" -> "Tambah waktu"
+            sessionMode == "OPEN" -> "Waktu jalan"
+            else -> endTimeText.ifBlank { "Waktu tersisa" }
+        }
+        var view = overlayView
+        if (view == null || !view.isAttachedToWindow) {
+            val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+            val candidate = TvUiComponents.createOverlayCard(
+                applicationContext, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
+                paused = sessionStatus == "PAUSED",
+                openBilling = sessionMode == "OPEN",
+                endTimeText = endTimeText
+            )
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                val position = config.overlayPosition.uppercase(Locale.US)
+                gravity = when (position) {
+                    "TOP_LEFT" -> Gravity.TOP or Gravity.START
+                    "TOP_CENTER" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
+                    "BOTTOM_CENTER" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
+                    else -> Gravity.TOP or Gravity.END
+                }
+                val safeX = dp(config.offsetXDp.coerceIn(0, 160))
+                val safeY = dp(config.offsetYDp.coerceIn(0, 160))
+                x = if (position.endsWith("CENTER")) 0 else safeX
+                y = safeY
+            }
+            view = HudOverlayRegistry.attachOnce(this, candidate, params, serviceHash, subtitle, timeText)
+                ?: return
+        }
+        tvHeader = view.findViewWithTag("tv_header")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_header")
+        tvStatus = view.findViewWithTag("tv_status")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_status")
+        tvTimer = view.findViewWithTag("tv_timer")
+            ?: throw IllegalStateException("Gameplay overlay is missing tv_timer")
+        TvUiComponents.updateOverlayCard(view, "UNIT $currentUnitId", timeText, status,
+            paused = sessionStatus == "PAUSED", openBilling = sessionMode == "OPEN", endTimeText = endTimeText)
+        view.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+        val params = view.layoutParams as? WindowManager.LayoutParams
+        if (params != null) {
+            // Existing window is retained; update its placement without creating a second one.
             val position = config.overlayPosition.uppercase(Locale.US)
-            gravity = when (position) {
+            params.gravity = when (position) {
                 "TOP_LEFT" -> Gravity.TOP or Gravity.START
                 "TOP_CENTER" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
@@ -858,21 +995,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
                 else -> Gravity.TOP or Gravity.END
             }
-            val safeX = dp(config.offsetXDp.coerceIn(0, 160))
-            val safeY = dp(config.offsetYDp.coerceIn(0, 160))
-            x = if (position.endsWith("CENTER")) 0 else safeX
-            y = safeY
+            params.x = if (position.endsWith("CENTER")) 0 else dp(config.offsetXDp.coerceIn(0, 160))
+            params.y = dp(config.offsetYDp.coerceIn(0, 160))
+            HudOverlayRegistry.updateLayout(params)
         }
-        removeOverlayCard()
-        overlayView = card
-        tvHeader = card.findViewWithTag("tv_header")
-            ?: throw IllegalStateException("Gameplay overlay is missing tv_header")
-        tvStatus = card.findViewWithTag("tv_status")
-            ?: throw IllegalStateException("Gameplay overlay is missing tv_status")
-        tvTimer = card.findViewWithTag("tv_timer")
-            ?: throw IllegalStateException("Gameplay overlay is missing tv_timer")
-        if (attachOverlaySafely(card, params, "Gameplay timer overlay")) updateHudBlink()
-        else overlayView = null
+        if (view.visibility != View.VISIBLE) HudOverlayRegistry.show(serviceHash, subtitle, timeText, inApp = false)
+        updateHudBlink()
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
@@ -999,6 +1127,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleCommand(rawJson: String) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { handleCommand(rawJson) }
+            return
+        }
         try {
             val json = JSONObject(rawJson)
             when (json.optString("action").ifBlank { json.optString("type") }) {
@@ -1154,7 +1286,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 removeOverlayCard()
                 updateHeader("WAKTU HABIS")
                 showLockScreen()
-                startAlarm()
+                if (!clientInForeground && !timerOverlaySuppressed) startAlarm()
             }
             else -> {
                 remainingSec = 0L
@@ -1363,7 +1495,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showLockScreen() {
-        if (timerOverlaySuppressed || !sessionRestoreCompleted) return
+        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
+            TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.TIME_UP) return
         uiState = TvUiState.SESSION_TIME_UP
         if (fullScreenSurface == FullScreenSurface.LOCK &&
             fullScreenView?.isAttachedToWindow == true) return
@@ -1403,11 +1536,21 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Leaving the TV app for HDMI/Home must not stop the timer engine or WebSocket host.
+        android.util.Log.i("ElvanoSession", "Task removed; keeping sticky billing foreground service alive")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         dismissMessageOverlay()
         unregisterNsdService()
+        uiVisibilityReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) { } }
+        uiVisibilityReceiver = null
+        screenOnReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) { } }
+        screenOnReceiver = null
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
         stopHudBlink()

@@ -4,6 +4,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
+data class ReduceTimeOutcome(val status: String, val state: SessionEntity? = null)
+
 /**
  * TV-local source of truth. Every mutation is serialized and persisted before
  * the caller updates the UI or acknowledges a command.
@@ -155,6 +157,45 @@ class SessionRepository(
         updated
     }
 
+    suspend fun reduceTime(unitId: Int, sessionId: String, baseVersion: Long, removedSeconds: Long, requestId: String): ReduceTimeOutcome = mutex.withLock {
+        if (requestId.isBlank()) return@withLock ReduceTimeOutcome("INVALID_REQUEST")
+        if (requestId in processedReduceRequests) return@withLock ReduceTimeOutcome("DUPLICATE_REQUEST", dao.get(unitId))
+        // Read the persisted row without normalizeExpired: if network latency carried the
+        // deadline past zero, REDUCE_TIME must persist TIME_UP rather than return stale.
+        val old = dao.get(unitId) ?: return@withLock ReduceTimeOutcome("NO_ACTIVE_SESSION")
+        if (old.sessionId != sessionId) return@withLock ReduceTimeOutcome("STALE_SESSION_ID", old)
+        if (old.revision != baseVersion) return@withLock ReduceTimeOutcome("STALE_VERSION", old)
+        if (!old.mode.equals("PAKET", true) || old.status !in setOf("RUNNING", "PAUSED")) {
+            return@withLock ReduceTimeOutcome("INVALID_STATE", old)
+        }
+        val removeMs = removedSeconds.coerceAtLeast(0L).coerceAtMost(MAX_SESSION_SECONDS) * 1000L
+        if (removeMs <= 0L) return@withLock ReduceTimeOutcome("INVALID_DURATION", old)
+        val now = System.currentTimeMillis()
+        val remaining = if (old.status == "PAUSED") old.pausedRemainingMs else (old.endAtEpoch - now).coerceAtLeast(0L)
+        val newRemaining = remaining - removeMs
+        if (newRemaining <= 0L) {
+            val expired = old.copy(status = "EXPIRED", endAtEpoch = now, pausedRemainingMs = 0L,
+                totalDurationMs = (old.totalDurationMs - removeMs).coerceAtLeast(0L),
+                updatedAtEpoch = now, revision = old.revision + 1L)
+            dao.upsert(expired)
+            processedReduceRequests.add(requestId)
+            return@withLock ReduceTimeOutcome("TIME_UP", expired)
+        }
+        if (!ReduceTimeRules.canReduce(remaining, removeMs)) {
+            return@withLock ReduceTimeOutcome("INSUFFICIENT_TIME", old)
+        }
+        val updated = old.copy(
+            endAtEpoch = if (old.status == "RUNNING") old.endAtEpoch - removeMs else old.endAtEpoch,
+            pausedRemainingMs = if (old.status == "PAUSED") newRemaining else old.pausedRemainingMs,
+            totalDurationMs = (old.totalDurationMs - removeMs).coerceAtLeast(0L),
+            updatedAtEpoch = now,
+            revision = old.revision + 1L
+        )
+        dao.upsert(updated)
+        processedReduceRequests.add(requestId)
+        ReduceTimeOutcome("SAVED", updated)
+    }
+
     suspend fun stop(unitId: Int): SessionEntity? = mutex.withLock {
         val old = dao.get(unitId) ?: return@withLock null
         val now = System.currentTimeMillis()
@@ -183,7 +224,10 @@ class SessionRepository(
         return expired
     }
 
+    private val processedReduceRequests = mutableSetOf<String>()
+
     companion object {
+        private const val MIN_REMAINING_AFTER_REDUCTION_MS = 60_000L
         private const val MAX_SESSION_SECONDS = 7L * 24L * 60L * 60L
     }
 }

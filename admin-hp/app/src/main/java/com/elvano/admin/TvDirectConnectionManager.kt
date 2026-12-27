@@ -228,7 +228,7 @@ class TvDirectConnectionManager(
 
     fun sendAction(
         id: Int, action: String, customerName: String = "", seconds: Long = 0L,
-        mode: String = "PAKET", startTimeMillis: Long = 0L
+        mode: String = "PAKET", startTimeMillis: Long = 0L, sessionId: String = ""
     ): Boolean {
         // Keep the wire command aligned with BillingOverlayService.handleHostCommand().
         val command = action
@@ -241,6 +241,7 @@ class TvDirectConnectionManager(
             if (action == "START") {
                 put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
                 if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
+                if (sessionId.isNotBlank()) put("sessionId", sessionId)
             }
         }
         if (!send(id, payload)) return false
@@ -257,6 +258,19 @@ class TvDirectConnectionManager(
         Log.i(TAG, "TX command=$command unit=$id requestId=$requestId")
         return true
     }
+
+    fun sendReduceTime(
+        id: Int, requestId: String, sessionId: String, baseVersion: Long,
+        removedSeconds: Long, newEndTimeMillis: Long, removedCost: Long,
+        newTotalCost: Long, newVersion: Long, updatedAtMillis: Long
+    ): Boolean = send(id, JSONObject().apply {
+        put("action", "REDUCE_TIME"); put("type", "REDUCE_TIME"); put("protocolVersion", 2)
+        put("unitId", id); put("requestId", requestId); put("sessionId", sessionId)
+        put("baseVersion", baseVersion); put("removedSeconds", removedSeconds)
+        put("newEndTimeMillis", newEndTimeMillis); put("removedCost", removedCost.coerceAtLeast(0L))
+        put("newTotalCost", newTotalCost.coerceAtLeast(0L)); put("newVersion", newVersion)
+        put("updatedAtMillis", updatedAtMillis)
+    })
 
     fun sendOtaUpdate(id: Int, manifestUrl: String): Boolean {
         if (!manifestUrl.startsWith("https://github.com/")) return false
