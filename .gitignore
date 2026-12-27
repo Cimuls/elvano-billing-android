@@ -22,6 +22,5 @@ service-account*.json
 *adminsdk*.json
 .env
 .env.*
-# Recommended for public repositories; keep flavor files local/CI secret.
 google-services.json
 **/google-services.json
