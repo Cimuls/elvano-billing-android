@@ -95,10 +95,8 @@ class ElvanoStandbyActivity : Activity() {
     private fun renderImage() {
         val file = File(filesDir, "custom_standby/screen_standby.webp")
         if (!file.isFile || file.length() !in 1..1_000_000L) {
-            image.setImageDrawable(null)
-            val defaultId = resources.getIdentifier("screen_standby", "drawable", packageName)
-            if (defaultId != 0) image.setImageResource(defaultId)
-            else image.setBackgroundColor(0xFF080B12.toInt())
+            if (file.exists()) file.delete()
+            showDefaultImage()
             return
         }
         try {
@@ -107,30 +105,36 @@ class ElvanoStandbyActivity : Activity() {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
                 bounds.outWidth > 1920 || bounds.outHeight > 1080) {
                 file.delete()
-                image.setImageDrawable(null)
-                image.setBackgroundColor(0xFF080B12.toInt())
+                showDefaultImage()
                 return
             }
             val sample = maxOf(1, maxOf(bounds.outWidth / 1920, bounds.outHeight / 1080))
             val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
                 inSampleSize = sample
-                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                inPreferredConfig = Bitmap.Config.RGB_565
             })
             if (bitmap == null) {
                 file.delete()
-                image.setImageDrawable(null)
-                image.setBackgroundColor(0xFF080B12.toInt())
+                showDefaultImage()
             } else {
-                image.setBackgroundColor(0xFF080B12.toInt())
                 val previous = currentBitmap
                 currentBitmap = bitmap
+                image.setBackgroundColor(0xFF080B12.toInt())
                 image.setImageBitmap(bitmap)
                 if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
             }
         } catch (_: Exception) {
             file.delete()
-            image.setImageDrawable(null)
-            image.setBackgroundColor(0xFF080B12.toInt())
+            showDefaultImage()
         }
+    }
+
+    private fun showDefaultImage() {
+        image.setImageDrawable(null)
+        currentBitmap?.takeIf { !it.isRecycled }?.recycle()
+        currentBitmap = null
+        val defaultId = resources.getIdentifier("screen_standby", "drawable", packageName)
+        if (defaultId != 0) image.setImageResource(defaultId)
+        else image.setBackgroundColor(0xFF080B12.toInt())
     }
 }
