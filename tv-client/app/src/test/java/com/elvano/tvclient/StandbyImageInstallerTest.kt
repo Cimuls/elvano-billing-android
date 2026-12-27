@@ -17,26 +17,16 @@ class StandbyImageInstallerTest {
     }
 
     @Test fun invalidMetadataIsRejectedBeforeAnyNetworkOrStorageAccess() {
-        val result = StandbyImageInstaller.install(
-            context = null as android.content.Context,
-            urlText = "http://192.168.1.10:9000/image",
-            expectedSize = 0L,
-            expectedSha256 = "deadbeef",
-            version = 1L
-        )
-        assertFalse(result.success)
-        assertEquals("INVALID_METADATA", result.code)
+        assertEquals("INVALID_METADATA",
+            StandbyImageInstaller.validateRequest("http://192.168.1.10:9000/image", 0L, 1L))
+        assertEquals("INVALID_METADATA",
+            StandbyImageInstaller.validateRequest("http://192.168.1.10:9000/image", 100L, 0L))
     }
 
     @Test fun resetUrlCannotEscapePrivateLan() {
-        val result = StandbyImageInstaller.install(
-            context = null as android.content.Context,
-            urlText = "http://example.com/image",
-            expectedSize = 10L,
-            expectedSha256 = "00",
-            version = 1L
-        )
-        assertFalse(result.success)
-        assertEquals("URL_NOT_LAN", result.code)
+        assertEquals("URL_NOT_LAN",
+            StandbyImageInstaller.validateRequest("http://example.com/image", 10L, 1L))
+        assertEquals("INVALID_URL",
+            StandbyImageInstaller.validateRequest("not-a-url", 10L, 1L))
     }
 }
