@@ -176,6 +176,10 @@ class MainActivity : AppCompatActivity() {
                 topMargin = if (index == 0) 0 else dp(5)
             })
         }
+        readiness.addView(label(
+            "Catatan: TV box/OEM seperti Hisilicon atau Laiwan mungkin perlu whitelist Autostart dan izin berjalan di latar belakang dari Pengaturan Pabrik.",
+            9f, C.MUTED, false
+        ), LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(4) })
         box.addView(readiness, LinearLayout.LayoutParams(-1, 0, 0.48f))
         return box
     }

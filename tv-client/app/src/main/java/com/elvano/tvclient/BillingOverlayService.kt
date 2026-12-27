@@ -1477,6 +1477,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Leaving the TV app for HDMI/Home must not stop the timer engine or WebSocket host.
+        android.util.Log.i("ElvanoSession", "Task removed; keeping sticky billing foreground service alive")
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
