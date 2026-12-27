@@ -140,6 +140,7 @@ class TvDirectConnectionManager(
             put("requestId", "pair-$unitId-" + java.util.UUID.randomUUID())
         }
         if (paired) {
+            authorizedPairingUnits.remove(unitId)
             pair.put("proof", TvSocketAuth.sign(authToken, challenge, pair))
         } else {
             if (!authorizedPairingUnits.remove(unitId)) {
