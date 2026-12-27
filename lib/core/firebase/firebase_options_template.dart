@@ -1,10 +1,15 @@
-// Safe documentation template. Never put real credentials in this file.
-// FlutterFire CLI generates firebase_options_admin.dart and firebase_options_tv.dart.
+// Safe flavor selector template. The two files below are replaced by FlutterFire CLI.
+// Generated FirebaseOptions carry the flavor-specific apiKey, appId and databaseURL.
+import 'package:firebase_core/firebase_core.dart';
 import '../../app/app_mode.dart';
+import 'firebase_options_admin.dart' as admin;
+import 'firebase_options_tv.dart' as tv;
 
-class FirebaseOptionsTemplate {
-  static String outputFileForMode(AppMode mode) => switch (mode) {
-    AppMode.admin => 'lib/core/firebase/firebase_options_admin.dart',
-    AppMode.tv => 'lib/core/firebase/firebase_options_tv.dart',
+class DefaultFirebaseOptionsTemplate {
+  static FirebaseOptions forMode(AppMode mode) => switch (mode) {
+    AppMode.admin => admin.DefaultFirebaseOptions.currentPlatform,
+    AppMode.tv => tv.DefaultFirebaseOptions.currentPlatform,
   };
+
+  static String? databaseUrlForMode(AppMode mode) => forMode(mode).databaseURL;
 }
