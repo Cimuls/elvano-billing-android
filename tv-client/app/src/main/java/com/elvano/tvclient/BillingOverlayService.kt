@@ -166,7 +166,19 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         // Promote immediately so Room/TTS/WindowManager initialization cannot delay FGS status.
         startForegroundNotification()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        sessionRepository = SessionRepository(ElvanoSessionDatabase.get(this).sessionDao())
+        sessionRepository = SessionRepository(
+            ElvanoSessionDatabase.get(this).sessionDao(),
+            terminalTombstones = {
+                getSharedPreferences("session_snapshot_guard", Context.MODE_PRIVATE)
+                    .getStringSet("terminal_tombstones", emptySet()) ?: emptySet()
+            },
+            onTerminalSession = { sessionId ->
+                val prefs = getSharedPreferences("session_snapshot_guard", Context.MODE_PRIVATE)
+                val saved = (prefs.getStringSet("terminal_tombstones", emptySet()) ?: emptySet()).toMutableSet()
+                saved.add(sessionId)
+                prefs.edit().putStringSet("terminal_tombstones", saved).apply()
+            }
+        )
         tts = TextToSpeech(this, this)
         tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
         // Do not attach standby in onCreate: the caller may be opening device configuration.

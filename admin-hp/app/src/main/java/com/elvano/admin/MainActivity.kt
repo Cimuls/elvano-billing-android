@@ -1356,37 +1356,166 @@ class MainActivity : AppCompatActivity() {
      * The TV's Room database is the source of truth for its live session.
      * On reconnect, replace the cashier's cached timer with the persisted TV state.
      */
+    private fun snapshotStateFromPayload(unitId: Int, payload: JSONObject): SnapshotState? {
+        val session = payload.optJSONObject("session") ?: return null
+        val rawSessionId = payload.optString("sessionId").takeIf { it.isNotBlank() && it != "null" }
+            ?: session.optString("sessionId").takeIf { it.isNotBlank() && it != "null" }
+            ?: return null
+        val unitValue = payload.optString("unitId", "U$unitId").let {
+            if (it.startsWith("U")) it else "U$it"
+        }
+        val mode = payload.optString("mode", session.optString("mode", "PAKET"))
+        val status = payload.optString("status").ifBlank {
+            when (session.optString("status", "IDLE")) {
+                "RUNNING" -> "ACTIVE"
+                "EXPIRED" -> "TIME_UP"
+                "IDLE" -> "COMPLETED"
+                else -> session.optString("status", "IDLE")
+            }
+        }
+        val end = if (payload.has("endTimeMillis") && !payload.isNull("endTimeMillis")) {
+            payload.optLong("endTimeMillis")
+        } else {
+            session.optLong("endAtEpoch", 0L).takeIf { it > 0L }
+        }
+        return SnapshotState(
+            sessionId = rawSessionId,
+            unitId = unitValue,
+            mode = mode,
+            status = status,
+            startTimeMillis = payload.optLong("startTimeMillis", session.optLong("startedAtEpoch", 0L)),
+            endTimeMillis = end,
+            version = payload.optLong("version", session.optLong("revision", -1L)),
+            updatedAtMillis = payload.optLong("updatedAtMillis", session.optLong("updatedAtEpoch", 0L)),
+            tvNowMillis = payload.optLong("tvNowMillis", payload.optLong("serverTimeEpoch", 0L)),
+            remainingMillis = payload.optLong("remainingMillis", session.optLong("remainingMs", 0L)),
+            accumulatedPausedMillis = payload.optLong("accumulatedPausedMillis", session.optLong("accumulatedPausedMillis", 0L)),
+            pausedAtMillis = payload.optLong("pausedAtMillis", session.optLong("pausedAtEpoch", 0L)).takeIf { it > 0L },
+            customerName = payload.optString("customerName", session.optString("customerName", ""))
+        )
+    }
+
+    private fun readSavedSnapshotState(unitId: Int, prefs: android.content.SharedPreferences): SnapshotState? {
+        val id = prefs.getString("unit_${unitId}_session_id", "").orEmpty()
+        if (id.isBlank()) return null
+        val end = prefs.getLong("unit_${unitId}_end", -1L).takeIf { it >= 0L }
+        return SnapshotState(
+            sessionId = id,
+            unitId = "U$unitId",
+            mode = prefs.getString("unit_${unitId}_mode", "PAKET").orEmpty(),
+            status = prefs.getString("unit_${unitId}_status", "IDLE").orEmpty(),
+            startTimeMillis = prefs.getLong("unit_${unitId}_start", 0L),
+            endTimeMillis = end,
+            version = prefs.getLong("unit_${unitId}_version", -1L),
+            updatedAtMillis = prefs.getLong("unit_${unitId}_updated_at", 0L),
+            tvNowMillis = prefs.getLong("unit_${unitId}_tv_now", 0L),
+            remainingMillis = prefs.getLong("unit_${unitId}_remaining", 0L),
+            accumulatedPausedMillis = prefs.getLong("unit_${unitId}_paused_total", 0L),
+            pausedAtMillis = prefs.getLong("unit_${unitId}_paused_at", 0L).takeIf { it > 0L },
+            customerName = prefs.getString("unit_${unitId}_customer", "").orEmpty()
+        )
+    }
+
+    private fun persistAcceptedSnapshot(state: SnapshotState, prefs: android.content.SharedPreferences) {
+        val id = state.unitId.removePrefix("U").toIntOrNull() ?: return
+        prefs.edit()
+            .putString("unit_${id}_session_id", state.sessionId)
+            .putString("unit_${id}_mode", state.mode)
+            .putString("unit_${id}_status", state.status)
+            .putLong("unit_${id}_start", state.startTimeMillis)
+            .putLong("unit_${id}_end", state.endTimeMillis ?: -1L)
+            .putLong("unit_${id}_version", state.version)
+            .putLong("unit_${id}_updated_at", state.updatedAtMillis)
+            .putLong("unit_${id}_tv_now", state.tvNowMillis)
+            .putLong("unit_${id}_remaining", state.remainingMillis)
+            .putLong("unit_${id}_paused_total", state.accumulatedPausedMillis)
+            .putLong("unit_${id}_paused_at", state.pausedAtMillis ?: 0L)
+            .putString("unit_${id}_customer", state.customerName)
+            .apply()
+    }
+
+    private fun rememberTerminalTombstone(sessionId: String, status: String) {
+        if (sessionId.isBlank()) return
+        val prefs = getSharedPreferences("tv_snapshot_sync", MODE_PRIVATE)
+        val tombstones = (prefs.getStringSet("terminal_tombstones", emptySet()) ?: emptySet()).toMutableSet()
+        tombstones.add(sessionId)
+        prefs.edit().putStringSet("terminal_tombstones", tombstones).apply()
+        android.util.Log.i("ElvanoSnapshotGuard", "Tombstone saved session=$sessionId status=$status")
+    }
+
     private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
         val unit = units.firstOrNull { it.id == unitId } ?: return
-        val isActiveSnapshot = payload.optString("action") == "ACTIVE_SESSION_SNAPSHOT"
-        if (isActiveSnapshot) {
-            // TV revision is monotonic within a unit; updatedAtMillis also protects
-            // against delayed packets from a previous session after a new START.
+        val snapshotEvent = payload.optString("action") in setOf("ACTIVE_SESSION_SNAPSHOT", "SESSION_SYNC")
+        var clampIncomingSessionToTimeUp = false
+        var acceptedTerminalSessionId: String? = null
+        var acceptedTerminalStatus = ""
+        if (snapshotEvent) {
             val syncPrefs = getSharedPreferences("tv_snapshot_sync", MODE_PRIVATE)
-            val incomingSessionId = payload.optString("sessionId").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-            val incomingVersion = payload.optLong("version", -1L)
-            val incomingUpdatedAt = payload.optLong("updatedAtMillis", 0L)
-            val savedSessionId = syncPrefs.getString("unit_${unitId}_session_id", "").orEmpty()
-            val savedVersion = syncPrefs.getLong("unit_${unitId}_version", -1L)
-            val savedUpdatedAt = syncPrefs.getLong("unit_${unitId}_updated_at", 0L)
-            if (incomingUpdatedAt > 0L && savedUpdatedAt > 0L && incomingUpdatedAt < savedUpdatedAt) return
-            if (incomingSessionId == savedSessionId && incomingVersion >= 0L && savedVersion > incomingVersion) return
-            syncPrefs.edit()
-                .putString("unit_${unitId}_session_id", incomingSessionId)
-                .putLong("unit_${unitId}_version", incomingVersion)
-                .putLong("unit_${unitId}_updated_at", incomingUpdatedAt)
-                .apply()
+            val incoming = snapshotStateFromPayload(unitId, payload) ?: return
+            val current = readSavedSnapshotState(unitId, syncPrefs) ?: unit.takeIf {
+                it.isRunning && it.sessionId.isNotBlank() && it.startTimeMillis > 0L
+            }?.let {
+                SnapshotState(
+                    sessionId = it.sessionId,
+                    unitId = "U$unitId",
+                    mode = it.mode,
+                    status = if (it.isPaused) "PAUSED" else "ACTIVE",
+                    startTimeMillis = it.startTimeMillis,
+                    endTimeMillis = it.endAtMillis.takeIf { end -> it.mode != "OPEN" && end > 0L },
+                    version = syncPrefs.getLong("unit_${unitId}_version", 0L).coerceAtLeast(0L),
+                    tvNowMillis = incoming.tvNowMillis,
+                    remainingMillis = it.remainingSec.coerceAtLeast(0L) * 1000L,
+                    accumulatedPausedMillis = it.accumulatedPausedMillis,
+                    pausedAtMillis = it.pausedAtMillis.takeIf { paused -> paused > 0L },
+                    customerName = it.customerName
+                )
+            }
+            // A locally running HP session is an explicit unit claim. A terminal packet
+            // for another session must never clear or finalize that newer local session.
+            if (unit.isRunning && unit.sessionId.isNotBlank() && unit.sessionId != incoming.sessionId) {
+                android.util.Log.w("ElvanoSnapshotGuard", "reject mismatched session for running unit=$unitId")
+                return
+            }
+            val tombstones = syncPrefs.getStringSet("terminal_tombstones", emptySet()) ?: emptySet()
+            val decision = SnapshotGuard.evaluate(
+                incoming, current, tombstones, trustedNowMillis = System.currentTimeMillis()
+            )
+            android.util.Log.i(
+                "ElvanoSnapshotGuard",
+                "unit=$unitId session=${incoming.sessionId} version=${incoming.version} decision=$decision"
+            )
+            when (decision) {
+                SnapshotDecision.ACCEPT_NOOP_DUPLICATE -> return
+                SnapshotDecision.ACCEPT -> persistAcceptedSnapshot(incoming, syncPrefs)
+                SnapshotDecision.CLAMP_TO_TIME_UP -> {
+                    persistAcceptedSnapshot(incoming, syncPrefs)
+                    clampIncomingSessionToTimeUp = true
+                }
+                SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN,
+                SnapshotDecision.REJECT_TERMINAL_TOMBSTONE,
+                SnapshotDecision.REJECT_STALE_VERSION,
+                SnapshotDecision.REJECT_TIE_LOST,
+                SnapshotDecision.REJECT_UNIT_SUPERSEDED,
+                SnapshotDecision.REJECT_INVALID_PAYLOAD -> return
+            }
+            if (incoming.status.uppercase() in setOf("COMPLETED", "CANCELLED", "TRANSFERRED")) {
+                acceptedTerminalSessionId = incoming.sessionId
+                acceptedTerminalStatus = incoming.status.uppercase()
+            }
         }
         var session = payload.optJSONObject("session")
-        if (payload.optString("action") == "ACTIVE_SESSION_SNAPSHOT") {
-            val tvNow = payload.optLong("tvNowMillis", 0L)
-            if (tvNow > 0L && session != null) {
+        if (snapshotEvent && session != null) {
+            val tvNow = payload.optLong("tvNowMillis", payload.optLong("serverTimeEpoch", 0L))
+            if (tvNow > 0L) {
                 val offset = System.currentTimeMillis() - tvNow
                 session = JSONObject(session.toString()).apply {
                     put("startedAtEpoch", optLong("startedAtEpoch", 0L) + offset)
                     if (optLong("endAtEpoch", 0L) > 0L) put("endAtEpoch", optLong("endAtEpoch") + offset)
                     if (optLong("pausedAtEpoch", 0L) > 0L) put("pausedAtEpoch", optLong("pausedAtEpoch") + offset)
                 }
+            }
+            if (clampIncomingSessionToTimeUp) {
+                session = JSONObject(session.toString()).put("status", "EXPIRED").put("remainingMs", 0L)
             }
         }
         if (session == null) {
@@ -1447,6 +1576,20 @@ class MainActivity : AppCompatActivity() {
                     unit.endAtMillis = 0L
                 }
                 else -> {
+                    val terminalId = acceptedTerminalSessionId
+                    if (terminalId != null) {
+                        if (unit.isRunning && unit.sessionId != terminalId) return
+                        if (unit.isRunning && unit.sessionId == terminalId) {
+                            val reason = when (acceptedTerminalStatus) {
+                                "CANCELLED" -> "Sesi dibatalkan"
+                                "TRANSFERRED" -> "Sesi dipindahkan"
+                                else -> "Sesi selesai"
+                            }
+                            completeSessionStop(unit, reason)
+                            return
+                        }
+                        rememberTerminalTombstone(terminalId, acceptedTerminalStatus)
+                    }
                     unit.isRunning = false
                     unit.isPaused = false
                     unit.hasExpired = false
@@ -1983,6 +2126,7 @@ class MainActivity : AppCompatActivity() {
     private fun completeSessionStop(unit: UnitState, reason: String) {
         if (!unit.isRunning) return
         val price = calculatePrice(unit) + unit.fnbTotal
+        if (unit.sessionId.isNotBlank()) rememberTerminalTombstone(unit.sessionId, if (reason == "Waktu habis") "COMPLETED" else "COMPLETED")
         if (unit.sessionId.isBlank()) {
             unit.sessionId = "legacy-${unit.id}-${unit.startTimeMillis}-${unit.endAtMillis}-${unit.billedSec}"
         }
