@@ -26,6 +26,7 @@ class HdmiSettingsActivity : Activity() {
  private lateinit var status:TextView
  private lateinit var raw:LinearLayout
  private lateinit var packages:TextView
+ private lateinit var activities:TextView
  private lateinit var log:TextView
  private var inputs:List<HdmiInput> = emptyList()
  override fun onCreate(savedInstanceState:Bundle?){
@@ -46,6 +47,7 @@ class HdmiSettingsActivity : Activity() {
   root.addView(button("REFRESH DIAGNOSTIK"){refresh()},params(48))
   root.addView(label("RAW TvInputManager.tvInputList"));raw=LinearLayout(this).apply{orientation=1};root.addView(raw)
   root.addView(label("PACKAGE LIVE TV / TvInput / SOURCE / HDMI"));packages=body();root.addView(packages)
+  root.addView(label("ACTIVITY OEM TERDETEKSI • KOMPONEN YANG BISA DIBUKA"));activities=body().apply{setTextIsSelectable(true)};root.addView(activities)
   root.addView(label("LOG HDMI TERAKHIR • URI / INTENT / EXCEPTION",14f,Color.rgb(255,117,24)));log=body().apply{setTextIsSelectable(true)};root.addView(log)
   root.addView(button("KEMBALI"){finish()},params(50))
   setContentView(ScrollView(this).apply{isFillViewport=true;addView(root)})
@@ -71,6 +73,7 @@ class HdmiSettingsActivity : Activity() {
    card.addView(row);raw.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
   }
   packages.text=if(d.candidatePackages.isEmpty())"Tidak ada package kandidat terlihat. Package visibility Android 11+ dapat membatasi daftar." else d.candidatePackages.joinToString("\n")
+  activities.text=if(d.candidateActivities.isEmpty())"Tidak ditemukan Activity OEM yang exported." else d.candidateActivities.joinToString("\n")
   refreshLog()
  }
  private fun refreshLog(){log.text=c.lastDiagnosticLog()}
