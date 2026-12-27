@@ -1647,7 +1647,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         fullScreenSurface = FullScreenSurface.LOCK
         try {
             startActivity(Intent(this, TimeUpActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                addFlags(TimeUpLaunchPolicy.FLAGS)
                 putExtra(TimeUpActivity.EXTRA_UNIT_ID, currentUnitId)
                 putExtra(TimeUpActivity.EXTRA_SUMMARY, summary)
             })
