@@ -2009,6 +2009,14 @@ class MainActivity : AppCompatActivity() {
                 actionLabel = "Reset"
                 actionFill = ElvanoTheme.Danger
             }
+            unit.isPaused -> {
+                statusLabel = "JEDA"
+                statusText = Color.WHITE
+                statusFill = ElvanoTheme.BgAlternative
+                border = ElvanoTheme.ElectricBlue
+                actionLabel = "Lanjutkan"
+                actionFill = ElvanoTheme.ElectricBlue
+            }
             unit.isRunning && unit.mode != "OPEN" && seconds <= 300L -> {
                 statusLabel = "SEGERA HABIS"
                 statusText = ElvanoTheme.OnAccent
