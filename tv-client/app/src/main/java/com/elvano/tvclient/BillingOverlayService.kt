@@ -39,6 +39,7 @@ import java.util.Locale
 import com.elvano.tvclient.data.ElvanoSessionDatabase
 import com.elvano.tvclient.data.SessionEntity
 import com.elvano.tvclient.data.SessionRepository
+import com.elvano.tvclient.data.ActiveSessionSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
