@@ -2089,7 +2089,7 @@ class MainActivity : AppCompatActivity() {
         val key = "options-${unit.id}"
         if (!openUnitDialogs.add(key)) return
         val choices = if (!unit.isOnline) {
-            mutableListOf("Buka TV Client", "Buka Konfigurasi TV", "Scan QR Pairing", "Input IP Manual").apply {
+            mutableListOf("Buka TV Client", "Scan QR Pairing", "Input IP Manual").apply {
                 val ip = getSharedPreferences("tv_connections", MODE_PRIVATE)
                     .getString("unit_${unit.id}_ip", "").orEmpty()
                 if (ip.isNotBlank()) add("Coba Sambungkan Ulang")
@@ -2097,7 +2097,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             mutableListOf(
                 "Buka TV Client",
-                "Buka Konfigurasi TV",
                 "Kirim Pesan ke TV",
                 "Sinkronkan Pengaturan / Refresh Koneksi",
                 "Pairing Ulang • Scan QR",
@@ -2112,7 +2111,6 @@ class MainActivity : AppCompatActivity() {
                 d.dismiss()
                 when (selected) {
                     "Buka TV Client" -> requestOpenTvClient(unit, "MAIN")
-                    "Buka Konfigurasi TV" -> requestOpenTvClient(unit, "CONFIG")
                     "Kirim Pesan ke TV" -> showTvMessageDialog(unit)
                     "Sinkronkan Pengaturan / Refresh Koneksi" -> {
                         tvConnections.requestSync(unit.id)
@@ -2455,9 +2453,6 @@ class MainActivity : AppCompatActivity() {
         root.addView(actionButton("BUKA TV CLIENT", ElvanoTheme.ElectricBlue) {
             requestOpenTvClient(unit, "MAIN"); dialog.dismiss()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
-        root.addView(actionButton("BUKA KONFIGURASI TV", ElvanoTheme.BgAlternative) {
-            requestOpenTvClient(unit, "CONFIG"); dialog.dismiss()
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         root.addView(text("TAMBAH WAKTU", 11f, ElvanoTheme.TextSecondary, true))
         val extend = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(900L to "+15m", 1800L to "+30m", 3600L to "+1j").forEach { (seconds, label) ->
