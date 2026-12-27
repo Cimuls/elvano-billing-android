@@ -1477,7 +1477,9 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             val tombstones = syncPrefs.getStringSet("terminal_tombstones", emptySet()) ?: emptySet()
-            val decision = SnapshotGuard.evaluate(incoming, current, tombstones)
+            val decision = SnapshotGuard.evaluate(
+                incoming, current, tombstones, trustedNowMillis = System.currentTimeMillis()
+            )
             android.util.Log.i(
                 "ElvanoSnapshotGuard",
                 "unit=$unitId session=${incoming.sessionId} version=${incoming.version} decision=$decision"
