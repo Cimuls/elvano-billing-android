@@ -471,7 +471,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val requestId = json.optString("requestId").trim()
             val requestPrefs = getSharedPreferences("standby_image_requests", Context.MODE_PRIVATE)
             val processed = (requestPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
-            if (requestId.isBlank() || requestId in processed) {
+            if (StandbyImageInstaller.isDuplicateRequest(requestId, processed)) {
                 sendStandbyImageAck(connection, action, requestId, false, "DUPLICATE_REQUEST_IGNORED")
                 return
             }
