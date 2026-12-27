@@ -269,7 +269,6 @@ class TvDirectConnectionManager(
             put("requestId", requestId); put("unitId", id)
             put("targetScreen", target); put("timestampMillis", System.currentTimeMillis())
         }
-        if (!send(id, payload)) return false
         val timeout = Runnable {
             commandTimeouts.remove(requestId)
             onCommandAck(id, JSONObject().apply {
@@ -281,6 +280,11 @@ class TvDirectConnectionManager(
         }
         commandTimeouts[requestId] = timeout
         handler.postDelayed(timeout, 5000L)
+        if (!send(id, payload)) {
+            commandTimeouts.remove(requestId)
+            handler.removeCallbacks(timeout)
+            return false
+        }
         Log.i(TAG, "TX command=" + command + " unit=" + id + " requestId=" + requestId + " target=" + target)
         return true
     }

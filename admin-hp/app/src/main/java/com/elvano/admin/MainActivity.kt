@@ -1907,14 +1907,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestOpenTvClient(unit: UnitState, targetScreen: String) {
-        if (!unit.isOnline || !tvConnections.isUnitOnline(unit.id)) {
-            Toast.makeText(this, "TV sedang offline / belum terhubung", Toast.LENGTH_LONG).show()
-            return
-        }
+        val online = unit.isOnline && tvConnections.isUnitOnline(unit.id)
         val now = System.currentTimeMillis()
         val last = lastOpenTvClientRequestAt[unit.id] ?: 0L
         val elapsed = if (last == 0L) 1500L else now - last
-        if (!OpenTvClientRequestPolicy.canSend(true, unit.id in pendingOpenTvClientUnits, elapsed)) return
+        if (!online) {
+            Toast.makeText(this, "TV sedang offline / belum terhubung", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!OpenTvClientRequestPolicy.canSend(online, unit.id in pendingOpenTvClientUnits, elapsed)) return
         pendingOpenTvClientUnits.add(unit.id)
         lastOpenTvClientRequestAt[unit.id] = now
         if (tvConnections.sendOpenTvClient(unit.id, targetScreen)) {
