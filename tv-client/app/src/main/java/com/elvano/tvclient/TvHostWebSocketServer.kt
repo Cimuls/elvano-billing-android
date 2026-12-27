@@ -6,6 +6,10 @@ import org.java_websocket.handshake.ClientHandshake
 import org.java_websocket.server.WebSocketServer
 import org.json.JSONObject
 import java.net.InetSocketAddress
+import android.util.Base64
+import java.security.SecureRandom
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Inbound command endpoint for one Android TV.
@@ -21,8 +25,30 @@ class TvHostWebSocketServer(
     private val versionNameProvider: () -> String = { "unknown" },
     private val versionCodeProvider: () -> Long = { 0L },
     private val onCommand: (WebSocket, String) -> Unit,
-    private val onConnectionChanged: (Boolean) -> Unit = {}
+    private val onConnectionChanged: (Boolean) -> Unit = {},
+    private val pairedProvider: () -> Boolean = { false }
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
+
+    private val challenges = ConcurrentHashMap<WebSocket, String>()
+    private val authenticated = ConcurrentHashMap.newKeySet<WebSocket>()
+    private val consumedRequestIds = ConcurrentHashMap<WebSocket, MutableSet<String>>()
+
+    fun challengeFor(connection: WebSocket): String? = challenges[connection]
+    fun markAuthenticated(connection: WebSocket) { authenticated.add(connection) }
+    fun isAuthenticated(connection: WebSocket): Boolean = authenticated.contains(connection)
+
+    /** Prevents replay of a signed request on the same live socket. */
+    fun consumeRequestId(connection: WebSocket, requestId: String): Boolean {
+        if (requestId.isBlank()) return false
+        val ids = consumedRequestIds.computeIfAbsent(connection) {
+            Collections.synchronizedSet(LinkedHashSet())
+        }
+        synchronized(ids) {
+            if (!ids.add(requestId)) return false
+            while (ids.size > 256) ids.remove(ids.first())
+        }
+        return true
+    }
 
     init {
         // Java-WebSocket exchanges ping/pong frames to detect half-open LAN sockets.
@@ -31,6 +57,9 @@ class TvHostWebSocketServer(
 
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
         onConnectionChanged(true)
+        val nonceBytes = ByteArray(32).also(SecureRandom()::nextBytes)
+        val challenge = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        challenges[conn] = challenge
         try {
             conn.send(JSONObject().apply {
                 put("action", "TV_HOST_READY")
@@ -40,6 +69,8 @@ class TvHostWebSocketServer(
                 put("configVersion", configVersionProvider())
                 put("versionName", versionNameProvider())
                 put("versionCode", versionCodeProvider())
+                put("challenge", challenge)
+                put("paired", pairedProvider())
             }.toString())
         } catch (error: Exception) {
             Log.w(TAG, "Unable to send host greeting", error)
@@ -64,6 +95,9 @@ class TvHostWebSocketServer(
         remote: Boolean
     ) {
         Log.i(TAG, "Client disconnected code=$code remote=$remote reason=$reason")
+        challenges.remove(conn)
+        authenticated.remove(conn)
+        consumedRequestIds.remove(conn)
         onConnectionChanged(connections.any { it.isOpen })
     }
 
