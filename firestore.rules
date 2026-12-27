@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function staffDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function isStaff() { return signedIn() && staffDoc().exists() && staffDoc().data.isActive == true && staffDoc().data.role in ['OWNER', 'CASHIER']; }
+    function isOwner(rental) { return isStaff() && staffDoc().data.role == 'OWNER' && staffDoc().data.rentalId == rental; }
+    function isCashier(rental) { return isStaff() && staffDoc().data.role == 'CASHIER' && staffDoc().data.rentalId == rental; }
+    function staffOf(rental) { return isOwner(rental) || isCashier(rental); }
+    function tvBound(deviceId, rental) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/devices/$(deviceId))
+        && get(/databases/$(database)/documents/devices/$(deviceId)).data.rentalId == rental
+        && get(/databases/$(database)/documents/devices/$(deviceId)).data.boundTvUid == request.auth.uid;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid && resource.data.isActive == true
+        || (isOwner(resource.data.rentalId));
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid','rentalId','name','displayName','email','role','pinHash','isActive','createdAt','createdAtMs'])
+        && request.resource.data.role == 'CASHIER'
+        && request.resource.data.isActive == true
+        && request.resource.data.rentalId is string;
+      allow update: if isOwner(resource.data.rentalId)
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','displayName','email','pinHash'])
+          && request.resource.data.rentalId == resource.data.rentalId
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.isActive == resource.data.isActive);
+      allow delete: if isOwner(resource.data.rentalId);
+    }
+
+    match /devices/{deviceId} {
+      allow read: if isStaff() && staffDoc().data.rentalId == resource.data.rentalId
+        || (signedIn() && resource.data.boundTvUid == request.auth.uid);
+      allow create, delete: if isOwner(request.resource.data.rentalId);
+      allow update: if isOwner(resource.data.rentalId)
+        || (isCashier(resource.data.rentalId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'boundTvUid','isPaired','pairedAt','pairedAtMs','currentSessionId',
+            'promoBannerText','lastSeenAt','lastSeenAtMs','updatedAt','updatedAtMs'
+          ])
+          && request.resource.data.rentalId == resource.data.rentalId
+          && request.resource.data.hourlyRate == resource.data.hourlyRate
+          && request.resource.data.consoleType == resource.data.consoleType)
+        || (signedIn() && resource.data.boundTvUid == request.auth.uid && false);
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if isStaff() && staffDoc().data.rentalId == resource.data.rentalId
+        || tvBound(resource.data.deviceId, resource.data.rentalId);
+      allow create: if isCashier(request.resource.data.rentalId)
+        && request.resource.data.sessionId == sessionId
+        && request.resource.data.cashierId == request.auth.uid
+        && request.resource.data.hourlyRateSnapshot is int && request.resource.data.hourlyRateSnapshot > 0
+        && request.resource.data.durationMinutes is int && request.resource.data.durationMinutes > 0
+        && request.resource.data.totalBill is int && request.resource.data.totalBill >= 0
+        && request.resource.data.paidAmount is int && request.resource.data.paidAmount >= 0
+        && request.resource.data.deviceId is string
+        && exists(/databases/$(database)/documents/devices/$(request.resource.data.deviceId))
+        && get(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.rentalId == request.resource.data.rentalId
+        && get(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.boundTvUid != request.auth.uid;
+      allow update: if isCashier(resource.data.rentalId)
+        && request.resource.data.rentalId == resource.data.rentalId
+        && request.resource.data.deviceId == resource.data.deviceId
+        && request.resource.data.sessionId == resource.data.sessionId
+        && request.resource.data.hourlyRateSnapshot == resource.data.hourlyRateSnapshot
+        && request.resource.data.cashierId == resource.data.cashierId
+        && request.resource.data.version is int
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.durationMinutes is int && request.resource.data.durationMinutes > 0
+        && request.resource.data.totalBill is int && request.resource.data.totalBill >= 0
+        && request.resource.data.paidAmount is int && request.resource.data.paidAmount >= 0
+        && request.resource.data.status in ['ACTIVE','PAUSED','EXPIRED','COMPLETED','CANCELLED']
+        && request.resource.data.paymentStatus in ['UNPAID','PARTIAL','PAID'];
+      allow delete: if false;
+    }
+
+    match /transactions/{txId} {
+      allow read: if isStaff() && staffDoc().data.rentalId == resource.data.rentalId;
+      allow create: if isCashier(request.resource.data.rentalId)
+        && request.resource.data.status == 'PAID'
+        && request.resource.data.localIdempotencyKey is string
+        && request.resource.data.localIdempotencyKey.size() > 0
+        && request.resource.data.cashierId == request.auth.uid
+        && request.resource.data.type in ['INITIAL','EXTEND','SETTLEMENT','REFUND']
+        && request.resource.data.paymentMethod in ['CASH','TRANSFER','QRIS']
+        && request.resource.data.amount is int
+        && ((request.resource.data.type == 'REFUND' && request.resource.data.amount < 0)
+          || (request.resource.data.type != 'REFUND' && request.resource.data.amount >= 0))
+        && txId == request.resource.data.localIdempotencyKey;
+      allow update: if isOwner(resource.data.rentalId)
+        && resource.data.status == 'PAID'
+        && request.resource.data.status == 'VOID'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','notes','updatedAt']);
+      allow delete: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
