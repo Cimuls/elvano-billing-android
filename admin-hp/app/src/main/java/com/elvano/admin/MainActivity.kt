@@ -290,7 +290,7 @@ class MainActivity : AppCompatActivity() {
         val more: Button,
         val hdmi: Button
     )
-    private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int)
+    private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int, val reason: String = "")
     private data class HistoryDisplayItem(
         val header: String? = null,
         val row: HistoryRow? = null,
@@ -353,7 +353,8 @@ class MainActivity : AppCompatActivity() {
                     val durationMinutes = (row.fifth % 3600L) / 60L
                     val durationSeconds = row.fifth % 60L
                     val durationText = String.format(Locale.US, "%02d:%02d:%02d", durationHours, durationMinutes, durationSeconds)
-                    views.first.text = "${row.third.substringAfterLast(" ")} • U${row.sixth} ${row.first} • $durationText"
+                    val audit = row.reason.takeIf { it.contains("Riwayat pengurangan", true) }?.let { " • " + it.take(110) }.orEmpty()
+                    views.first.text = "${row.third.substringAfterLast(" ")} • U${row.sixth} ${row.first} • $durationText$audit"
                     views.second.text = rupiah(row.fourth)
                 }
             }
@@ -2981,7 +2982,7 @@ class MainActivity : AppCompatActivity() {
             if(query.isNotBlank()){clauses.add("(customer LIKE ? OR unit_label LIKE ? OR CAST(unit_id AS TEXT) LIKE ? OR CAST(amount AS TEXT) LIKE ?)");repeat(4){args.add("%"+query.trim()+"%")}}
             val where=if(clauses.isEmpty())"" else " WHERE "+clauses.joinToString(" AND ")
             val result=mutableListOf<HistoryRow>()
-            readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount,billed_seconds,unit_id FROM transactions"+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?",(args+listOf(limit.toString(),offset.toString())).toTypedArray()).use{c->while(c.moveToNext())result.add(HistoryRow(c.getString(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getInt(5)))}
+            readableDatabase.rawQuery("SELECT unit_label,customer,datetime(created_at/1000,'unixepoch','localtime'),amount,billed_seconds,unit_id,reason FROM transactions"+where+" ORDER BY created_at DESC LIMIT ? OFFSET ?",(args+listOf(limit.toString(),offset.toString())).toTypedArray()).use{c->while(c.moveToNext())result.add(HistoryRow(c.getString(0),c.getString(1),c.getString(2),c.getLong(3),c.getLong(4),c.getInt(5),c.getString(6)))}
             return result
         }
         fun latestTransactions(limit: Int): List<Quad<String, String, String, Long>> {

@@ -530,7 +530,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 uiState = TvUiState.SESSION_ACTIVE
                 mainHandler.removeCallbacks(timerRunnable)
                 removeExistingStandbyIfAny()
-                removeOverlayCard()
+                if (clientInForeground || timerOverlaySuppressed) hideTimerOverlay() else removeOverlayCard()
                 sessionStatus = "IDLE"
                 remainingSec = 0L
                 android.util.Log.i("ElvanoSession", "START accepted: suppression cleared; standby removed before persistence/HDMI")
