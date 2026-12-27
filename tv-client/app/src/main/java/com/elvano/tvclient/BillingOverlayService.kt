@@ -959,7 +959,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun updateHudBlink() {
-        if (overlayView == null || clientInForeground || timerOverlaySuppressed || sessionStatus != "RUNNING") {
+        if (overlayView == null || clientInForeground || timerOverlaySuppressed || sessionStatus != "RUNNING" || !TvDisplayConfig.load(this).hudEnabled) {
             stopHudBlink()
             return
         }
@@ -1027,6 +1027,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val config = TvDisplayConfig.load(this)
+        if (!config.hudEnabled) {
+            hideTimerOverlay()
+            return
+        }
         val warningThreshold = 5L * 60L
         val status = when {
             sessionStatus == "EXPIRED" || alarmActive -> "EXPIRED"
@@ -1035,7 +1039,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         lastOverlayState = status
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
-        val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
+        val endTimeText = if (config.showEndTime && sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
             "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
         } else ""
         val subtitle = when {
