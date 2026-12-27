@@ -1358,6 +1358,25 @@ class MainActivity : AppCompatActivity() {
      */
     private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
         val unit = units.firstOrNull { it.id == unitId } ?: return
+        val isActiveSnapshot = payload.optString("action") == "ACTIVE_SESSION_SNAPSHOT"
+        if (isActiveSnapshot) {
+            // TV revision is monotonic within a unit; updatedAtMillis also protects
+            // against delayed packets from a previous session after a new START.
+            val syncPrefs = getSharedPreferences("tv_snapshot_sync", MODE_PRIVATE)
+            val incomingSessionId = payload.optString("sessionId").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+            val incomingVersion = payload.optLong("version", -1L)
+            val incomingUpdatedAt = payload.optLong("updatedAtMillis", 0L)
+            val savedSessionId = syncPrefs.getString("unit_${unitId}_session_id", "").orEmpty()
+            val savedVersion = syncPrefs.getLong("unit_${unitId}_version", -1L)
+            val savedUpdatedAt = syncPrefs.getLong("unit_${unitId}_updated_at", 0L)
+            if (incomingUpdatedAt > 0L && savedUpdatedAt > 0L && incomingUpdatedAt < savedUpdatedAt) return
+            if (incomingSessionId == savedSessionId && incomingVersion >= 0L && savedVersion > incomingVersion) return
+            syncPrefs.edit()
+                .putString("unit_${unitId}_session_id", incomingSessionId)
+                .putLong("unit_${unitId}_version", incomingVersion)
+                .putLong("unit_${unitId}_updated_at", incomingUpdatedAt)
+                .apply()
+        }
         var session = payload.optJSONObject("session")
         if (payload.optString("action") == "ACTIVE_SESSION_SNAPSHOT") {
             val tvNow = payload.optLong("tvNowMillis", 0L)
