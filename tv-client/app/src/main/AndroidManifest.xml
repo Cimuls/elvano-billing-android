@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
+        <!-- Vendor packages required to inspect Hisilicon TV/Source activities. -->
+        <package android:name="com.hisilicon.tv.menu" />
+        <package android:name="com.hisilicon.tv.service" />
+        <package android:name="com.hisilicon.tv.setting" />
+        <package android:name="com.hisilicon.tvui" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="content" />
