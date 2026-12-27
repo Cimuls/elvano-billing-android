@@ -342,6 +342,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             showStandbyScreen()
                         }
                     }
+                },
+                pairedProvider = {
+                    !getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                        .getString("host_auth_token", "").isNullOrBlank()
                 }
             )
             hostServer = host
@@ -419,27 +423,38 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val suppliedToken = json.optString("token")
         val action = json.optString("action").ifBlank { json.optString("type") }
         val requestedUnit = json.optInt("unitId", currentUnitId)
-        if (requestedUnit != currentUnitId) {
-            connection.close(1008, "Unit ID mismatch")
+        val challenge = hostServer?.challengeFor(connection).orEmpty()
+        if (requestedUnit != currentUnitId || challenge.isBlank()) {
+            connection.close(1008, "Invalid unit or missing authentication challenge")
             return
         }
 
-        // First direct connection pairs the TV to this Admin installation.
-        // Once paired, only the same token is accepted.
+        // The shared token is sent only during the first physical pairing. Existing
+        // pairings use a challenge-bound HMAC proof and never transmit the token.
         if (action == "PAIR") {
-            // First-time pairing is accepted only while the TV's physical device
-            // configuration screen is open (HIDE_TIMER_OVERLAY). This prevents a
-            // silent first-connection takeover from another LAN client.
-            if ((expectedToken.isBlank() && !timerOverlaySuppressed) ||
-                suppliedToken.length < 32 ||
-                (expectedToken.isNotBlank() && !java.security.MessageDigest.isEqual(
-                    expectedToken.toByteArray(Charsets.UTF_8),
-                    suppliedToken.toByteArray(Charsets.UTF_8)
-                ))) {
-                connection.close(1008, "Pairing requires TV setup screen and valid token")
+            val requestId = json.optString("requestId")
+            if (requestId.isBlank()) {
+                connection.close(1008, "Pair request ID is required")
                 return
             }
-            hostPrefs.edit().putString("host_auth_token", suppliedToken).apply()
+            if (expectedToken.isBlank()) {
+                if (!timerOverlaySuppressed || suppliedToken.length < 64) {
+                    connection.close(1008, "First pairing requires the TV setup screen and a strong token")
+                    return
+                }
+                if (!hostPrefs.edit().putString("host_auth_token", suppliedToken).commit()) {
+                    connection.close(1011, "Unable to persist pairing credential")
+                    return
+                }
+            } else if (!TvSocketAuth.verify(expectedToken, challenge, json)) {
+                connection.close(1008, "Pairing authentication failed")
+                return
+            }
+            if (hostServer?.consumeRequestId(connection, requestId) != true) {
+                connection.close(1008, "Duplicate pairing request")
+                return
+            }
+            hostServer?.markAuthenticated(connection)
             try {
                 connection.send(JSONObject().apply {
                     put("action", "PAIR_ACK")
@@ -452,11 +467,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
             return
         }
-        if (expectedToken.isBlank() || !java.security.MessageDigest.isEqual(
-                expectedToken.toByteArray(Charsets.UTF_8),
-                suppliedToken.toByteArray(Charsets.UTF_8)
-            )) {
-            connection.close(1008, "Authentication required")
+
+        val requestId = json.optString("requestId")
+        if (expectedToken.isBlank() || hostServer?.isAuthenticated(connection) != true ||
+            !TvSocketAuth.verify(expectedToken, challenge, json) || requestId.isBlank()) {
+            connection.close(1008, "Authenticated command required")
+            return
+        }
+        if (hostServer?.consumeRequestId(connection, requestId) != true) {
+            connection.close(1008, "Duplicate request on this connection")
             return
         }
 
@@ -544,6 +563,35 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
         val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "REDUCE_TIME", "STOP")
         if (sessionCommand) {
+            // Persist a bounded at-most-once ledger before mutating Room. This prevents
+            // a delayed/replayed Admin command from being applied again after reconnect.
+            val ledgerPrefs = getSharedPreferences("session_command_ledger", Context.MODE_PRIVATE)
+            val processedCommands = (ledgerPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
+            if (requestId in processedCommands) {
+                serviceScope.launch {
+                    val current = sessionRepository.current(currentUnitId)
+                    val duplicateAck = JSONObject().apply {
+                        put("action", "COMMAND_ACK")
+                        put("command", action)
+                        put("success", true)
+                        put("status", "DUPLICATE_REQUEST")
+                        put("unitId", currentUnitId)
+                        put("requestId", requestId)
+                        put("state", current?.status ?: "IDLE")
+                        put("remainingMs", current?.remainingMs() ?: 0L)
+                        put("revision", current?.revision ?: 0L)
+                    }
+                    try { if (connection.isOpen) connection.send(duplicateAck.toString()) } catch (_: Exception) { }
+                    sendActiveSessionSnapshot(connection, current, requestId)
+                }
+                return
+            }
+            processedCommands.add(requestId)
+            while (processedCommands.size > 200) processedCommands.remove(processedCommands.first())
+            if (!ledgerPrefs.edit().putStringSet("processed", processedCommands).commit()) {
+                connection.close(1011, "Unable to persist command replay protection")
+                return
+            }
             val commandGeneration = ++sessionCommandGeneration
             android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
             // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
