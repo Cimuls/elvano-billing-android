@@ -258,6 +258,19 @@ class TvDirectConnectionManager(
         return true
     }
 
+    fun sendReduceTime(
+        id: Int, requestId: String, sessionId: String, baseVersion: Long,
+        removedSeconds: Long, newEndTimeMillis: Long, removedCost: Long,
+        newTotalCost: Long, newVersion: Long, updatedAtMillis: Long
+    ): Boolean = send(id, JSONObject().apply {
+        put("action", "REDUCE_TIME"); put("type", "REDUCE_TIME"); put("protocolVersion", 2)
+        put("unitId", id); put("requestId", requestId); put("sessionId", sessionId)
+        put("baseVersion", baseVersion); put("removedSeconds", removedSeconds)
+        put("newEndTimeMillis", newEndTimeMillis); put("removedCost", removedCost.coerceAtLeast(0L))
+        put("newTotalCost", newTotalCost.coerceAtLeast(0L)); put("newVersion", newVersion)
+        put("updatedAtMillis", updatedAtMillis)
+    })
+
     fun sendOtaUpdate(id: Int, manifestUrl: String): Boolean {
         if (!manifestUrl.startsWith("https://github.com/")) return false
         return send(id, JSONObject().apply {

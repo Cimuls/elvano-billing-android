@@ -228,7 +228,11 @@ data class UnitState(
     var configSynced: Boolean = false,
     var configVersion: Int = 0,
     var fnbTotal: Long = 0L,
-    var sessionId: String = ""
+    var sessionId: String = "",
+    var version: Long = 0L,
+    var totalReducedMillis: Long = 0L,
+    var costAdjustment: Long = 0L,
+    var reductionAudit: String = ""
 )
 
 class MainActivity : AppCompatActivity() {
@@ -1650,6 +1654,7 @@ class MainActivity : AppCompatActivity() {
                 SnapshotDecision.REJECT_UNIT_SUPERSEDED,
                 SnapshotDecision.REJECT_INVALID_PAYLOAD -> return
             }
+            unit.version = incoming.version
             if (incoming.status.uppercase() in setOf("COMPLETED", "CANCELLED", "TRANSFERRED")) {
                 acceptedTerminalSessionId = incoming.sessionId
                 acceptedTerminalStatus = incoming.status.uppercase()
@@ -2680,6 +2685,8 @@ class MainActivity : AppCompatActivity() {
                 put("mode", u.mode); put("startTimeMillis", u.startTimeMillis)
                 put("accumulatedPausedMillis", u.accumulatedPausedMillis); put("pausedAtMillis", u.pausedAtMillis)
                 put("expired", u.hasExpired); put("lastPrice", u.lastPrice); put("fnbTotal", u.fnbTotal)
+                put("version", u.version); put("totalReducedMillis", u.totalReducedMillis)
+                put("costAdjustment", u.costAdjustment); put("reductionAudit", u.reductionAudit)
             })
         }
         getSharedPreferences("sessions", MODE_PRIVATE).edit().putString("data", array.toString()).apply()
@@ -2711,6 +2718,10 @@ class MainActivity : AppCompatActivity() {
                 u.hasExpired = item.optBoolean("expired")
                 u.lastPrice = item.optLong("lastPrice")
                 u.fnbTotal = item.optLong("fnbTotal", 0L).coerceAtLeast(0L)
+                u.version = item.optLong("version", 0L).coerceAtLeast(0L)
+                u.totalReducedMillis = item.optLong("totalReducedMillis", 0L).coerceAtLeast(0L)
+                u.costAdjustment = item.optLong("costAdjustment", 0L).coerceAtLeast(0L)
+                u.reductionAudit = item.optString("reductionAudit", "")
                 if (u.isRunning && u.mode == "OPEN" && u.startTimeMillis > 0L) {
                     val stopAt = if (u.isPaused && u.pausedAtMillis > 0L) u.pausedAtMillis else System.currentTimeMillis()
                     u.billedSec = ((stopAt - u.startTimeMillis - u.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
