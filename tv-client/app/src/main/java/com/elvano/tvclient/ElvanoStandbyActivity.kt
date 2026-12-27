@@ -22,6 +22,7 @@ class ElvanoStandbyActivity : Activity() {
         fun finishActive() {
             (active)?.runOnUiThread { active?.finish() }
         }
+        fun isShowing(): Boolean = active != null && active?.isFinishing == false
         fun refreshActive() {
             (active)?.runOnUiThread { active?.renderImage() }
         }
