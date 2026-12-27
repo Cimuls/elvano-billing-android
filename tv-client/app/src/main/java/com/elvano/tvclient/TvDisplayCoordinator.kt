@@ -9,13 +9,22 @@ object TvDisplayCoordinator {
 
     fun resolve(
         sessionStatus: String,
-        clientInForeground: Boolean,
+        activeScreen: ElvanoTvApplication.TvUiScreen,
         configSuppressed: Boolean
     ): Surface {
-        if (clientInForeground || configSuppressed) return Surface.NONE
+        if (configSuppressed || activeScreen == ElvanoTvApplication.TvUiScreen.CONFIG ||
+            activeScreen == ElvanoTvApplication.TvUiScreen.OTHER_IN_APP) return Surface.NONE
+
+        if (sessionStatus.uppercase() == "EXPIRED" ||
+            activeScreen == ElvanoTvApplication.TvUiScreen.TIME_UP) return Surface.TIME_UP
+
+        if (activeScreen == ElvanoTvApplication.TvUiScreen.STANDBY) {
+            return if (sessionStatus.uppercase() in setOf("IDLE", "STANDBY")) Surface.STANDBY else Surface.NONE
+        }
+
         return when (sessionStatus.uppercase()) {
-            "RUNNING", "PAUSED" -> Surface.HUD
-            "EXPIRED", "TIME_UP" -> Surface.TIME_UP
+            "RUNNING", "PAUSED" ->
+                if (activeScreen == ElvanoTvApplication.TvUiScreen.NONE_BACKGROUND) Surface.HUD else Surface.NONE
             else -> Surface.STANDBY
         }
     }

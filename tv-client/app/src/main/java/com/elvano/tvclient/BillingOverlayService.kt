@@ -175,12 +175,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 mainHandler.post {
                     if (clientInForeground) {
                         hideTimerOverlay()
-                        removeStandbyScreen()
-                        removeLock()
                         dismissMessageOverlay()
-                    } else if (sessionRestoreCompleted) {
-                        renderCurrentFullScreenState()
                     }
+                    if (sessionRestoreCompleted) renderCurrentFullScreenState()
                 }
             }
         }
@@ -777,7 +774,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             removeExistingStandbyIfAny()
             return
         }
-        when (TvDisplayCoordinator.resolve(sessionStatus, clientInForeground, timerOverlaySuppressed)) {
+        when (TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed)) {
             TvDisplayCoordinator.Surface.NONE -> {
                 hideTimerOverlay()
                 removeExistingStandbyIfAny()
@@ -800,7 +797,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun showStandbyScreen() {
         // One guarded entry point for the new standby surface.
-        if (clientInForeground || timerOverlaySuppressed || !sessionRestoreCompleted) return
+        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
+            TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.STANDBY) return
         if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
             sessionStatus == "RUNNING" || sessionStatus == "PAUSED" || sessionStatus == "EXPIRED") return
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -1443,7 +1441,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showLockScreen() {
-        if (clientInForeground || timerOverlaySuppressed || !sessionRestoreCompleted) return
+        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
+            TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.TIME_UP) return
         uiState = TvUiState.SESSION_TIME_UP
         if (fullScreenSurface == FullScreenSurface.LOCK &&
             fullScreenView?.isAttachedToWindow == true) return
