@@ -1549,7 +1549,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
         stopHudBlink()
-        removeOverlayCard()
         tts?.shutdown()
         tone?.release()
         removeOverlayCard()

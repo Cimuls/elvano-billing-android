@@ -62,7 +62,7 @@ object HudOverlayRegistry {
 
         // Never add a replacement until every view previously owned by this process is
         // synchronously detached. If an OEM WM refuses removal, fail closed.
-        if (!detachAllOrphansImmediately(serviceHash, "pre-attach", subtitle, formattedTime)) {
+        if (!detachAllOverlaysImmediately(serviceHash, "pre-attach", subtitle, formattedTime)) {
             Log.e("ELVANO_HUD", "attach-blocked serviceHash=$serviceHash addViewCount=$addViewCount attachedCount=${attachedCount()} reason=orphan-still-attached")
             return null
         }
@@ -108,6 +108,11 @@ object HudOverlayRegistry {
         try { windowManager?.updateViewLayout(view, params) }
         catch (error: Exception) { Log.w("ELVANO_HUD", "updateLayout failed viewHash=${view.hashCode()}", error) }
     }
+
+    @MainThread
+    fun detachAllOrphansImmediately(serviceHash: Int, reason: String,
+                                    subtitle: String = "", formattedTime: String = ""): Boolean =
+        detachAllOverlaysImmediately(serviceHash, reason, subtitle, formattedTime)
 
     @MainThread
     fun detachAllOverlaysImmediately(serviceHash: Int, reason: String,
