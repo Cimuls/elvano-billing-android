@@ -368,12 +368,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         // First direct connection pairs the TV to this Admin installation.
         // Once paired, only the same token is accepted.
         if (action == "PAIR") {
-            if (suppliedToken.length < 32 ||
+            // First-time pairing is accepted only while the TV's physical device
+            // configuration screen is open (HIDE_TIMER_OVERLAY). This prevents a
+            // silent first-connection takeover from another LAN client.
+            if ((expectedToken.isBlank() && !timerOverlaySuppressed) ||
+                suppliedToken.length < 32 ||
                 (expectedToken.isNotBlank() && !java.security.MessageDigest.isEqual(
                     expectedToken.toByteArray(Charsets.UTF_8),
                     suppliedToken.toByteArray(Charsets.UTF_8)
                 ))) {
-                connection.close(1008, "Pairing rejected")
+                connection.close(1008, "Pairing requires TV setup screen and valid token")
                 return
             }
             hostPrefs.edit().putString("host_auth_token", suppliedToken).apply()

@@ -227,7 +227,8 @@ class TvDirectConnectionManager(
         id: Int, action: String, customerName: String = "", seconds: Long = 0L,
         mode: String = "PAKET", startTimeMillis: Long = 0L
     ): Boolean {
-        val command = if (action == "ADD_TIME") "EXTEND" else action
+        // Keep the wire command aligned with BillingOverlayService.handleHostCommand().
+        val command = action
         val requestId = "admin-$id-${System.currentTimeMillis()}-${java.util.UUID.randomUUID()}"
         val payload = JSONObject().apply {
             put("action", command); put("type", command); put("protocolVersion", 2)
