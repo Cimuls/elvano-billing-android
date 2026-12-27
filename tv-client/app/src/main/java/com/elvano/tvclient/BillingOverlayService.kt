@@ -4,6 +4,7 @@ import com.elvano.tvclient.ui.ElvanoTheme
 import com.elvano.tvclient.model.TvDisplayConfig
 import com.elvano.tvclient.ui.TvUiComponents
 
+import android.app.PendingIntent
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -460,6 +461,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (action == "OPEN_TV_CLIENT") {
+            handleOpenTvClient(connection, json)
+            return
+        }
+
         if (action == "HDMI_SWITCH") {
             // Clear only full-screen app-owned surfaces. Keep this ForegroundService,
             // WebSocket host, Room session and timer runnable alive.
@@ -815,7 +821,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
+            com.elvano.tvclient.ui.StandbyVisualPolicy.WINDOW_PIXEL_FORMAT
         ).apply { gravity = Gravity.CENTER }
         fullScreenView = view
         fullScreenSurface = FullScreenSurface.STANDBY
@@ -825,6 +831,82 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun handleOpenTvClient(connection: WebSocket, command: JSONObject) {
+        val requestId = command.optString("requestId").trim()
+        val targetScreen = com.elvano.tvclient.data.OpenTvClientPolicy.normalizeTarget(command.optString("targetScreen"))
+        if (requestId.isBlank()) {
+            sendOpenTvClientAck(connection, requestId, false, "LAUNCH_FAILED", "requestId tidak valid", targetScreen)
+            return
+        }
+        val prefs = getSharedPreferences("open_tv_client_requests", Context.MODE_PRIVATE)
+        val processed = (prefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
+        if (com.elvano.tvclient.data.OpenTvClientPolicy.isDuplicate(requestId, processed)) {
+            sendOpenTvClientAck(connection, requestId, false, "DUPLICATE_REQUEST_IGNORED", "Perintah buka TV Client sudah diproses", targetScreen)
+            return
+        }
+        processed.add(requestId)
+        while (processed.size > 100) processed.remove(processed.first())
+        prefs.edit().putStringSet("processed", processed).apply()
+        removeStandbyScreen()
+        removeLock()
+        dismissMessageOverlay()
+        val target = if (targetScreen == "CONFIG") HdmiSettingsActivity::class.java else MainActivity::class.java
+        val launchIntent = Intent(this, target).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("opened_by_admin_command", true)
+            putExtra("target_screen", targetScreen)
+        }
+        val overlayAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || android.provider.Settings.canDrawOverlays(this)
+        if (!overlayAllowed) {
+            postOpenTvClientFallback(target, requestId, targetScreen)
+            sendOpenTvClientAck(connection, requestId, false, "BG_LAUNCH_BLOCKED", "Gagal membuka otomatis - aktifkan izin tampil di atas aplikasi di TV", targetScreen)
+            return
+        }
+        try {
+            startActivity(launchIntent)
+            sendOpenTvClientAck(connection, requestId, true, "OPENED", "TV Client dibuka", targetScreen)
+        } catch (error: SecurityException) {
+            android.util.Log.w("ElvanoOpenTv", "Background activity launch blocked", error)
+            postOpenTvClientFallback(target, requestId, targetScreen)
+            sendOpenTvClientAck(connection, requestId, false, "BG_LAUNCH_BLOCKED", "Gagal membuka otomatis - cek izin tampil di atas aplikasi di TV", targetScreen)
+        } catch (error: Exception) {
+            android.util.Log.e("ElvanoOpenTv", "Unable to launch TV Client", error)
+            postOpenTvClientFallback(target, requestId, targetScreen)
+            sendOpenTvClientAck(connection, requestId, false, "LAUNCH_FAILED", error.message ?: "TV Client gagal dibuka", targetScreen)
+        }
+    }
+
+    private fun sendOpenTvClientAck(connection: WebSocket, requestId: String, success: Boolean, code: String, message: String, activeScreen: String) {
+        try {
+            if (connection.isOpen) connection.send(JSONObject().apply {
+                put("action", "COMMAND_ACK"); put("type", "COMMAND_ACK")
+                put("command", "OPEN_TV_CLIENT"); put("commandType", "OPEN_TV_CLIENT")
+                put("requestId", requestId); put("unitId", currentUnitId)
+                put("success", success); put("status", code); put("code", code)
+                put("message", message); put("activeScreen", activeScreen)
+            }.toString())
+        } catch (error: Exception) { android.util.Log.w("ElvanoOpenTv", "Unable to send launch ACK", error) }
+    }
+
+    private fun postOpenTvClientFallback(target: Class<out android.app.Activity>, requestId: String, targetScreen: String) {
+        val channelId = "elvano_tv_open_client"
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) manager.createNotificationChannel(NotificationChannel(channelId, "Buka Elvano TV Client", NotificationManager.IMPORTANCE_HIGH))
+        val intent = Intent(this, target).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("target_screen", targetScreen); putExtra("opened_by_admin_command", true)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        val pending = PendingIntent.getActivity(this, requestId.hashCode(), intent, flags)
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Elvano TV Client")
+            .setContentText("Ketuk untuk membuka aplikasi TV Client")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setAutoCancel(true).setFullScreenIntent(pending, true).build()
+        manager.notify(requestId.hashCode(), notification)
+    }
     /** Remove whichever full-screen standby/lock surface is currently owned. */
     private fun removeExistingStandbyIfAny() {
         val view = fullScreenView
