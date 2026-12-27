@@ -239,8 +239,22 @@ object TvUiComponents {
         if (value.isBlank()) return null
         return try {
             val bytes = Base64.decode(value, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } catch (_: Exception) { null }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            val sample = maxOf(1, kotlin.math.ceil(maxOf(
+                bounds.outWidth / 1920.0,
+                bounds.outHeight / 1080.0
+            )).toInt())
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
     }
 
     private fun applyFullScreenBackground(root: FrameLayout, encoded: String) {
