@@ -2702,7 +2702,6 @@ class MainActivity : AppCompatActivity() {
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
-        sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L; unit.fnbTotal = 0L; unit.sessionId = ""
         unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
@@ -2837,21 +2836,6 @@ class MainActivity : AppCompatActivity() {
         syncTvConfig(unitId = unitId, bumpVersion = false)
     }
 
-    private fun compactDisplayMessage(key: String, action: String): String {
-        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(key, null) ?: return ""
-        return try {
-            val saved = JSONObject(raw)
-            JSONObject().apply {
-                put("action", action)
-                put("text", saved.optString("text", ""))
-                put("backgroundColor", saved.optString("backgroundColor", "#0F172A"))
-                put("textColor", saved.optString("textColor", "#FFFFFF"))
-                put("textSize", saved.optInt("textSize", 18).coerceIn(18, 20))
-                put("durationMs", saved.optLong("durationMs", 8000L).coerceIn(1000L, 30000L))
-            }.toString()
-        } catch (_: Exception) { "" }
-    }
-
     /** Only fields consumed by the real TV UI/services are sent over port 8080. */
     private fun syncTvConfig(unitId: Int? = null, bumpVersion: Boolean): Int {
         val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
@@ -2968,51 +2952,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMessageEditor(type: String) {
-        val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
-        val saved = try { JSONObject(prefs.getString(type, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-        val panel = settingsPanel()
-        val message = settingsField(panel, "ISI PESAN", "Tulis pesan untuk pelanggan", saved.optString("text", ""), multiline = true)
-        val bg = settingsField(panel, "WARNA LATAR", "#0F172A", saved.optString("backgroundColor", "#0F172A"))
-        val fg = settingsField(panel, "WARNA TULISAN", "#FFFFFF", saved.optString("textColor", "#FFFFFF"))
-        val size = settingsField(panel, "UKURAN TULISAN", "18", saved.optInt("textSize", 18).toString(), true)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if (type == "opening") "PESAN PEMBUKA" else "PESAN PENUTUP")
-            .setView(ScrollView(this).apply { addView(panel) })
-            .setPositiveButton("SIMPAN", null).setNegativeButton("BATAL", null).create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(-1).setOnClickListener {
-                val background = bg.text.toString().ifBlank { "#0F172A" }
-                val foreground = fg.text.toString().ifBlank { "#FFFFFF" }
-                try { Color.parseColor(background); Color.parseColor(foreground) }
-                catch (_: Exception) { Toast.makeText(this, "Format warna harus #RRGGBB", Toast.LENGTH_LONG).show(); return@setOnClickListener }
-                val payload = JSONObject().apply {
-                    put("action", if (type == "opening") "OPENING_MESSAGE" else "CLOSING_MESSAGE")
-                    put("text", message.text.toString())
-                    put("backgroundColor", background); put("textColor", foreground)
-                    put("textSize", (size.text.toString().toIntOrNull() ?: 18).coerceIn(18, 20))
-                    put("durationMs", 8000L)
-                }
-                prefs.edit().putString(type, payload.toString()).apply()
-                syncTvConfig(bumpVersion = true)
-                dialog.dismiss()
-                Toast.makeText(this, "Pesan disimpan", Toast.LENGTH_SHORT).show()
-            }
-        }
-        dialog.show()
-    }
-
-    private fun sendSavedDisplayMessage(unitId: Int, type: String, action: String) {
-        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(type, null) ?: return
-        try {
-            val payload = JSONObject(raw)
-            payload.put("action", action)
-            tvConnections.sendDisplayMessage(unitId, payload)
-        } catch (error: Exception) {
-            android.util.Log.w("ElvanoAdmin", "Unable to send saved " + type + " message to unit " + unitId, error)
-        }
-    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
