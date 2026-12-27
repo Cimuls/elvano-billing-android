@@ -869,7 +869,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 put("requestId", requestId); put("unitId", currentUnitId)
                 put("success", success); put("code", code); put("status", code)
                 put("standbyImageVersion", version)
-                put("message", if (success) "Gambar Standby diterapkan" else "Gagal memasang gambar Standby: $code")
+                put("message", if (success) (if (command == "RESET_STANDBY_IMAGE") "Gambar Standby direset ke default" else "Gambar Standby diterapkan") else "Gagal memproses gambar Standby: $code")
             }.toString())
         } catch (error: Exception) {
             android.util.Log.w("ELVANO_STANDBY", "Unable to send standby image ACK", error)
