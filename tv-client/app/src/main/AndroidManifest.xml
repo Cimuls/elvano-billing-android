@@ -42,6 +42,12 @@
         android:theme="@style/Theme.AppCompat.NoActionBar"
         android:usesCleartextTraffic="true">
 
+        <activity
+            android:name=".ElvanoStandbyActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
         <activity android:name=".HdmiSettingsActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
