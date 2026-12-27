@@ -21,8 +21,22 @@ class TimeUpActivity : Activity() {
         const val EXTRA_SUMMARY = "time_up_summary"
 
         @Volatile private var active: TimeUpActivity? = null
+        @Volatile private var launchPending: Boolean = false
 
         fun isShowing(): Boolean = active?.isFinishing == false
+
+        /** Prevents concurrent expiry callbacks from racing multiple Activity launches. */
+        @Synchronized
+        fun beginLaunch(): Boolean {
+            if (active?.isFinishing == false || launchPending) return false
+            launchPending = true
+            return true
+        }
+
+        @Synchronized
+        fun releaseLaunch() {
+            launchPending = false
+        }
 
         fun finishActive() {
             val current = active ?: return
@@ -35,6 +49,7 @@ class TimeUpActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         active = this
+        releaseLaunch()
         renderScreen(intent)
     }
 
@@ -47,11 +62,13 @@ class TimeUpActivity : Activity() {
     override fun onResume() {
         super.onResume()
         active = this
+        releaseLaunch()
         configureOpaqueWindow()
     }
 
     override fun onDestroy() {
         if (active === this) active = null
+        releaseLaunch()
         super.onDestroy()
     }
 
