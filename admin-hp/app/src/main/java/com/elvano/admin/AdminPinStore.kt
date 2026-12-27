@@ -34,7 +34,6 @@ object AdminPinStore {
         }
     }
 
-    /** Called during startup, before the login dialog is shown. */
     /**
      * Migrates an existing legacy PIN without inventing a credential for new installs.
      * Returns false when the cashier must create the first PIN before login.
