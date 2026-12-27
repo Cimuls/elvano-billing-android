@@ -75,6 +75,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
     private var hostServer: TvHostWebSocketServer? = null
+    @Volatile private var hostStarting = false
+    private var hostRetryAttempt = 0
+    private var hostRetryRunnable: Runnable? = null
+    @Volatile private var serviceDestroyed = false
     private var nsdManager: NsdManager? = null
     private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     private var tone: ToneGenerator? = null
@@ -244,12 +248,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             "HIDE_TIMER_OVERLAY" -> timerOverlaySuppressed = true
             "SHOW_TIMER_OVERLAY" -> timerOverlaySuppressed = false
         }
-        if (intent?.action == "HOST" && hostServer != null) {
-            try { hostServer?.stop(500) } catch (_: Exception) { }
-            hostServer = null
-            unregisterNsdService()
-        }
-        if (hostServer == null) startTvHostServer()
+        // The host is independent of the foreground Activity. A HOST command only
+        // changes the unit identity provider; restarting a healthy socket creates a bind race.
+        if (hostServer == null && !hostStarting) startTvHostServer()
         if (intent?.action == "RESUME_OTA_INSTALL") otaUpdater.resumePendingInstall()
         if (!sessionRestoreStarted) {
             // Never render an idle screen until Room has told us whether a session is active.
@@ -314,16 +315,20 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
      * Each TV exposes its own command endpoint. Admin connects directly to this host.
      */
     private fun startTvHostServer() {
+        if (serviceDestroyed || hostStarting || hostServer != null) return
+        hostStarting = true
+        val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("websocket_listening", false)
+            .putBoolean("websocket_failed", false)
+            .putBoolean("admin_connected", false)
+            .apply()
         try {
-            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                .putBoolean("websocket_listening", false)
-                .putBoolean("websocket_failed", false)
-                .putBoolean("admin_connected", false)
-                .apply()
-            val host = TvHostWebSocketServer(
+            lateinit var host: TvHostWebSocketServer
+            host = TvHostWebSocketServer(
                 port = 8080,
                 unitIdProvider = { currentUnitId },
-                consoleTypeProvider = { getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("console_type", "").orEmpty() },
+                consoleTypeProvider = { prefs.getString("console_type", "").orEmpty() },
                 configVersionProvider = { getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE).getInt("config_version", 0) },
                 standbyImageVersionProvider = { getSharedPreferences("standby_image", Context.MODE_PRIVATE).getLong("version", 0L) },
                 versionNameProvider = { packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown" },
@@ -335,32 +340,77 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     mainHandler.post { handleHostCommand(connection, message) }
                 },
                 onConnectionChanged = { connected ->
-                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                        .putBoolean("admin_connected", connected)
-                        .apply()
+                    prefs.edit().putBoolean("admin_connected", connected).apply()
                     mainHandler.post {
                         if (sessionRestoreCompleted && sessionStatus == "IDLE" &&
                             uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
                             showStandbyScreen()
                         }
                     }
+                },
+                onServerStarted = {
+                    mainHandler.post {
+                        if (serviceDestroyed || hostServer !== host) return@post
+                        hostStarting = false
+                        hostRetryAttempt = 0
+                        prefs.edit()
+                            .putBoolean("websocket_listening", true)
+                            .putBoolean("websocket_failed", false)
+                            .apply()
+                        registerNsdService()
+                        android.util.Log.i("ElvanoTvHost", "Host ready; NSD advertisement enabled")
+                    }
+                },
+                onServerError = { error ->
+                    mainHandler.post {
+                        if (hostServer !== host || serviceDestroyed) return@post
+                        android.util.Log.e("ElvanoTvHost", "Host listener failed; scheduling recovery", error)
+                        hostServer = null
+                        hostStarting = false
+                        unregisterNsdService()
+                        prefs.edit()
+                            .putBoolean("websocket_listening", false)
+                            .putBoolean("websocket_failed", true)
+                            .putBoolean("admin_connected", false)
+                            .apply()
+                        try { host.stop(250) } catch (stopError: Exception) {
+                            android.util.Log.w("ElvanoTvHost", "Failed to dispose broken host", stopError)
+                        }
+                        scheduleHostRetry()
+                    }
                 }
             )
             hostServer = host
             host.start()
-            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                .putBoolean("websocket_listening", true)
-                .putBoolean("websocket_failed", false)
-                .apply()
-            registerNsdService()
+            // Do not mark listening here: WebSocketServer binds asynchronously and
+            // confirms readiness through onStart().
         } catch (error: Exception) {
             hostServer = null
-            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+            hostStarting = false
+            prefs.edit()
                 .putBoolean("websocket_listening", false)
                 .putBoolean("websocket_failed", true)
+                .putBoolean("admin_connected", false)
                 .apply()
             android.util.Log.e("ElvanoTvHost", "Unable to start TV WebSocket host on port 8080", error)
+            scheduleHostRetry()
         }
+    }
+
+    private fun scheduleHostRetry() {
+        if (serviceDestroyed || hostRetryRunnable != null) return
+        val attempt = hostRetryAttempt.coerceAtMost(5)
+        val delayMs = (1000L shl attempt).coerceAtMost(30_000L)
+        hostRetryAttempt = (attempt + 1).coerceAtMost(5)
+        val retry = Runnable {
+            hostRetryRunnable = null
+            if (!serviceDestroyed && hostServer == null && !hostStarting) {
+                android.util.Log.i("ElvanoTvHost", "Retrying WebSocket host bind after ${delayMs}ms")
+                startTvHostServer()
+            }
+        }
+        hostRetryRunnable = retry
+        mainHandler.postDelayed(retry, delayMs)
     }
 
     /** Advertise this TV host so Admin can discover it without a manually entered IP. */
@@ -1693,6 +1743,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        serviceDestroyed = true
+        hostRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+        hostRetryRunnable = null
+        hostStarting = false
         mainHandler.removeCallbacks(timerRunnable)
         stopAlarm()
         dismissMessageOverlay()
@@ -1703,6 +1757,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         screenOnReceiver = null
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
+        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+            .putBoolean("websocket_listening", false)
+            .putBoolean("admin_connected", false)
+            .apply()
         stopHudBlink()
         tts?.shutdown()
         tone?.release()
