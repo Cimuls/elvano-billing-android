@@ -892,22 +892,29 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
             .getBoolean("admin_connected", false)
         uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
-        if (ElvanoStandbyActivity.isShowing()) {
-            fullScreenSurface = FullScreenSurface.STANDBY
-            return
-        }
+        if (fullScreenSurface == FullScreenSurface.STANDBY &&
+            fullScreenView?.isAttachedToWindow == true) return
+
         removeExistingStandbyIfAny()
         removeOverlayCard()
-        fullScreenView = null
+        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, connected, TvDisplayConfig.load(this))
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.CENTER }
+
+        fullScreenView = view
         fullScreenSurface = FullScreenSurface.STANDBY
-        try {
-            startActivity(Intent(this, ElvanoStandbyActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            })
-            android.util.Log.d("ELVANO_STANDBY", "mode=activity serviceHash=$serviceHash unit=$currentUnitId connected=$connected")
-        } catch (error: Exception) {
+        if (!attachOverlaySafely(view, params, "Standby overlay")) {
+            fullScreenView = null
             fullScreenSurface = null
-            android.util.Log.e("ELVANO_STANDBY", "Unable to launch opaque standby Activity", error)
+        } else {
+            android.util.Log.d("ELVANO_STANDBY", "mode=window_manager serviceHash=$serviceHash unit=$currentUnitId connected=$connected")
         }
     }
 
@@ -1008,17 +1015,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val surface = fullScreenSurface
         fullScreenView = null
         fullScreenSurface = null
-        when (surface) {
-            FullScreenSurface.STANDBY -> ElvanoStandbyActivity.finishActive()
-            FullScreenSurface.LOCK -> TimeUpActivity.finishActive()
-            null -> Unit
-        }
+        if (surface == FullScreenSurface.LOCK) TimeUpActivity.finishActive()
         detachOverlaySafely(view, if (surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay")
     }
 
     private fun removeStandbyScreen() {
-        // Also close an Activity left by an earlier Service instance.
-        ElvanoStandbyActivity.finishActive()
+        // START/PAUSE/HDMI/config transitions clear the owned full-screen surface.
         removeExistingStandbyIfAny()
     }
 
@@ -1679,7 +1681,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.TIME_UP) return
         uiState = TvUiState.SESSION_TIME_UP
         if (TimeUpActivity.isShowing()) {
-            ElvanoStandbyActivity.finishActive()
             fullScreenView = null
             fullScreenSurface = FullScreenSurface.LOCK
             return
