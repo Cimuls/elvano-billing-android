@@ -50,7 +50,11 @@ object TvUiComponents {
             openBilling -> unitLabel.replace("UNIT ", "U") + " • OPEN"
             else -> unitLabel.replace("UNIT ", "U") + " • PAKET"
         }
-        val dp = { value: Int -> dpToPx(context, value) }
+        val userScale = config.timerScalePercent.coerceIn(70, 150) / 100f
+        // Scale down on lower-resolution TVs while preserving the Admin-selected size.
+        val resolutionScale = (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.78f, 1f)
+        val hudScale = userScale * resolutionScale
+        val dp = { value: Int -> (dpToPx(context, value) * hudScale).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -69,25 +73,11 @@ object TvUiComponents {
         panel.addView(accentStrip, LinearLayout.LayoutParams(dp(3), dp(29)).apply {
             rightMargin = dp(6)
         })
-        val emblem = ImageView(context).apply {
-            setImageResource(R.drawable.elvano_emblem_es)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Emblem ES Elvano Station"
-        }
-        panel.addView(emblem, LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(3) })
-        val statusDot = View(context).apply {
-            tag = "tv_status_dot"
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(accent)
-            }
-        }
-        panel.addView(statusDot, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(3) })
         val copy = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        copy.addView(label(context, compactUnit, 9.5f, Color.WHITE, true).apply {
+        copy.addView(label(context, compactUnit, 9.5f * hudScale, Color.WHITE, true).apply {
             tag = "tv_header"
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             maxLines = 1
@@ -95,7 +85,7 @@ object TvUiComponents {
             setSingleLine(true)
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(dp(84), dp(13)))
-        copy.addView(label(context, subtitle, 8.5f,
+        copy.addView(label(context, subtitle, 8.5f * hudScale,
             if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
             tag = "tv_status"
             maxLines = 1
@@ -106,10 +96,8 @@ object TvUiComponents {
         panel.addView(copy, LinearLayout.LayoutParams(dp(84), -2).apply { rightMargin = dp(3) })
         panel.addView(View(context).apply { setBackgroundColor(0xFF252D3A.toInt()) },
             LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(6) })
-        // Keep the timer legible from typical gaming-room viewing distance while
-        // honoring the scale saved in older/newer TV display configuration JSON.
-        val timerScale = config.timerScalePercent.coerceIn(70, 150) / 100f
-        val timer = label(context, timeText, 20f * timerScale,
+        // Timer and surrounding card share one adaptive scale to prevent clipping on smaller TVs.
+        val timer = label(context, timeText, 20f * hudScale,
             if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
             tag = "tv_timer"
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
@@ -119,8 +107,8 @@ object TvUiComponents {
             setSingleLine(true)
         }
         panel.addView(timer, LinearLayout.LayoutParams(
-            dp((94f * timerScale).toInt().coerceAtLeast(66)),
-            dp((32f * timerScale).toInt().coerceAtLeast(22))
+            dp((94f).toInt().coerceAtLeast(66)),
+            dp((32f).toInt().coerceAtLeast(22))
         ))
         panel.foreground = TimerHudBorderDrawable(context, accent)
         panel.tag = "tv_hud_panel"

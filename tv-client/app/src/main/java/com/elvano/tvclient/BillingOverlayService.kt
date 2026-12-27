@@ -848,12 +848,20 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            // Avoid LAYOUT_IN_SCREEN so overscan-safe y is measured from the visible window edge.
-            // Keep the timer anchored to the top-right on every TV and in every timer state.
-            gravity = Gravity.TOP or Gravity.END
-            // Overscan-safe inset: keep every timer digit inside TV bezel margins.
-            x = dp(24)
-            y = dp(18)
+            // Respect the saved placement and safe-area offsets instead of forcing top-right.
+            val position = config.overlayPosition.uppercase(Locale.US)
+            gravity = when (position) {
+                "TOP_LEFT" -> Gravity.TOP or Gravity.START
+                "TOP_CENTER" -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                "BOTTOM_LEFT" -> Gravity.BOTTOM or Gravity.START
+                "BOTTOM_CENTER" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                "BOTTOM_RIGHT" -> Gravity.BOTTOM or Gravity.END
+                else -> Gravity.TOP or Gravity.END
+            }
+            val safeX = dp(config.offsetXDp.coerceIn(0, 160))
+            val safeY = dp(config.offsetYDp.coerceIn(0, 160))
+            x = if (position.endsWith("CENTER")) 0 else safeX
+            y = safeY
         }
         removeOverlayCard()
         overlayView = card
@@ -1225,13 +1233,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (!::tvHeader.isInitialized || !::tvTimer.isInitialized) return
         // Keep the HUD compact and state-driven; legacy custom sizes/colors must not enlarge it.
         tvHeader.setTextColor(Color.WHITE)
-        tvHeader.textSize = 9.5f
         tvTimer.setTextColor(when {
             sessionStatus == "PAUSED" -> 0xFF94A3B8.toInt()
             sessionMode != "OPEN" && (isTimerTest || remainingSec in 1L..300L) -> ElvanoTheme.FoxOrange
             else -> Color.WHITE
         })
-        tvTimer.textSize = 18f
         updateHeader(lastHeaderStatus)
     }
 
