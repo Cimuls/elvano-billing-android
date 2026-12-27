@@ -1,41 +1,41 @@
 # ELVANO STATION — Data Contract
 **Dokumen:** STEP 1 / 02  
-**Rental ID:** \`elvano_station\`  
+**Rental ID:** `elvano_station`  
 **Konvensi:** Firestore permanen; RTDB sementara/realtime; waktu UTC epoch milliseconds pada payload aplikasi kecuali field audit server timestamp.
 
 ## 1. Konvensi umum
 
 - Semua nilai uang adalah integer Rupiah (IDR), tidak menggunakan float.
-- ID dokumen dibuat UUID/ULID; deviceId seed adalah \`station_01\` sampai \`station_06\`.
-- \`rentalId\` wajib ada pada setiap dokumen tenant-scoped.
-- Timestamp bisnis menggunakan UTC; \`createdAt\`, \`updatedAt\`, dan audit commit menggunakan server timestamp.
-- Nullable ditulis \`null\`; field opsional yang belum ada tidak boleh diisi string kosong.
+- ID dokumen dibuat UUID/ULID; deviceId seed adalah `station_01` sampai `station_06`.
+- `rentalId` wajib ada pada setiap dokumen tenant-scoped.
+- Timestamp bisnis menggunakan UTC; `createdAt`, `updatedAt`, dan audit commit menggunakan server timestamp.
+- Nullable ditulis `null`; field opsional yang belum ada tidak boleh diisi string kosong.
 - Firestore tidak menyediakan unique constraint umum. Idempotency ditegakkan dengan dokumen dedupe yang ditulis atomik bersama perubahan transaksi/session.
 - Enum disimpan uppercase agar konsisten.
 
 ## 2. Entitas Firestore
 
-### 2.1 User — \`/users/{uid}\`
+### 2.1 User — `/users/{uid}`
 
 | Field | Tipe | Wajib | Default/null | Definisi |
 |---|---|---:|---|---|
 | uid | string | Ya | UID Auth | Sama dengan document ID |
-| rentalId | string | Ya | \`elvano_station\` | Tenant |
+| rentalId | string | Ya | `elvano_station` | Tenant |
 | displayName | string | Ya | — | Nama tampilan |
 | email | string | Ya | — | Email Auth |
-| role | string enum | Ya | \`CASHIER\` | \`OWNER\` / \`CASHIER\` |
+| role | string enum | Ya | `CASHIER` | `OWNER` / `CASHIER` |
 | pinSalt | string | Ya bila PIN aktif | null | Salt acak per user, base64 |
 | pinHash | string | Ya bila PIN aktif | null | Digest salted SHA-256; bukan plaintext |
-| pinHashAlgorithm | string | Ya bila PIN aktif | \`SHA-256\` | Versi algoritma |
+| pinHashAlgorithm | string | Ya bila PIN aktif | `SHA-256` | Versi algoritma |
 | isActive | boolean | Ya | true | Akses aktif |
 | createdAt | timestamp | Ya | server | Audit |
 | updatedAt | timestamp | Ya | server | Audit |
 | lastLoginAt | timestamp | Tidak | null | Login terakhir |
 
-Indeks: \`rentalId ASC, role ASC, isActive ASC\`; \`rentalId ASC, displayName ASC\`. Email unik dikelola Firebase Auth, bukan query Firestore. PIN wajib dilindungi rate-limit/lockout; salted SHA-256 bukan KDF ideal untuk PIN pendek. Produksi disarankan migrasi ke PBKDF2/scrypt/Argon2id.
+Indeks: `rentalId ASC, role ASC, isActive ASC`; `rentalId ASC, displayName ASC`. Email unik dikelola Firebase Auth, bukan query Firestore. PIN wajib dilindungi rate-limit/lockout; salted SHA-256 bukan KDF ideal untuk PIN pendek. Produksi disarankan migrasi ke PBKDF2/scrypt/Argon2id.
 
 Contoh:
-\`\`\`json
+```json
 {
   "uid": "auth_uid_owner_01",
   "rentalId": "elvano_station",
@@ -50,9 +50,9 @@ Contoh:
   "updatedAt": "SERVER_TIMESTAMP",
   "lastLoginAt": null
 }
-\`\`\`
+```
 
-### 2.2 Device — \`/devices/{deviceId}\`
+### 2.2 Device — `/devices/{deviceId}`
 
 | Field | Tipe | Wajib | Default/null | Definisi |
 |---|---|---:|---|---|
@@ -71,10 +71,10 @@ Contoh:
 | updatedAt | timestamp | Ya | server | Audit |
 | version | integer | Ya | 1 | Optimistic concurrency |
 
-Indeks: \`rentalId ASC, stationNumber ASC\`; \`rentalId ASC, isEnabled ASC, stationNumber ASC\`; \`rentalId ASC, consoleType ASC\`. Jangan query semua device lintas tenant.
+Indeks: `rentalId ASC, stationNumber ASC`; `rentalId ASC, isEnabled ASC, stationNumber ASC`; `rentalId ASC, consoleType ASC`. Jangan query semua device lintas tenant.
 
 Seed awal:
-\`\`\`json
+```json
 [
   {"deviceId":"station_01","rentalId":"elvano_station","stationNumber":1,"displayName":"Station 01","consoleType":"PS3","hourlyRate":5000,"currency":"IDR","boundTvUid":null,"pairingStatus":"UNPAIRED","promoBannerText":"WELCOME TO ELVANO STATION","isEnabled":true,"version":1},
   {"deviceId":"station_02","rentalId":"elvano_station","stationNumber":2,"displayName":"Station 02","consoleType":"PS4","hourlyRate":7000,"currency":"IDR","boundTvUid":null,"pairingStatus":"UNPAIRED","promoBannerText":"PLAY MORE. WIN MORE.","isEnabled":true,"version":1},
@@ -83,11 +83,11 @@ Seed awal:
   {"deviceId":"station_05","rentalId":"elvano_station","stationNumber":5,"displayName":"Station 05","consoleType":"STEAM_DECK","hourlyRate":7000,"currency":"IDR","boundTvUid":null,"pairingStatus":"UNPAIRED","promoBannerText":"WELCOME TO ELVANO STATION","isEnabled":true,"version":1},
   {"deviceId":"station_06","rentalId":"elvano_station","stationNumber":6,"displayName":"Station 06","consoleType":"STEAM_DECK","hourlyRate":7000,"currency":"IDR","boundTvUid":null,"pairingStatus":"UNPAIRED","promoBannerText":"WELCOME TO ELVANO STATION","isEnabled":true,"version":1}
 ]
-\`\`\`
+```
 
-### 2.3 Session — \`/sessions/{sessionId}\`
+### 2.3 Session — `/sessions/{sessionId}`
 
-Status enum: \`RUNNING\`, \`PAUSED\`, \`STOPPED\`, \`EXPIRED\`, \`CANCELLED\`. Payment status: \`UNPAID\`, \`PARTIAL\`, \`PAID\`.
+Status enum: `RUNNING`, `PAUSED`, `STOPPED`, `EXPIRED`, `CANCELLED`. Payment status: `UNPAID`, `PARTIAL`, `PAID`.
 
 | Field | Tipe | Wajib | Default/null | Definisi |
 |---|---|---:|---|---|
@@ -114,12 +114,12 @@ Status enum: \`RUNNING\`, \`PAUSED\`, \`STOPPED\`, \`EXPIRED\`, \`CANCELLED\`. P
 | createdAt | timestamp | Ya | server | Audit |
 | updatedAt | timestamp | Ya | server | Audit |
 
-Aturan: \`hourlyRateSnapshot\` tidak berubah ketika tarif device berubah. \`durationMinutes\` bertambah hanya lewat EXTEND event yang committed. \`totalBill\` dihitung dari menit dan snapshot rate dengan aturan pembulatan yang ditetapkan bisnis; default tarif prorata per menit: \`ceil(hourlyRateSnapshot * durationMinutes / 60)\` untuk menghindari undercharge. Untuk durasi jam bulat, hasil tepat. \`paidAmount\` berasal dari ledger, bukan input bebas. \`paymentStatus\` dihitung: 0=UNPAID, 0<paidAmount<totalBill=PARTIAL, paidAmount>=totalBill=PAID. STOP tidak otomatis berarti PAID.
+Aturan: `hourlyRateSnapshot` tidak berubah ketika tarif device berubah. `durationMinutes` bertambah hanya lewat EXTEND event yang committed. `totalBill` dihitung dari menit dan snapshot rate dengan aturan pembulatan yang ditetapkan bisnis; default tarif prorata per menit: `ceil(hourlyRateSnapshot * durationMinutes / 60)` untuk menghindari undercharge. Untuk durasi jam bulat, hasil tepat. `paidAmount` berasal dari ledger, bukan input bebas. `paymentStatus` dihitung: 0=UNPAID, 0<paidAmount<totalBill=PARTIAL, paidAmount>=totalBill=PAID. STOP tidak otomatis berarti PAID.
 
-Indeks: \`rentalId ASC, deviceId ASC, status ASC\`; \`rentalId ASC, startedAt DESC\`; \`rentalId ASC, status ASC, expectedEndAt ASC\`; \`rentalId ASC, createdAt DESC\`. Laporan harian menggunakan rentang startedAt/createdAt dengan timezone bisnis yang dikonfigurasi, lalu agregasi berdasarkan hari lokal.
+Indeks: `rentalId ASC, deviceId ASC, status ASC`; `rentalId ASC, startedAt DESC`; `rentalId ASC, status ASC, expectedEndAt ASC`; `rentalId ASC, createdAt DESC`. Laporan harian menggunakan rentang startedAt/createdAt dengan timezone bisnis yang dikonfigurasi, lalu agregasi berdasarkan hari lokal.
 
 Contoh:
-\`\`\`json
+```json
 {
   "sessionId":"sess_20261228_station02_001",
   "rentalId":"elvano_station",
@@ -144,11 +144,11 @@ Contoh:
   "createdAt":"SERVER_TIMESTAMP",
   "updatedAt":"SERVER_TIMESTAMP"
 }
-\`\`\`
+```
 
-### 2.4 Transaction — \`/transactions/{txId}\`
+### 2.4 Transaction — `/transactions/{txId}`
 
-Ledger append-only. Dokumen yang sudah committed tidak diedit atau dihapus. Koreksi memakai transaksi baru REFUND atau status VOID hanya jika transaksi belum settled sesuai aturan audit. Type: \`INITIAL\`, \`EXTEND\`, \`SETTLEMENT\`, \`REFUND\`. Payment method: \`CASH\`, \`TRANSFER\`, \`QRIS\`. Status: \`PAID\`, \`VOID\`.
+Ledger append-only. Dokumen yang sudah committed tidak diedit atau dihapus. Koreksi memakai transaksi baru REFUND atau status VOID hanya jika transaksi belum settled sesuai aturan audit. Type: `INITIAL`, `EXTEND`, `SETTLEMENT`, `REFUND`. Payment method: `CASH`, `TRANSFER`, `QRIS`. Status: `PAID`, `VOID`.
 
 | Field | Tipe | Wajib | Default/null | Definisi |
 |---|---|---:|---|---|
@@ -168,10 +168,10 @@ Ledger append-only. Dokumen yang sudah committed tidak diedit atau dihapus. Kore
 | createdAt | timestamp | Ya | server | Waktu commit |
 | note | string | Tidak | null | Catatan audit |
 
-Indeks: \`rentalId ASC, createdAt DESC\`; \`rentalId ASC, sessionId ASC, createdAt ASC\`; \`rentalId ASC, type ASC, createdAt DESC\`; \`rentalId ASC, localIdempotencyKey ASC\` (dedupe tetap wajib memakai dokumen idempotency deterministik/transaction, bukan mengandalkan indeks sebagai unique constraint).
+Indeks: `rentalId ASC, createdAt DESC`; `rentalId ASC, sessionId ASC, createdAt ASC`; `rentalId ASC, type ASC, createdAt DESC`; `rentalId ASC, localIdempotencyKey ASC` (dedupe tetap wajib memakai dokumen idempotency deterministik/transaction, bukan mengandalkan indeks sebagai unique constraint).
 
 Contoh:
-\`\`\`json
+```json
 {
   "txId":"tx_initial_001",
   "rentalId":"elvano_station",
@@ -189,15 +189,15 @@ Contoh:
   "createdAt":"SERVER_TIMESTAMP",
   "note":"Pembayaran awal 2 jam"
 }
-\`\`\`
+```
 
 ## 3. Kontrak Firebase RTDB
 
 Semua node di bawah tenant-scoped secara logis; path ditetapkan sesuai permintaan. Rules harus memvalidasi rentalId dan UID terikat. Timestamp payload adalah epoch ms.
 
-### 3.1 \`/pairing_codes/{code}\`
+### 3.1 `/pairing_codes/{code}`
 
-\`\`\`json
+```json
 {
   "v": 1,
   "rentalId": "elvano_station",
@@ -209,12 +209,12 @@ Semua node di bawah tenant-scoped secara logis; path ditetapkan sesuai permintaa
   "usedAt": null,
   "boundTvUid": null
 }
-\`\`\`
+```
 Status: UNUSED/USED/EXPIRED. TTL 300000 ms. Node dibuat dan dikonsumsi oleh backend tepercaya; client tidak boleh mengubah status sendiri. Setelah USED/EXPIRED, hapus node aktif dan pertahankan audit minimal bila dibutuhkan.
 
-### 3.2 \`/commands/{deviceId}/{commandId}\`
+### 3.2 `/commands/{deviceId}/{commandId}`
 
-\`\`\`json
+```json
 {
   "commandId": "cmd_01J...",
   "rentalId": "elvano_station",
@@ -240,12 +240,12 @@ Status: UNUSED/USED/EXPIRED. TTL 300000 ms. Node dibuat dan dikonsumsi oleh back
   "ackByTvUid": null,
   "errorCode": null
 }
-\`\`\`
+```
 Status PENDING/ACKED/FAILED. Type: START/EXTEND/PAUSE/RESUME/STOP/SET_PAYMENT_STATUS/UPDATE_PROMO/RESET_PAIRING. TV hanya meng-ACK command yang deviceId dan UID-nya cocok. Command memiliki expiry; command lifecycle sensitif yang expired tidak boleh dieksekusi terlambat. Backend membuat command dan mengatur status awal. TV mengirim ack dengan hasil; server memvalidasi.
 
-### 3.3 \`/live_state/{deviceId}\`
+### 3.3 `/live_state/{deviceId}`
 
-\`\`\`json
+```json
 {
   "rentalId": "elvano_station",
   "deviceId": "station_02",
@@ -266,12 +266,12 @@ Status PENDING/ACKED/FAILED. Type: START/EXTEND/PAUSE/RESUME/STOP/SET_PAYMENT_ST
   "lastAckCommandId": "cmd_extend_001",
   "updatedAt": 1798419600000
 }
-\`\`\`
+```
 Live state adalah snapshot ringkas, bukan ledger. Dilarang menulis remainingSeconds per detik. TV boleh publish saat transisi/ack/reconnect saja. HP dapat membaca status dan menampilkan nilai timer yang dihitung lokal.
 
-### 3.4 \`/presence/{deviceId}\`
+### 3.4 `/presence/{deviceId}`
 
-\`\`\`json
+```json
 {
   "rentalId": "elvano_station",
   "tvUid": "firebase_anonymous_uid",
@@ -281,12 +281,12 @@ Live state adalah snapshot ringkas, bukan ledger. Dilarang menulis remainingSeco
   "appVersion": "1.0.0",
   "activeSessionId": "sess_20261228_station02_001"
 }
-\`\`\`
-State ONLINE/OFFLINE. Saat connect, tulis ONLINE dan pasang \`onDisconnect().update({state:"OFFLINE", lastSeenAt: serverTimestamp})\` dengan konfigurasi yang didukung RTDB. Heartbeat berkala hanya untuk presence (mis. 30 detik), bukan countdown. Tentukan stale timeout 90 detik untuk fallback jika onDisconnect tidak terkirim.
+```
+State ONLINE/OFFLINE. Saat connect, tulis ONLINE dan pasang `onDisconnect().update({state:"OFFLINE", lastSeenAt: serverTimestamp})` dengan konfigurasi yang didukung RTDB. Heartbeat berkala hanya untuk presence (mis. 30 detik), bukan countdown. Tentukan stale timeout 90 detik untuk fallback jika onDisconnect tidak terkirim.
 
-### 3.5 \`/alerts/{rentalId}/{alertId}\`
+### 3.5 `/alerts/{rentalId}/{alertId}`
 
-\`\`\`json
+```json
 {
   "alertId": "alert_sess_station02_warn5m",
   "rentalId": "elvano_station",
@@ -298,7 +298,7 @@ State ONLINE/OFFLINE. Saat connect, tulis ONLINE dan pasang \`onDisconnect().upd
   "status": "NEW",
   "message": "Station 02 tersisa 5 menit"
 }
-\`\`\`
+```
 Type WARN_5M/WARN_1M/TIME_UP/TV_OFFLINE. Status NEW/SEEN/ACKNOWLEDGED. alertId deterministik dari sessionId + type agar retry tidak menghasilkan alert ganda. TV_OFFLINE biasanya dibuat backend/HP setelah presence berubah atau timeout, bukan oleh TV yang sudah offline.
 
 ## 4. Skenario end-to-end: Station 02 PS4, 2 jam + extend 1 jam
@@ -308,7 +308,7 @@ Waktu contoh memakai epoch millisecond ilustratif; server harus memasok nilai ak
 ### 4.1 START dan pembayaran awal CASH
 Command START memulai sesi dua jam. Total awal Rp14.000 dan dibayar CASH.
 
-\`\`\`json
+```json
 {
   "session": {
     "sessionId": "sess_20261228_station02_001",
@@ -389,12 +389,12 @@ Command START memulai sesi dua jam. Total awal Rp14.000 dan dibayar CASH.
     "updatedAt": 1798416000000
   }
 }
-\`\`\`
+```
 
 ### 4.2 EXTEND satu jam dan pembayaran QRIS
 Extension menambah 60 menit dan Rp7.000. End time bergeser 3.600.000 ms; transaction baru, bukan mengedit INITIAL. Total sesi Rp21.000, paid Rp21.000.
 
-\`\`\`json
+```json
 {
   "sessionPatchAfterCommit": {
     "sessionId": "sess_20261228_station02_001",
@@ -462,7 +462,7 @@ Extension menambah 60 menit dan Rp7.000. End time bergeser 3.600.000 ms; transac
     "updatedAt": 1798419600000
   }
 }
-\`\`\`
+```
 
 **Konsistensi:** INITIAL dan EXTEND masing-masing memiliki idempotency key berbeda; retry untuk event yang sama wajib menggunakan key yang sama. Server menulis transaction + session aggregate + dedupe record dalam satu Firestore transaction. Command RTDB dibuat setelah commit durable, atau lewat transactional outbox server agar command tidak hilang jika proses berhenti di antara dua layanan. RTDB dan Firestore tidak mendukung satu transaksi atomik lintas layanan.
 
@@ -470,16 +470,16 @@ Extension menambah 60 menit dan Rp7.000. End time bergeser 3.600.000 ms; transac
 
 | Path | OWNER | CASHIER | TV paired | TV belum paired |
 |---|---|---|---|---|
-| \`/users/{uid}\` | Read/write user dalam rental; perubahan role dibatasi OWNER | Read profil sendiri | Deny | Deny |
-| \`/devices/{deviceId}\` Firestore | Read/write | Read; update operasional terbatas melalui backend | Read subset device terikat | Deny |
-| \`/sessions/{sessionId}\` | Read/write via use case/backend | Read dan create/update via use case sesuai role | Read subset untuk device terikat | Deny |
-| \`/transactions/{txId}\` | Read; append refund/void via backend | Read; append transaksi sah via backend | Read payment summary saja | Deny |
-| \`/pairing_codes/{code}\` RTDB | Minta/consume via backend | Minta/consume via backend jika diberi izin | Create code sendiri via backend; read code sendiri terbatas | Hanya proses pairing awal terbatas |
-| \`/commands/{deviceId}/{commandId}\` | Create via backend | Create command bisnis via backend | Read command milik device; ACK command yang diterima | Deny |
-| \`/live_state/{deviceId}\` | Read | Read | Read/write state milik device sendiri | Deny |
-| \`/presence/{deviceId}\` | Read | Read | Write presence milik device sendiri | Write hanya tahap koneksi/pairing terbatas |
-| \`/alerts/{rentalId}/{alertId}\` | Read/ack | Read/ack | Create alert device sendiri | Deny |
-| \`/idempotency/{key}\` | Backend only | Backend only | Deny | Deny |
+| `/users/{uid}` | Read/write user dalam rental; perubahan role dibatasi OWNER | Read profil sendiri | Deny | Deny |
+| `/devices/{deviceId}` Firestore | Read/write | Read; update operasional terbatas melalui backend | Read subset device terikat | Deny |
+| `/sessions/{sessionId}` | Read/write via use case/backend | Read dan create/update via use case sesuai role | Read subset untuk device terikat | Deny |
+| `/transactions/{txId}` | Read; append refund/void via backend | Read; append transaksi sah via backend | Read payment summary saja | Deny |
+| `/pairing_codes/{code}` RTDB | Minta/consume via backend | Minta/consume via backend jika diberi izin | Create code sendiri via backend; read code sendiri terbatas | Hanya proses pairing awal terbatas |
+| `/commands/{deviceId}/{commandId}` | Create via backend | Create command bisnis via backend | Read command milik device; ACK command yang diterima | Deny |
+| `/live_state/{deviceId}` | Read | Read | Read/write state milik device sendiri | Deny |
+| `/presence/{deviceId}` | Read | Read | Write presence milik device sendiri | Write hanya tahap koneksi/pairing terbatas |
+| `/alerts/{rentalId}/{alertId}` | Read/ack | Read/ack | Create alert device sendiri | Deny |
+| `/idempotency/{key}` | Backend only | Backend only | Deny | Deny |
 
 Security Rules bukan satu-satunya validasi: operasi yang menyentuh ledger, pairing, role, tarif, dan version harus melewati trusted backend/Cloud Functions agar multi-document atomicity dan idempotensi terjamin. Client tidak boleh mengubah paidAmount secara langsung. CASHIER tidak boleh mengubah role atau binding perangkat tanpa hak eksplisit OWNER. TV tidak pernah membaca daftar user, seluruh transaksi, atau device lain.
 
