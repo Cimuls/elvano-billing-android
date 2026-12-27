@@ -33,7 +33,7 @@ data class SnapshotState(
 ) {
     fun fingerprint(): String = listOf(
         sessionId, unitId, mode.uppercase(), status.uppercase(), startTimeMillis,
-        endTimeMillis ?: -1L, version, remainingMillis, accumulatedPausedMillis,
+        endTimeMillis ?: -1L, version, accumulatedPausedMillis,
         pausedAtMillis ?: -1L, customerName
     ).joinToString("|")
 }
