@@ -11,6 +11,12 @@ import android.util.Log
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
+        // Credential-encrypted preferences are unavailable during Direct Boot.
+        // Wait for BOOT_COMPLETED, which is delivered after the user unlocks storage.
+        if (action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
+            Log.i("ElvanoBoot", "Locked boot observed; deferring until BOOT_COMPLETED")
+            return
+        }
         val accepted = action in setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

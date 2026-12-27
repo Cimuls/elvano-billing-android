@@ -595,7 +595,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                                     currentUnitId, json.optString("sessionId"), json.optLong("baseVersion", -1L),
                                     json.optLong("removedSeconds", json.optLong("removedMinutes", 0L) * 60L), requestId
                                 )
-                                if (reduceOutcome?.status == "SAVED") {
+                                if (reduceOutcome?.status in setOf("SAVED", "TIME_UP")) {
                                     processed.add(requestId)
                                     while (processed.size > 100) processed.remove(processed.first())
                                     requestPrefs.edit().putStringSet("processed", processed).apply()
