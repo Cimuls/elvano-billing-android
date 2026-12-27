@@ -88,8 +88,10 @@ object SnapshotGuard {
             return SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN
         }
 
-        if (incoming.mode.equals("PAKET", true) && !terminal && trustedNowMillis != null &&
-            incoming.endTimeMillis != null && incoming.endTimeMillis > 0L &&
+        val alreadyTimeUp = normalizedStatus in setOf("TIME_UP", "EXPIRED")
+        val isPaused = normalizedStatus == "PAUSED"
+        if (incoming.mode.equals("PAKET", true) && !terminal && !alreadyTimeUp && !isPaused &&
+            trustedNowMillis != null && incoming.endTimeMillis != null && incoming.endTimeMillis > 0L &&
             trustedNowMillis >= incoming.endTimeMillis) {
             return SnapshotDecision.CLAMP_TO_TIME_UP
         }
