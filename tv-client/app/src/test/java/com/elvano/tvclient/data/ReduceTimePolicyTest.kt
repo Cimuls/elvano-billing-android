@@ -15,6 +15,17 @@ class ReduceTimePolicyTest {
         assertFalse(ReduceTimeRules.canReduce(900_000L, 841_000L))
         assertFalse(ReduceTimeRules.canReduce(0L, 60_000L))
     }
+    @Test fun duplicateRequestIdIsRejected() {
+        val processed = setOf("reduce-1", "reduce-2")
+        assertTrue(ReduceTimeRules.isDuplicateRequest("reduce-1", processed))
+        assertFalse(ReduceTimeRules.isDuplicateRequest("reduce-3", processed))
+    }
+    @Test fun warningBlinkIntervalsUseFiveAndOneMinuteThresholds() {
+        assertEquals(1_000L, ReduceTimeRules.blinkIntervalMillis(300_000L))
+        assertEquals(500L, ReduceTimeRules.blinkIntervalMillis(60_000L))
+        assertEquals(0L, ReduceTimeRules.blinkIntervalMillis(301_000L))
+        assertEquals(0L, ReduceTimeRules.blinkIntervalMillis(0L))
+    }
     @Test fun reductionCostIsNeverNegative() {
         assertEquals(0L, ReduceTimeRules.nonNegativeCost(-1L))
         assertEquals(500L, ReduceTimeRules.nonNegativeCost(500L))

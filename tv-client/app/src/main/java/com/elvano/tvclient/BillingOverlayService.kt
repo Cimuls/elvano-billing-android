@@ -185,8 +185,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             }
         }
         val visibilityFilter = android.content.IntentFilter(ACTION_UI_VISIBILITY)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(uiVisibilityReceiver, visibilityFilter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(uiVisibilityReceiver, visibilityFilter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(uiVisibilityReceiver, visibilityFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(uiVisibilityReceiver, visibilityFilter)
+        }
         screenOnReceiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action == Intent.ACTION_SCREEN_ON) mainHandler.post {
@@ -195,7 +199,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        registerReceiver(screenOnReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_ON))
+        val screenOnFilter = android.content.IntentFilter(Intent.ACTION_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOnReceiver, screenOnFilter, Context.RECEIVER_NOT_EXPORTED)
+        else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenOnReceiver, screenOnFilter)
+        }
         // Promote immediately so Room/TTS/WindowManager initialization cannot delay FGS status.
         startForegroundNotification()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
