@@ -1442,6 +1442,13 @@ class MainActivity : AppCompatActivity() {
         android.util.Log.i("ElvanoSnapshotGuard", "Tombstone saved session=$sessionId status=$status")
     }
 
+    private fun incomingSnapshotNeedsTimeUpClamp(unitId: Int, payload: JSONObject): Boolean {
+        val incoming = snapshotStateFromPayload(unitId, payload) ?: return false
+        val terminal = incoming.status.uppercase() in setOf("COMPLETED", "CANCELLED", "TRANSFERRED", "TIME_UP", "EXPIRED")
+        return incoming.mode.equals("PAKET", true) && !terminal &&
+            incoming.endTimeMillis != null && incoming.tvNowMillis >= incoming.endTimeMillis
+    }
+
     private fun applyTvSessionSync(unitId: Int, payload: JSONObject) {
         val unit = units.firstOrNull { it.id == unitId } ?: return
         val isActiveSnapshot = payload.optString("action") == "ACTIVE_SESSION_SNAPSHOT"
@@ -1459,7 +1466,7 @@ class MainActivity : AppCompatActivity() {
                 SnapshotDecision.ACCEPT_NOOP_DUPLICATE -> return
                 SnapshotDecision.ACCEPT -> persistAcceptedSnapshot(incoming, syncPrefs)
                 SnapshotDecision.CLAMP_TO_TIME_UP -> {
-                    persistAcceptedSnapshot(incoming.copy(status = "TIME_UP", remainingMillis = 0L), syncPrefs)
+                    persistAcceptedSnapshot(incoming, syncPrefs)
                 }
                 SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN,
                 SnapshotDecision.REJECT_TERMINAL_TOMBSTONE,
@@ -1483,11 +1490,7 @@ class MainActivity : AppCompatActivity() {
                     if (optLong("pausedAtEpoch", 0L) > 0L) put("pausedAtEpoch", optLong("pausedAtEpoch") + offset)
                 }
             }
-            if (SnapshotGuard.evaluate(
-                    snapshotStateFromPayload(unitId, payload)!!.copy(status = "TIME_UP"),
-                    null,
-                    emptySet()
-                ) == SnapshotDecision.CLAMP_TO_TIME_UP) {
+            if (incomingSnapshotNeedsTimeUpClamp(unitId, payload)) {
                 session = JSONObject(session.toString()).put("status", "EXPIRED").put("remainingMs", 0L)
             }
         }
