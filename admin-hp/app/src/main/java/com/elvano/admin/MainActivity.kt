@@ -1445,16 +1445,8 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun activeUnitCountText(): String = "${units.count { it.isRunning }} / ${units.size}"
-    /** Stable per-installation token shared with paired TV clients over the legacy LAN socket. */
-    private fun getHostAuthToken(): String {
-        val prefs = getSharedPreferences("admin", MODE_PRIVATE)
-        val existing = prefs.getString("tv_host_auth_token", null)
-        if (!existing.isNullOrBlank()) return existing
-        val generated = java.util.UUID.randomUUID().toString().replace("-", "") +
-            java.util.UUID.randomUUID().toString().replace("-", "")
-        prefs.edit().putString("tv_host_auth_token", generated).apply()
-        return generated
-    }
+    /** Stable per-installation token stored using Android Keystore-backed encryption. */
+    private fun getHostAuthToken(): String = HostAuthTokenStore.getOrCreate(this)
 
 
     /** Connect directly to each TV host; this phone no longer listens as a server. */
