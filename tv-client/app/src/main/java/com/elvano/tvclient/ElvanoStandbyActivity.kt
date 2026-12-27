@@ -1,6 +1,7 @@
 package com.elvano.tvclient
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -29,6 +30,7 @@ class ElvanoStandbyActivity : Activity() {
     }
 
     private lateinit var image: ImageView
+    private var currentBitmap: Bitmap? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,6 +66,8 @@ class ElvanoStandbyActivity : Activity() {
     override fun onDestroy() {
         if (active === this) active = null
         image.setImageDrawable(null)
+        currentBitmap?.takeIf { !it.isRecycled }?.recycle()
+        currentBitmap = null
         super.onDestroy()
     }
 
@@ -118,7 +122,10 @@ class ElvanoStandbyActivity : Activity() {
                 image.setBackgroundColor(0xFF080B12.toInt())
             } else {
                 image.setBackgroundColor(0xFF080B12.toInt())
+                val previous = currentBitmap
+                currentBitmap = bitmap
                 image.setImageBitmap(bitmap)
+                if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
             }
         } catch (_: Exception) {
             file.delete()
