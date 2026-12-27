@@ -29,6 +29,7 @@ class TvDirectConnectionManager(
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val clients = ConcurrentHashMap<Int, WebSocketClient>()
+    private val challenges = ConcurrentHashMap<Int, String>()
     private val addresses = ConcurrentHashMap<Int, String>()
     private val discoveredAddresses = ConcurrentHashMap<Int, String>()
     private val retryJobs = ConcurrentHashMap<Int, Runnable>()
@@ -122,6 +123,7 @@ class TvDirectConnectionManager(
             return
         }
         addresses[unitId] = ip
+        challenges.remove(unitId)
         retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         try { clients.remove(unitId)?.close() } catch (_: Exception) { }
         onConnectionChanged(unitId, false)
@@ -163,11 +165,26 @@ class TvDirectConnectionManager(
                                 connect(advertisedUnit, ip)
                                 return
                             }
+                            val challenge = payload.optString("challenge")
+                            if (challenge.isBlank()) {
+                                close(1008, "TV did not provide an authentication challenge")
+                                return
+                            }
+                            challenges[unitId] = challenge
                             onDeviceInfo(unitId, payload)
-                            send(JSONObject().apply {
-                                put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
-                            }.toString())
-                            requestSync(unitId)
+                            val pair = JSONObject().apply {
+                                put("action", "PAIR")
+                                put("unitId", unitId)
+                                put("requestId", "pair-$unitId-" + java.util.UUID.randomUUID())
+                            }
+                            if (payload.optBoolean("paired", false)) {
+                                pair.put("proof", TvSocketAuth.sign(authToken, challenge, pair))
+                            } else {
+                                // One-time first pairing is allowed only while the TV setup
+                                // screen is physically open. Subsequent handshakes use HMAC.
+                                pair.put("token", authToken)
+                            }
+                            send(pair.toString())
                         }
                         "CONFIG_ACK" -> onConfigAck(unitId, payload)
                         "HDMI_SWITCH_RESULT" -> if (payload.optInt("unitId", unitId) == unitId) onHdmiSwitchResult(unitId, payload)
@@ -177,6 +194,7 @@ class TvDirectConnectionManager(
                                 retryAttempts.remove(unitId)
                                 onConnectionChanged(unitId, true)
                                 Log.i(TAG, "TV $unitId paired successfully")
+                                requestSync(unitId)
                             } else Log.w(TAG, "Pairing rejected for unit $unitId")
                         }
                     }
@@ -185,6 +203,7 @@ class TvDirectConnectionManager(
             override fun onClose(code: Int, reason: String?, remote: Boolean) {
                 if (clients[unitId] === this) {
                     clients.remove(unitId, this)
+                    challenges.remove(unitId)
                     onConnectionChanged(unitId, false)
                     Log.w(TAG, "TV $unitId disconnected ($code): ${reason.orEmpty()}")
                     scheduleReconnect(unitId, ip)
@@ -304,9 +323,23 @@ class TvDirectConnectionManager(
 
     private fun send(id: Int, payload: JSONObject): Boolean {
         val socket = clients[id] ?: return false
+        val challenge = challenges[id] ?: return false
         if (!socket.isOpen) return false
-        return try { payload.put("token", authToken); socket.send(payload.toString()); true }
-        catch (error: Exception) { Log.w(TAG, "Send failed for unit $id", error); false }
+        return try {
+            payload.put("unitId", id)
+            if (payload.optString("requestId").isBlank()) {
+                payload.put("requestId", "admin-$id-" + java.util.UUID.randomUUID())
+            }
+            payload.put("timestampEpoch", System.currentTimeMillis())
+            payload.remove("token")
+            payload.remove("proof")
+            payload.put("proof", TvSocketAuth.sign(authToken, challenge, payload))
+            socket.send(payload.toString())
+            true
+        } catch (error: Exception) {
+            Log.w(TAG, "Authenticated send failed for unit $id", error)
+            false
+        }
     }
 
     fun isUnitOnline(id: Int): Boolean = clients[id]?.isOpen == true
@@ -320,7 +353,7 @@ class TvDirectConnectionManager(
         retryJobs.clear()
         retryAttempts.clear()
         clients.values.forEach { try { it.close() } catch (error: Exception) { Log.w(TAG, "Socket close failed", error) } }
-        clients.clear(); addresses.clear(); discoveredAddresses.clear(); resolving.clear()
+        clients.clear(); challenges.clear(); addresses.clear(); discoveredAddresses.clear(); resolving.clear()
         try { if (multicastLock?.isHeld == true) multicastLock?.release() } catch (_: Exception) { }
         multicastLock = null
     }
