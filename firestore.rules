@@ -2,8 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function staffDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)); }
-    function isStaff() { return signedIn() && staffDoc().exists() && staffDoc().data.isActive == true && staffDoc().data.role in ['OWNER', 'CASHIER']; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function staffDoc() { return get(userPath(request.auth.uid)); }
+    function isStaff() {
+      return signedIn() && exists(userPath(request.auth.uid))
+        && staffDoc().data.isActive == true
+        && staffDoc().data.role in ['OWNER', 'CASHIER'];
+    }
     function isOwner(rental) { return isStaff() && staffDoc().data.role == 'OWNER' && staffDoc().data.rentalId == rental; }
     function isCashier(rental) { return isStaff() && staffDoc().data.role == 'CASHIER' && staffDoc().data.rentalId == rental; }
     function staffOf(rental) { return isOwner(rental) || isCashier(rental); }
@@ -16,12 +21,12 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid && resource.data.isActive == true
-        || (isOwner(resource.data.rentalId));
-      allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['uid','rentalId','name','displayName','email','role','pinHash','isActive','createdAt','createdAtMs'])
+        || isOwner(resource.data.rentalId);
+      // Staff onboarding is OWNER-only. The first OWNER profile is created via Console/Admin SDK.
+      allow create: if isOwner(request.resource.data.rentalId)
+        && request.resource.data.uid == uid
         && request.resource.data.role == 'CASHIER'
-        && request.resource.data.isActive == true
-        && request.resource.data.rentalId is string;
+        && request.resource.data.isActive == true;
       allow update: if isOwner(resource.data.rentalId)
         || (signedIn() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','displayName','email','pinHash'])
@@ -34,7 +39,8 @@ service cloud.firestore {
     match /devices/{deviceId} {
       allow read: if isStaff() && staffDoc().data.rentalId == resource.data.rentalId
         || (signedIn() && resource.data.boundTvUid == request.auth.uid);
-      allow create, delete: if isOwner(request.resource.data.rentalId);
+      allow create: if isOwner(request.resource.data.rentalId);
+      allow delete: if isOwner(resource.data.rentalId);
       allow update: if isOwner(resource.data.rentalId)
         || (isCashier(resource.data.rentalId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -43,14 +49,13 @@ service cloud.firestore {
           ])
           && request.resource.data.rentalId == resource.data.rentalId
           && request.resource.data.hourlyRate == resource.data.hourlyRate
-          && request.resource.data.consoleType == resource.data.consoleType)
-        || (signedIn() && resource.data.boundTvUid == request.auth.uid && false);
+          && request.resource.data.consoleType == resource.data.consoleType);
     }
 
     match /sessions/{sessionId} {
       allow read: if isStaff() && staffDoc().data.rentalId == resource.data.rentalId
         || tvBound(resource.data.deviceId, resource.data.rentalId);
-      allow create: if isCashier(request.resource.data.rentalId)
+      allow create: if staffOf(request.resource.data.rentalId)
         && request.resource.data.sessionId == sessionId
         && request.resource.data.cashierId == request.auth.uid
         && request.resource.data.hourlyRateSnapshot is int && request.resource.data.hourlyRateSnapshot > 0
@@ -59,9 +64,8 @@ service cloud.firestore {
         && request.resource.data.paidAmount is int && request.resource.data.paidAmount >= 0
         && request.resource.data.deviceId is string
         && exists(/databases/$(database)/documents/devices/$(request.resource.data.deviceId))
-        && get(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.rentalId == request.resource.data.rentalId
-        && get(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.boundTvUid != request.auth.uid;
-      allow update: if isCashier(resource.data.rentalId)
+        && get(/databases/$(database)/documents/devices/$(request.resource.data.deviceId)).data.rentalId == request.resource.data.rentalId;
+      allow update: if staffOf(resource.data.rentalId)
         && request.resource.data.rentalId == resource.data.rentalId
         && request.resource.data.deviceId == resource.data.deviceId
         && request.resource.data.sessionId == resource.data.sessionId
@@ -79,7 +83,7 @@ service cloud.firestore {
 
     match /transactions/{txId} {
       allow read: if isStaff() && staffDoc().data.rentalId == resource.data.rentalId;
-      allow create: if isCashier(request.resource.data.rentalId)
+      allow create: if staffOf(request.resource.data.rentalId)
         && request.resource.data.status == 'PAID'
         && request.resource.data.localIdempotencyKey is string
         && request.resource.data.localIdempotencyKey.size() > 0
