@@ -14,7 +14,7 @@
       "$deviceId": {
         ".read": "auth != null && ((root.child('staff_roles').child(data.child('rentalId').val()).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child(data.child('rentalId').val()).child(auth.uid).val() === 'CASHIER') || data.child('boundTvUid').val() === auth.uid)",
         ".write": "auth != null && (root.child('staff_roles').child(newData.child('rentalId').val()).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child(newData.child('rentalId').val()).child(auth.uid).val() === 'CASHIER') && (!data.exists() || data.child('rentalId').val() === newData.child('rentalId').val())",
-        ".validate": "newData.hasChildren(['rentalId','boundTvUid']) && newData.child('rentalId').isString() && newData.child('boundTvUid').isString()"
+        ".validate": "newData.hasChildren(['rentalId','boundTvUid']) && newData.child('rentalId').isString() && (newData.child('boundTvUid').isString() || newData.child('boundTvUid').val() === null)"
       }
     },
     "pairing_codes": {
@@ -29,7 +29,7 @@
       "$deviceId": {
         "$commandId": {
           ".read": "auth != null && ((root.child('staff_roles').child(root.child('device_bindings').child($deviceId).child('rentalId').val()).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child(root.child('device_bindings').child($deviceId).child('rentalId').val()).child(auth.uid).val() === 'CASHIER') || root.child('device_bindings').child($deviceId).child('boundTvUid').val() === auth.uid)",
-          ".write": "auth != null && ((!data.exists() && (root.child('staff_roles').child(root.child('device_bindings').child($deviceId).child('rentalId').val()).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child(root.child('device_bindings').child($deviceId).child('rentalId').val()).child(auth.uid).val() === 'CASHIER')) || (data.exists() && root.child('device_bindings').child($deviceId).child('boundTvUid').val() === auth.uid && newData.child('status').val() in ['ACKED','FAILED'] && newData.child('type').val() === data.child('type').val() && newData.child('payload').val() === data.child('payload').val() && newData.child('idempotencyKey').val() === data.child('idempotencyKey').val()))",
+          ".write": "auth != null && ((!data.exists() && (root.child('staff_roles').child(root.child('device_bindings').child($deviceId).child('rentalId').val()).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child(root.child('device_bindings').child($deviceId).child('rentalId').val()).child(auth.uid).val() === 'CASHIER')) || (data.exists() && root.child('device_bindings').child($deviceId).child('boundTvUid').val() === auth.uid && newData.child('status').val() in ['ACKED','FAILED'] && newData.child('type').val() === data.child('type').val() && newData.child('payload').val() === data.child('payload').val() && newData.child('idempotencyKey').val() === data.child('idempotencyKey').val() && newData.child('commandId').val() === data.child('commandId').val() && newData.child('deviceId').val() === data.child('deviceId').val() && newData.child('createdAtMs').val() === data.child('createdAtMs').val() && newData.child('createdBy').val() === data.child('createdBy').val()))",
           ".validate": "newData.hasChildren(['commandId','deviceId','type','idempotencyKey','status','payload','createdAtMs'])"
         }
       }
@@ -51,7 +51,7 @@
       "$rentalId": {
         "$alertId": {
           ".read": "auth != null && (root.child('staff_roles').child($rentalId).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child($rentalId).child(auth.uid).val() === 'CASHIER')",
-          ".write": "auth != null && (( !data.exists() && root.child('device_bindings').child(newData.child('deviceId').val()).child('rentalId').val() === $rentalId && root.child('device_bindings').child(newData.child('deviceId').val()).child('boundTvUid').val() === auth.uid && newData.child('type').val() in ['WARN_5M','WARN_1M','TIME_UP','TV_OFFLINE']) || (data.exists() && (root.child('staff_roles').child($rentalId).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child($rentalId).child(auth.uid).val() === 'CASHIER') && newData.child('deviceId').val() === data.child('deviceId').val() && newData.child('type').val() === data.child('type').val()))",
+          ".write": "auth != null && ((!data.exists() && root.child('device_bindings').child(newData.child('deviceId').val()).child('rentalId').val() === $rentalId && root.child('device_bindings').child(newData.child('deviceId').val()).child('boundTvUid').val() === auth.uid && newData.child('type').val() in ['WARN_5M','WARN_1M','TIME_UP','TV_OFFLINE']) || (data.exists() && (root.child('staff_roles').child($rentalId).child(auth.uid).val() === 'OWNER' || root.child('staff_roles').child($rentalId).child(auth.uid).val() === 'CASHIER') && newData.child('deviceId').val() === data.child('deviceId').val() && newData.child('type').val() === data.child('type').val() && newData.child('rentalId').val() === data.child('rentalId').val() && newData.child('message').val() === data.child('message').val() && newData.child('createdAtMs').val() === data.child('createdAtMs').val()))",
           ".validate": "newData.hasChildren(['alertId','rentalId','deviceId','type','message','createdAtMs','isRead']) && newData.child('rentalId').val() === $rentalId"
         }
       }
