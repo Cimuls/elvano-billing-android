@@ -10,8 +10,17 @@ import 'package:elvano_billing/features/sessions/domain/tv_command_model.dart';
 import 'package:elvano_billing/features/sessions/domain/live_session_state_model.dart';
 import 'package:elvano_billing/features/alerts/domain/tv_alert_model.dart';
 import 'package:elvano_billing/core/models/sync_status.dart';
+import 'package:elvano_billing/core/utils/json_converters.dart';
 
 void main() {
+  test('JSON converters accept epoch, ISO and Timestamp values', () {
+    expect(parseEpochMs(1700000000000),1700000000000);
+    expect(parseEpochMs('2023-11-14T22:13:20.000Z'),1700000000000);
+    expect(parseNullableEpochMs(Timestamp.fromDate(DateTime.fromMillisecondsSinceEpoch(1700000000000, isUtc:true))),1700000000000);
+    expect(parseInt('42'),42);
+    expect(parseBool('true'),isTrue);
+  });
+
   test('UserModel round trips and enum fallback', () {
     const value = UserModel(uid:'u1',rentalId:'elvano_station',name:'Owner',email:'owner@example.test',role:UserRole.owner,pinHash:'salt:hash',createdAtMs:1700000000000);
     expect(UserModel.fromMap(value.toMap()), value);
@@ -26,13 +35,14 @@ void main() {
     expect(DeviceModel.fromJson(value.toJson()), value);
     expect(value.copyWith(clearCurrentSessionId:true,clearBoundTvUid:true).currentSessionId,isNull);
     expect(ConsoleType.fromValue('STEAM_DECK'),ConsoleType.steamDeck);
-    expect(DeviceModel.fromMap({...value.toMap(),'updatedAtMs':Timestamp.fromMillisecondsSinceEpoch(1700000000000)}).updatedAtMs,1700000000000);
+    expect(DeviceModel.fromMap({...value.toMap(),'updatedAtMs':Timestamp.fromDate(DateTime.fromMillisecondsSinceEpoch(1700000000000, isUtc: true))}).updatedAtMs,1700000000000);
   });
 
   test('SessionModel round trips, nested alert map, and nullable clear', () {
     const value = SessionModel(sessionId:'s1',rentalId:'elvano_station',deviceId:'station_01',cashierId:'cash1',customerName:'Guest',status:SessionStatus.active,hourlyRateSnapshot:5000,durationMinutes:60,startedAtMs:1700000000000,expectedEndAtMs:1700003600000,pausedAtMs:1700001000000,totalPausedMs:0,totalBill:5000,paidAmount:1000,paymentStatus:PaymentStatus.partial,alertsTriggered:AlertsTriggered(warn5m:true),version:2,syncStatus:SyncStatus.synced,updatedAtMs:1700000000000);
     expect(SessionModel.fromMap(value.toMap()),value);
     expect(SessionModel.fromJson(value.toJson()),value);
+    expect(AlertsTriggered.fromJson(value.alertsTriggered.toJson()),value.alertsTriggered);
     expect(value.copyWith(clearPausedAt:true).pausedAtMs,isNull);
     expect(SessionStatus.fromValue('unknown'),SessionStatus.active);
   });
