@@ -67,8 +67,14 @@ object StandbyImageInstaller {
         val temporary = File(directory, "screen_standby.tmp")
         return try {
             temporary.writeBytes(bytes)
-            if (target.exists() && !target.delete()) return Result(false, "REPLACE_FAILED")
-            if (!temporary.renameTo(target)) return Result(false, "ATOMIC_RENAME_FAILED")
+            val backup = File(directory, "screen_standby.bak")
+            if (backup.exists()) backup.delete()
+            if (target.exists() && !target.renameTo(backup)) return Result(false, "REPLACE_FAILED")
+            if (!temporary.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                return Result(false, "ATOMIC_RENAME_FAILED")
+            }
+            backup.delete()
             context.getSharedPreferences("standby_image", Context.MODE_PRIVATE)
                 .edit().putLong("version", version).putString("sha256", digest).apply()
             ElvanoStandbyActivity.refreshActive()
