@@ -1133,7 +1133,7 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun sendStandbyImageToOnlineTvs() {
+    private fun sendStandbyImageToOnlineTvs(targetUnitIds: Set<Int>? = null) {
         val encoded = getSharedPreferences("branding_assets", MODE_PRIVATE)
             .getString("standbyImageWebpBase64", null)
         if (encoded.isNullOrBlank()) {
@@ -1144,7 +1144,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Data gambar Standby rusak; pilih ulang gambarnya", Toast.LENGTH_LONG).show()
             return
         }
-        val online = units.filter { it.isOnline && tvConnections.isUnitOnline(it.id) }
+        val online = units.filter { (targetUnitIds == null || it.id in targetUnitIds) && it.isOnline && tvConnections.isUnitOnline(it.id) }
         if (online.isEmpty()) {
             Toast.makeText(this, "Tidak ada TV yang sedang online", Toast.LENGTH_LONG).show()
             return
@@ -1582,6 +1582,10 @@ class MainActivity : AppCompatActivity() {
                     if (unit.configVersion > localVersion) {
                         localVersionPrefs.edit().putInt("version", unit.configVersion).apply()
                     }
+                    val desiredImageVersion = localVersionPrefs.getLong("standbyImageVersion", 0L)
+                    val tvImageVersion = info.optLong("standbyImageVersion", 0L)
+                    if (desiredImageVersion > tvImageVersion) sendStandbyImageToOnlineTvs(setOf(unitId))
+                    else if (desiredImageVersion == 0L && tvImageVersion > 0L) tvConnections.sendResetStandbyImage(unitId)
                     updateUnitUI(unit)
                 }
             },
@@ -1626,6 +1630,14 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         Toast.makeText(this, if (success) "TV Client berhasil dibuka di U$unitId" else detail, Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    if (command == "SET_STANDBY_IMAGE" || command == "RESET_STANDBY_IMAGE") {
+                        val success = ack.optBoolean("success", status == "APPLIED" || status == "RESET")
+                        Toast.makeText(this,
+                            if (success) "Gambar Standby Unit $unitId berhasil diterapkan"
+                            else "Gambar Standby Unit $unitId: " + ack.optString("message", status),
+                            Toast.LENGTH_LONG).show()
                         return@runOnUiThread
                     }
                     if (command == "REDUCE_TIME") {
