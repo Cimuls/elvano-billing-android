@@ -9,6 +9,8 @@ import java.util.UUID
  * the caller updates the UI or acknowledges a command.
  */
 class SessionRepository(private val dao: SessionDao) {
+    // Preserve an Admin-created UUID when supplied; legacy Admin builds omit it and
+    // continue to receive a TV-generated UUID for backward compatibility.
     private val mutex = Mutex()
 
     suspend fun current(unitId: Int): SessionEntity? = mutex.withLock {
