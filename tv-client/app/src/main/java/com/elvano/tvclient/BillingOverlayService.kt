@@ -388,6 +388,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     put("unitId", currentUnitId)
                 }.toString())
             } catch (_: Exception) { }
+            serviceScope.launch {
+                sendActiveSessionSnapshot(connection, sessionRepository.current(currentUnitId), "pair-$currentUnitId")
+            }
             return
         }
         if (expectedToken.isBlank() || !java.security.MessageDigest.isEqual(
@@ -395,7 +398,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 suppliedToken.toByteArray(Charsets.UTF_8)
             )) {
             connection.close(1008, "Authentication required")
-            serviceScope.launch { sendActiveSessionSnapshot(connection, sessionRepository.current(currentUnitId), "pair-$currentUnitId") }
             return
         }
 
@@ -565,6 +567,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             android.util.Log.e("ElvanoSession", "Unable to send $action acknowledgement", sendError)
                         }
                         sendSessionSnapshot(connection, json.optString("requestId"))
+                        serviceScope.launch {
+                            sendActiveSessionSnapshot(connection, sessionRepository.current(currentUnitId), json.optString("requestId"))
+                        }
                         if (action == "START") {
                             // Do not let an OEM HDMI launch delay the state ACK or overlay transition.
                             mainHandler.post {
