@@ -61,6 +61,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var timerOverlaySuppressed = false
     @Volatile private var clientInForeground = false
     private var uiVisibilityReceiver: android.content.BroadcastReceiver? = null
+    private var screenOnReceiver: android.content.BroadcastReceiver? = null
     // One owner for every full-screen surface: standby OR expired lock, never both.
     private enum class FullScreenSurface { STANDBY, LOCK }
     private enum class TvUiState { STANDBY_DISCONNECTED, STANDBY_READY, SESSION_ACTIVE, SESSION_TIME_UP }
@@ -186,6 +187,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val visibilityFilter = android.content.IntentFilter(ACTION_UI_VISIBILITY)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(uiVisibilityReceiver, visibilityFilter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(uiVisibilityReceiver, visibilityFilter)
+        screenOnReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_ON) mainHandler.post {
+                    if (hostServer == null) startTvHostServer()
+                    if (sessionRestoreCompleted) renderCurrentFullScreenState()
+                }
+            }
+        }
+        registerReceiver(screenOnReceiver, android.content.IntentFilter(Intent.ACTION_SCREEN_ON))
         // Promote immediately so Room/TTS/WindowManager initialization cannot delay FGS status.
         startForegroundNotification()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -1464,6 +1474,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         unregisterNsdService()
         uiVisibilityReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) { } }
         uiVisibilityReceiver = null
+        screenOnReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) { } }
+        screenOnReceiver = null
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
         stopHudBlink()

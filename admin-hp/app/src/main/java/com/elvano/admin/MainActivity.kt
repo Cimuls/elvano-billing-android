@@ -1471,11 +1471,31 @@ class MainActivity : AppCompatActivity() {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     android.util.Log.i("ElvanoAdmin", "TV ACK unit=$unitId command=$command status=$status requestId=${ack.optString("requestId")}")
                     if (command == "REDUCE_TIME") {
-                        pendingReduceUnits.remove(unitId)
-                        getSharedPreferences("pending_reduce_time", MODE_PRIVATE).edit().remove("unit_${unitId}").apply()
-                        if (status == "SAVED" || status == "DUPLICATE_REQUEST") tvConnections.requestSync(unitId)
+                        val pendingPrefs = getSharedPreferences("pending_reduce_time", MODE_PRIVATE)
+                        val pendingRaw = pendingPrefs.getString("unit_${unitId}", null)
+                        if (status == "SAVED" || status == "DUPLICATE_REQUEST") {
+                            try {
+                                val pending = pendingRaw?.let { JSONObject(it) }
+                                if (pending != null) {
+                                    val removedMs = pending.optLong("removedSeconds", 0L).coerceAtLeast(0L) * 1000L
+                                    val removedCost = pending.optLong("removedCost", 0L).coerceAtLeast(0L)
+                                    unit.totalReducedMillis += removedMs
+                                    unit.costAdjustment += removedCost
+                                    unit.reductionAudit = (unit.reductionAudit + "; ").trim(';', ' ') +
+                                        "-${removedMs / 60000L} menit (potongan ${rupiah(removedCost)})"
+                                    persistSessions()
+                                }
+                            } catch (_: Exception) { }
+                            pendingPrefs.edit().remove("unit_${unitId}").apply()
+                            pendingReduceUnits.remove(unitId)
+                            tvConnections.requestSync(unitId)
+                        } else if (status != "TIMEOUT") {
+                            pendingPrefs.edit().remove("unit_${unitId}").apply()
+                            pendingReduceUnits.remove(unitId)
+                        }
                     }
-                    if (status == "SAVED") {
+                    val commandSucceeded = status == "SAVED" || (command == "REDUCE_TIME" && status == "DUPLICATE_REQUEST")
+                    if (commandSucceeded) {
                         if (command == "STOP") {
                             pendingStopReasons.remove(unitId)?.let { reason -> completeSessionStop(unit, reason) }
                         }
@@ -2053,7 +2073,8 @@ class MainActivity : AppCompatActivity() {
                 val seconds = if (openTime) 0L else durationMinutes * 60L
                 val customerName = customer.text.toString().trim().ifBlank { "Player" }
                 val mode = if (openTime) "OPEN" else "PAKET"
-                if (!tvConnections.sendAction(unit.id, "START", customerName, seconds, mode, startAt)) {
+                val newSessionId = java.util.UUID.randomUUID().toString()
+                if (!tvConnections.sendAction(unit.id, "START", customerName, seconds, mode, startAt, newSessionId)) {
                     startInFlight = false
                     Toast.makeText(this@MainActivity, "Perintah MULAI gagal dikirim.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
@@ -2064,7 +2085,11 @@ class MainActivity : AppCompatActivity() {
                 unit.isPaused = false
                 unit.hasExpired = false
                 unit.customerName = customerName
-                unit.sessionId = java.util.UUID.randomUUID().toString()
+                unit.sessionId = newSessionId
+                unit.version = 0L
+                unit.totalReducedMillis = 0L
+                unit.costAdjustment = 0L
+                unit.reductionAudit = ""
                 unit.mode = mode
                 unit.startTimeMillis = startAt
                 unit.accumulatedPausedMillis = 0L

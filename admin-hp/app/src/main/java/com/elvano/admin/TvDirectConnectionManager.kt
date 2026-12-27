@@ -228,7 +228,7 @@ class TvDirectConnectionManager(
 
     fun sendAction(
         id: Int, action: String, customerName: String = "", seconds: Long = 0L,
-        mode: String = "PAKET", startTimeMillis: Long = 0L
+        mode: String = "PAKET", startTimeMillis: Long = 0L, sessionId: String = ""
     ): Boolean {
         // Keep the wire command aligned with BillingOverlayService.handleHostCommand().
         val command = action
@@ -241,6 +241,7 @@ class TvDirectConnectionManager(
             if (action == "START") {
                 put("mode", if (mode.equals("OPEN", true)) "OPEN" else "PAKET")
                 if (mode.equals("OPEN", true)) put("startTimeMillis", startTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis())
+                if (sessionId.isNotBlank()) put("sessionId", sessionId)
             }
         }
         if (!send(id, payload)) return false
