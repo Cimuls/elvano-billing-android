@@ -53,11 +53,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         @Volatile
         var isRunning: Boolean = false
             private set
+        const val ACTION_UI_VISIBILITY = "com.elvano.tvclient.ACTION_UI_VISIBILITY"
     }
 
     private lateinit var windowManager: WindowManager
     private var overlayView: View? = null
     private var timerOverlaySuppressed = false
+    @Volatile private var clientInForeground = false
+    private var uiVisibilityReceiver: android.content.BroadcastReceiver? = null
     // One owner for every full-screen surface: standby OR expired lock, never both.
     private enum class FullScreenSurface { STANDBY, LOCK }
     private enum class TvUiState { STANDBY_DISCONNECTED, STANDBY_READY, SESSION_ACTIVE, SESSION_TIME_UP }
@@ -163,6 +166,26 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         isRunning = true
+        clientInForeground = ElvanoTvApplication.startedActivityCount > 0
+        uiVisibilityReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val count = intent?.getIntExtra("startedActivityCount", 0) ?: 0
+                clientInForeground = count > 0
+                mainHandler.post {
+                    if (clientInForeground) {
+                        hideTimerOverlay()
+                        removeStandbyScreen()
+                        removeLock()
+                        dismissMessageOverlay()
+                    } else if (sessionRestoreCompleted) {
+                        renderCurrentFullScreenState()
+                    }
+                }
+            }
+        }
+        val visibilityFilter = android.content.IntentFilter(ACTION_UI_VISIBILITY)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(uiVisibilityReceiver, visibilityFilter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(uiVisibilityReceiver, visibilityFilter)
         // Promote immediately so Room/TTS/WindowManager initialization cannot delay FGS status.
         startForegroundNotification()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -222,7 +245,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             "HIDE_TIMER_OVERLAY" -> {
                 timerOverlaySuppressed = true
                 // The standby/expired surfaces are also app-owned overlays and must not cover setup.
-                removeOverlayCard()
+                hideTimerOverlay()
                 removeStandbyScreen()
                 removeLock()
             }
@@ -701,7 +724,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun renderCurrentFullScreenState() {
-        if (timerOverlaySuppressed || !sessionRestoreCompleted ||
+        if (clientInForeground || timerOverlaySuppressed || !sessionRestoreCompleted ||
             (uiState == TvUiState.SESSION_ACTIVE && sessionStatus == "IDLE")) {
             // Also keep standby hidden while START/STOP persistence is in flight.
             removeOverlayCard()
@@ -726,7 +749,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun showStandbyScreen() {
         // One guarded entry point for the new standby surface.
-        if (timerOverlaySuppressed || !sessionRestoreCompleted) return
+        if (clientInForeground || timerOverlaySuppressed || !sessionRestoreCompleted) return
         if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
             sessionStatus == "RUNNING" || sessionStatus == "PAUSED" || sessionStatus == "EXPIRED") return
         val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
@@ -766,6 +789,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         removeExistingStandbyIfAny()
     }
 
+    private fun hideTimerOverlay() {
+        stopHudBlink()
+        overlayView?.visibility = View.GONE
+    }
+
     private fun removeOverlayCard() {
         stopHudBlink()
         val view = overlayView
@@ -774,7 +802,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun updateHudBlink() {
-        if (overlayView == null || timerOverlaySuppressed || sessionStatus != "RUNNING") {
+        if (overlayView == null || clientInForeground || timerOverlaySuppressed || sessionStatus != "RUNNING") {
             stopHudBlink()
             return
         }
@@ -819,8 +847,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun renderConfiguredOverlay() {
-        if (timerOverlaySuppressed) {
-            removeOverlayCard()
+        if (clientInForeground || timerOverlaySuppressed) {
+            hideTimerOverlay()
             return
         }
         val config = TvDisplayConfig.load(this)
@@ -1363,7 +1391,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showLockScreen() {
-        if (timerOverlaySuppressed || !sessionRestoreCompleted) return
+        if (clientInForeground || timerOverlaySuppressed || !sessionRestoreCompleted) return
         uiState = TvUiState.SESSION_TIME_UP
         if (fullScreenSurface == FullScreenSurface.LOCK &&
             fullScreenView?.isAttachedToWindow == true) return
@@ -1408,6 +1436,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         stopAlarm()
         dismissMessageOverlay()
         unregisterNsdService()
+        uiVisibilityReceiver?.let { try { unregisterReceiver(it) } catch (_: Exception) { } }
+        uiVisibilityReceiver = null
         try { hostServer?.stop(1000) } catch (_: Exception) { }
         hostServer = null
         stopHudBlink()

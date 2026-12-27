@@ -34,6 +34,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
+        android:name=".ElvanoTvApplication"
         android:allowBackup="false"
         android:label="Elvano TV Client"
         android:theme="@style/Theme.AppCompat.NoActionBar"
