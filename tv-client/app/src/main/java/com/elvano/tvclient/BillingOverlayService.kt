@@ -229,6 +229,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         isRunning = true
+        if (intent?.action == "HOST") {
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putString("last_boot_service_result", "RUNNING")
+                .putLong("last_boot_service_started_at", System.currentTimeMillis()).apply()
+        }
         currentUnitId = intent?.getIntExtra("unit_id", currentUnitId) ?: currentUnitId
         if (intent == null) {
             currentUnitId = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)

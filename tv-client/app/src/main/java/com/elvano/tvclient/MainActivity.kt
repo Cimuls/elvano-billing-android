@@ -495,7 +495,7 @@ class MainActivity : AppCompatActivity() {
         val setting = packageManager.getComponentEnabledSetting(receiver)
         val receiverEnabled = setting != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         val bootDetected = prefs.getLong("last_boot_event_at", 0L) > 0L &&
-            prefs.getString("last_boot_service_result", "") == "REQUESTED"
+            prefs.getString("last_boot_service_result", "") == "RUNNING"
         val boot = receiverEnabled && bootDetected
         val values = listOf(overlay, service, power, boot)
         readinessRows.forEachIndexed { index, pair ->
