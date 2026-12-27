@@ -1363,13 +1363,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 stopAlarm()
                 removeStandbyScreen()
                 removeLock()
-                if (showOpening) {
-                    val opening = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-                        .getString("opening_message_json", null)
-                    if (!opening.isNullOrBlank()) {
-                        try { showMessageOverlay(JSONObject(opening)) } catch (_: Exception) { }
-                    }
-                }
+                // Legacy opening-message preferences are intentionally ignored after config cleanup.
                 updateHeader(currentLabel)
                 refreshConfiguredOverlay()
                 applyOverlayStyle(loadOverlayStyle(), false)
