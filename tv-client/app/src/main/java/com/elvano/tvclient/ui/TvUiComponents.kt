@@ -370,7 +370,14 @@ object TvUiComponents {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Logo Elvano Station"
         }
-        header.addView(logo, LinearLayout.LayoutParams(dp(250), dp(82)))
+        header.addView(logo, LinearLayout.LayoutParams(dp(210), dp(76)))
+        val brandCopy = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label(context, config.brandName.trim().ifBlank { "ELVANO STATION" }, 18f, Color.WHITE, true))
+            addView(label(context, config.brandTagline.trim().ifBlank { "PlayStation & Gaming Lounge" }, 10f, ElvanoTheme.TextSecondary))
+        }
+        header.addView(brandCopy, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
         header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         val unitPill = label(context, "U$unitId  •  $console", 14f, Color.WHITE, true).apply {
             background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(9), dp(1))
