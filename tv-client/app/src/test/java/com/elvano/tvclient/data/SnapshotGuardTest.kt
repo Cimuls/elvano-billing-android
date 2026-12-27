@@ -9,7 +9,7 @@ class SnapshotGuardTest {
         start: Long = 1_000L, end: Long? = 3_601_000L, now: Long = 2_000L,
         name: String = "Player"
     ) = SnapshotState(id, "U1", "PAKET", status, start, end, version,
-        tvNowMillis = now, remainingMillis = (end ?: now) - now, customerName = name)
+        tvNowMillis = now, remainingMillis = ((end ?: now) - now).coerceAtLeast(0L), customerName = name)
 
     @Test fun identicalSnapshotIsNoop() {
         val value = snapshot()
