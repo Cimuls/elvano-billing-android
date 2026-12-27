@@ -216,7 +216,9 @@ object TvUiComponents {
         val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
 
         val root = FrameLayout(context).apply {
-            setBackground(CutCornerDrawable(ElvanoTheme.BgPrimary, ElvanoTheme.ElectricBlue, dp(24), dp(3)))
+            setBackgroundColor(StandbyVisualPolicy.BACKGROUND_COLOR)
+            alpha = 1f
+            setLayerType(View.LAYER_TYPE_NONE, null)
             clipChildren = true
             clipToPadding = true
         }
@@ -268,13 +270,12 @@ object TvUiComponents {
             setPadding(0, dp(14), 0, 0)
         })
 
-        val mascotBitmap = bitmapFromBase64(config.standbyMascotBase64)
-        val mascot: View = if (mascotBitmap != null) ImageView(context).apply {
-            setImageBitmap(mascotBitmap)
+        val mascot: View = ImageView(context).apply {
+            setImageResource(R.drawable.mascot_elvan_ready)
             scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
             contentDescription = "Maskot Elvano Station"
-        } else FoxMascotView(context).apply {
-            contentDescription = "Maskot Elvano Station"
+            setLayerType(View.LAYER_TYPE_NONE, null)
         }
         body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.12f))
         body.addView(mascot, LinearLayout.LayoutParams(0, -1, 0.88f))
