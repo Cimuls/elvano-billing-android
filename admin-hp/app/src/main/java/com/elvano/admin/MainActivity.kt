@@ -265,6 +265,8 @@ class MainActivity : AppCompatActivity() {
     private val pendingStopReasons = mutableMapOf<Int, String>()
     private val pendingStartUnits = mutableSetOf<Int>()
     private val pendingReduceUnits = mutableSetOf<Int>()
+    private val pendingOpenTvClientUnits = mutableSetOf<Int>()
+    private val lastOpenTvClientRequestAt = mutableMapOf<Int, Long>()
     private val openUnitDialogs = mutableSetOf<String>()
     private val tvVersions = mutableMapOf<Int, String>()
     private val tvOtaStates = mutableMapOf<Int, String>()
@@ -1475,10 +1477,24 @@ class MainActivity : AppCompatActivity() {
             },
             { unitId, ack ->
                 runOnUiThread {
-                    val command = ack.optString("command")
-                    val status = ack.optString("status")
+                    val command = ack.optString("command").ifBlank { ack.optString("commandType") }
+                    val status = ack.optString("status").ifBlank { ack.optString("code") }
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     android.util.Log.i("ElvanoAdmin", "TV ACK unit=$unitId command=$command status=$status requestId=${ack.optString("requestId")}")
+                    if (command == "OPEN_TV_CLIENT") {
+                        pendingOpenTvClientUnits.remove(unitId)
+                        val success = ack.optBoolean("success", status == "OPENED")
+                        val detail = ack.optString("message").ifBlank {
+                            when (status) {
+                                "BG_LAUNCH_BLOCKED" -> "Gagal membuka otomatis — cek izin tampil di atas aplikasi di TV"
+                                "LAUNCH_FAILED" -> "TV Client gagal dibuka"
+                                "DUPLICATE_REQUEST_IGNORED" -> "Perintah buka TV Client sudah diproses"
+                                else -> "TV belum mengonfirmasi pembukaan aplikasi"
+                            }
+                        }
+                        Toast.makeText(this, if (success) "TV Client berhasil dibuka di U$unitId" else detail, Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
                     if (command == "REDUCE_TIME") {
                         val pendingPrefs = getSharedPreferences("pending_reduce_time", MODE_PRIVATE)
                         val pendingRaw = pendingPrefs.getString("unit_${unitId}", null)
@@ -1891,18 +1907,36 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun requestOpenTvClient(unit: UnitState, targetScreen: String) {
+        if (!unit.isOnline || !tvConnections.isUnitOnline(unit.id)) {
+            Toast.makeText(this, "TV sedang offline / belum terhubung", Toast.LENGTH_LONG).show()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val last = lastOpenTvClientRequestAt[unit.id] ?: 0L
+        if (unit.id in pendingOpenTvClientUnits || now - last < 1500L) return
+        pendingOpenTvClientUnits.add(unit.id)
+        lastOpenTvClientRequestAt[unit.id] = now
+        if (tvConnections.sendOpenTvClient(unit.id, targetScreen)) {
+            Toast.makeText(this, "Membuka TV Client di U${unit.id}...", Toast.LENGTH_SHORT).show()
+        } else {
+            pendingOpenTvClientUnits.remove(unit.id)
+            Toast.makeText(this, "TV sedang offline / belum terhubung", Toast.LENGTH_LONG).show()
+        }
+    }
     private fun showUnitOptions(unit: UnitState) {
-        if (unit.isRunning) return
         val key = "options-${unit.id}"
         if (!openUnitDialogs.add(key)) return
         val choices = if (!unit.isOnline) {
-            mutableListOf("Scan QR Pairing", "Input IP Manual").apply {
+            mutableListOf("Buka TV Client", "Buka Konfigurasi TV", "Scan QR Pairing", "Input IP Manual").apply {
                 val ip = getSharedPreferences("tv_connections", MODE_PRIVATE)
                     .getString("unit_${unit.id}_ip", "").orEmpty()
                 if (ip.isNotBlank()) add("Coba Sambungkan Ulang")
             }
         } else {
             mutableListOf(
+                "Buka TV Client",
+                "Buka Konfigurasi TV",
                 "Kirim Pesan ke TV",
                 "Sinkronkan Pengaturan / Refresh Koneksi",
                 "Pairing Ulang • Scan QR",
@@ -1916,6 +1950,8 @@ class MainActivity : AppCompatActivity() {
                 val selected = choices[which]
                 d.dismiss()
                 when (selected) {
+                    "Buka TV Client" -> requestOpenTvClient(unit, "MAIN")
+                    "Buka Konfigurasi TV" -> requestOpenTvClient(unit, "CONFIG")
                     "Kirim Pesan ke TV" -> showTvMessageDialog(unit)
                     "Sinkronkan Pengaturan / Refresh Koneksi" -> {
                         tvConnections.requestSync(unit.id)
@@ -2255,6 +2291,12 @@ class MainActivity : AppCompatActivity() {
         val rental = calculatePrice(unit)
         root.addView(text("Sewa: ${rupiah(rental)}  •  F&B: ${rupiah(unit.fnbTotal)}  •  Total: ${rupiah(rental + unit.fnbTotal)}",
             12f, ElvanoTheme.LimeGreen, true))
+        root.addView(actionButton("BUKA TV CLIENT", ElvanoTheme.ElectricBlue) {
+            requestOpenTvClient(unit, "MAIN"); dialog.dismiss()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
+        root.addView(actionButton("BUKA KONFIGURASI TV", ElvanoTheme.BgAlternative) {
+            requestOpenTvClient(unit, "CONFIG"); dialog.dismiss()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         root.addView(text("TAMBAH WAKTU", 11f, ElvanoTheme.TextSecondary, true))
         val extend = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(900L to "+15m", 1800L to "+30m", 3600L to "+1j").forEach { (seconds, label) ->
@@ -2626,7 +2668,7 @@ class MainActivity : AppCompatActivity() {
         v.reduce.alpha = if (v.reduce.isEnabled) 1f else 0.4f
         v.more.text = if (unit.isRunning) "•••" else "⋯"
         // OPEN billing's primary action is already "Kelola Sesi"; hide the duplicate menu entry.
-        v.more.visibility = if (unit.isRunning && unit.mode == "OPEN") View.GONE else View.VISIBLE
+        v.more.visibility = View.VISIBLE
         v.control.setTextColor(when (actionFill) {
             ElvanoTheme.LimeGreen, ElvanoTheme.FoxOrange -> ElvanoTheme.OnAccent
             else -> Color.WHITE
