@@ -40,7 +40,6 @@ data class SnapshotState(
 
 object SnapshotGuard {
     const val DEFAULT_ORPHAN_TTL_MILLIS = 48L * 60L * 60L * 1000L
-    private const val MAX_FUTURE_SKEW_MILLIS = 5L * 60L * 1000L
     private const val MAX_SESSION_MILLIS = 7L * 24L * 60L * 60L * 1000L
 
     /** Pure function: caller supplies all state and time inputs; no I/O or Android APIs. */
@@ -48,7 +47,8 @@ object SnapshotGuard {
         incoming: SnapshotState,
         current: SnapshotState?,
         terminalTombstones: Set<String>,
-        orphanTtlMillis: Long = DEFAULT_ORPHAN_TTL_MILLIS
+        orphanTtlMillis: Long = DEFAULT_ORPHAN_TTL_MILLIS,
+        trustedNowMillis: Long? = null
     ): SnapshotDecision {
         if (!isValid(incoming)) return SnapshotDecision.REJECT_INVALID_PAYLOAD
         if (incoming.sessionId in terminalTombstones) return SnapshotDecision.REJECT_TERMINAL_TOMBSTONE
@@ -78,14 +78,15 @@ object SnapshotGuard {
         val normalizedStatus = incoming.status.uppercase()
         val terminal = normalizedStatus in TERMINAL_STATUSES
         val isOrphan = current?.sessionId != incoming.sessionId
-        if (isOrphan && !terminal && orphanTtlMillis > 0L && incoming.tvNowMillis >= incoming.startTimeMillis &&
-            incoming.tvNowMillis - incoming.startTimeMillis > orphanTtlMillis) {
+        if (isOrphan && !terminal && trustedNowMillis != null && orphanTtlMillis > 0L &&
+            trustedNowMillis >= incoming.startTimeMillis &&
+            trustedNowMillis - incoming.startTimeMillis > orphanTtlMillis) {
             return SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN
         }
 
-        if (incoming.mode.equals("PAKET", true) && !terminal &&
+        if (incoming.mode.equals("PAKET", true) && !terminal && trustedNowMillis != null &&
             incoming.endTimeMillis != null && incoming.endTimeMillis > 0L &&
-            incoming.tvNowMillis >= incoming.endTimeMillis) {
+            trustedNowMillis >= incoming.endTimeMillis) {
             return SnapshotDecision.CLAMP_TO_TIME_UP
         }
         return SnapshotDecision.ACCEPT
@@ -102,7 +103,8 @@ object SnapshotGuard {
             if (end <= 0L || end < s.startTimeMillis) return false
             if (end - s.startTimeMillis > MAX_SESSION_MILLIS) return false
         } else if (s.endTimeMillis != null && s.endTimeMillis < 0L) return false
-        if (s.tvNowMillis > 0L && s.startTimeMillis - s.tvNowMillis > MAX_FUTURE_SKEW_MILLIS) return false
+        // Cross-device absolute clocks are not comparable. Future-skew validation is
+        // performed only when evaluate() receives a trusted receiver clock.
         return true
     }
 
