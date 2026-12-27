@@ -907,7 +907,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             mainHandler.post { renderConfiguredOverlay() }
             return
         }
-        if (Looper.myLooper() != Looper.getMainLooper()) { mainHandler.post { renderConfiguredOverlay() }; return }
         if (clientInForeground || timerOverlaySuppressed) {
             hideTimerOverlay()
             return
@@ -920,11 +919,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             else -> "ACTIVE"
         }
         lastOverlayState = status
-        val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
-        val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
-            "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
-        } else ""
-        val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
         val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
             "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
@@ -967,7 +961,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             view = HudOverlayRegistry.attachOnce(this, candidate, params, serviceHash, subtitle, timeText)
                 ?: return
         }
-        overlayView = view
         tvHeader = view.findViewWithTag("tv_header")
             ?: throw IllegalStateException("Gameplay overlay is missing tv_header")
         tvStatus = view.findViewWithTag("tv_status")
