@@ -8,6 +8,8 @@ import org.json.JSONObject
  * agar pengaturan tetap bertahan meski Android TV di-restart.
  */
 data class TvDisplayConfig(
+    val hudEnabled: Boolean = true,
+    val showEndTime: Boolean = true,
     val overlayPosition: String = "TOP_RIGHT",
     val offsetXDp: Int = 48,
     val offsetYDp: Int = 27,
@@ -56,6 +58,8 @@ data class TvDisplayConfig(
         fun fromJson(jsonString: String): TvDisplayConfig {
             val json = JSONObject(jsonString)
             return TvDisplayConfig(
+                hudEnabled = json.optBoolean("hudEnabled", true),
+                showEndTime = json.optBoolean("showEndTime", true),
                 overlayPosition = json.optString("overlayPosition", "TOP_RIGHT"),
                 offsetXDp = json.optInt("offsetXDp", 48),
                 offsetYDp = json.optInt("offsetYDp", 27),
