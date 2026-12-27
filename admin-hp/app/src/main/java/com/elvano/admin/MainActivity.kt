@@ -1133,7 +1133,7 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun sendStandbyImageToOnlineTvs(targetUnitIds: Set<Int>? = null) {
+    private fun sendStandbyImageToOnlineTvs(targetUnitIds: Set<Int>? = null, incrementVersion: Boolean = true) {
         val encoded = getSharedPreferences("branding_assets", MODE_PRIVATE)
             .getString("standbyImageWebpBase64", null)
         if (encoded.isNullOrBlank()) {
@@ -1150,8 +1150,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
-        val version = versionPrefs.getLong("standbyImageVersion", 0L) + 1L
-        versionPrefs.edit().putLong("standbyImageVersion", version).apply()
+        val oldVersion = versionPrefs.getLong("standbyImageVersion", 0L)
+        val version = if (incrementVersion) oldVersion + 1L else oldVersion
+        if (incrementVersion) versionPrefs.edit().putLong("standbyImageVersion", version).apply()
         val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         var sent = 0
@@ -1584,7 +1585,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     val desiredImageVersion = localVersionPrefs.getLong("standbyImageVersion", 0L)
                     val tvImageVersion = info.optLong("standbyImageVersion", 0L)
-                    if (desiredImageVersion > tvImageVersion) sendStandbyImageToOnlineTvs(setOf(unitId))
+                    if (desiredImageVersion > tvImageVersion) sendStandbyImageToOnlineTvs(setOf(unitId), incrementVersion = false)
                     else if (desiredImageVersion == 0L && tvImageVersion > 0L) tvConnections.sendResetStandbyImage(unitId)
                     updateUnitUI(unit)
                 }
@@ -3021,7 +3022,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val bitmap = contentResolver.openInputStream(data.data!!)?.use { BitmapFactory.decodeStream(it) }
                     ?: throw IllegalArgumentException("Gambar tidak dapat dibaca")
-                val scale = minOf(1f, 1280f / maxOf(bitmap.width, bitmap.height))
+                val scale = minOf(1f, 1280f / bitmap.width.toFloat(), 720f / bitmap.height.toFloat())
                 val resized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
                 val output = java.io.ByteArrayOutputStream()
                 @Suppress("DEPRECATION")
