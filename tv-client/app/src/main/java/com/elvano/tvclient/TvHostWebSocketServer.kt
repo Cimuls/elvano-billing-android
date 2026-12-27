@@ -22,7 +22,9 @@ class TvHostWebSocketServer(
     private val versionNameProvider: () -> String = { "unknown" },
     private val versionCodeProvider: () -> Long = { 0L },
     private val onCommand: (WebSocket, String) -> Unit,
-    private val onConnectionChanged: (Boolean) -> Unit = {}
+    private val onConnectionChanged: (Boolean) -> Unit = {},
+    private val onServerStarted: () -> Unit = {},
+    private val onServerError: (Exception) -> Unit = {}
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
 
     init {
@@ -71,10 +73,14 @@ class TvHostWebSocketServer(
 
     override fun onError(conn: WebSocket?, ex: Exception) {
         Log.e(TAG, "TV WebSocket host error", ex)
+        // A null connection identifies a listener/server failure (for example bind failure).
+        // Per-client socket errors must not tear down a healthy listening endpoint.
+        if (conn == null) onServerError(ex)
     }
 
     override fun onStart() {
         Log.i(TAG, "TV WebSocket host listening on port 8080")
+        onServerStarted()
     }
 
     companion object {
