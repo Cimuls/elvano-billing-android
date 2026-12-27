@@ -18,6 +18,12 @@ object StandbyImageInstaller {
         return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
     }
 
+    fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    fun isDuplicateRequest(requestId: String, processed: Set<String>): Boolean =
+        requestId.isBlank() || requestId in processed
+
     fun validateRequest(urlText: String, expectedSize: Long, version: Long): String? {
         if (expectedSize !in 1..1_000_000L || version <= 0L) return "INVALID_METADATA"
         val url = try { URL(urlText) } catch (_: Exception) { return "INVALID_URL" }
@@ -54,8 +60,7 @@ object StandbyImageInstaller {
             return Result(false, "DOWNLOAD_FAILED")
         } finally { connection.disconnect() }
         if (bytes.size.toLong() != expectedSize) return Result(false, "SIZE_MISMATCH")
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+        val digest = sha256Hex(bytes)
         if (!digest.equals(expectedSha256, true)) return Result(false, "SHA256_MISMATCH")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
