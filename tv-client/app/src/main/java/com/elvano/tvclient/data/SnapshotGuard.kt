@@ -40,7 +40,7 @@ data class SnapshotState(
 
 object SnapshotGuard {
     const val DEFAULT_ORPHAN_TTL_MILLIS = 48L * 60L * 60L * 1000L
-    private const val MAX_SESSION_MILLIS = 7L * 24L * 60L * 60L * 1000L
+    private const val MAX_SESSION_MILLIS = 10L * 365L * 24L * 60L * 60L * 1000L
     private const val MAX_CLOCK_SKEW_MILLIS = 5L * 60L * 1000L
 
     /** Pure function: caller supplies all state and time inputs; no I/O or Android APIs. */
