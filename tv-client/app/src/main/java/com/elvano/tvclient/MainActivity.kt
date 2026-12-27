@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             addView(label(displayBrand.brandName.trim().ifBlank { "ELVANO STATION" }, 17f, Color.WHITE, true))
-            addView(label(displayBrand.brandTagline.trim().ifBlank { "TV CLIENT" }, 10f, C.TEXT_MUTED, false))
+            addView(label(displayBrand.brandTagline.trim().ifBlank { "TV CLIENT" }, 10f, C.MUTED, false))
         }
         header.addView(brandCopy)
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
