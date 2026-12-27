@@ -1411,7 +1411,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             { unitId, payload ->
-                runOnUiThread { applyTvSessionSync(unitId, payload) }
+                runOnUiThread { applyTvSessionSync(unitId, payload); flushPendingReduceTime(unitId) }
             },
             { unitId, ip ->
                 prefs.edit().putString("unit_${unitId}_ip", ip).apply()
@@ -1469,6 +1469,11 @@ class MainActivity : AppCompatActivity() {
                     val status = ack.optString("status")
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     android.util.Log.i("ElvanoAdmin", "TV ACK unit=$unitId command=$command status=$status requestId=${ack.optString("requestId")}")
+                    if (command == "REDUCE_TIME") {
+                        pendingReduceUnits.remove(unitId)
+                        getSharedPreferences("pending_reduce_time", MODE_PRIVATE).edit().remove("unit_${unitId}").apply()
+                        if (status == "SAVED" || status == "DUPLICATE_REQUEST") tvConnections.requestSync(unitId)
+                    }
                     if (status == "SAVED") {
                         if (command == "STOP") {
                             pendingStopReasons.remove(unitId)?.let { reason -> completeSessionStop(unit, reason) }
@@ -1478,6 +1483,7 @@ class MainActivity : AppCompatActivity() {
                         Toast.makeText(this, "Unit $unitId • $command dikonfirmasi TV", Toast.LENGTH_SHORT).show()
                     } else {
                         if (command == "STOP") pendingStopReasons.remove(unitId)
+                        if (command == "REDUCE_TIME") tvConnections.requestSync(unitId)
                         if (command == "START") {
                             pendingStartUnits.remove(unitId)
                             // Roll back the optimistic HP timer if the TV rejected or timed out.
@@ -2132,6 +2138,31 @@ class MainActivity : AppCompatActivity() {
         persistSessions(); updateUnitUI(unit)
     }
 
+    private fun flushPendingReduceTime(unitId: Int) {
+        val prefs = getSharedPreferences("pending_reduce_time", MODE_PRIVATE)
+        val raw = prefs.getString("unit_${unitId}", null) ?: return
+        val unit = units.firstOrNull { it.id == unitId } ?: return
+        if (!tvConnections.isUnitOnline(unitId)) return
+        try {
+            val request = JSONObject(raw)
+            if (request.optString("sessionId") != unit.sessionId || request.optLong("baseVersion", -1L) != unit.version) {
+                prefs.edit().remove("unit_${unitId}").apply()
+                pendingReduceUnits.remove(unitId)
+                Toast.makeText(this, "Pengurangan Unit $unitId dibatalkan: sesi/versi TV berubah. Periksa sisa waktu.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val sent = tvConnections.sendReduceTime(unitId, request.getString("requestId"), unit.sessionId,
+                unit.version, request.getLong("removedSeconds"), request.getLong("newEndTimeMillis"),
+                request.getLong("removedCost"), request.getLong("newTotalCost"),
+                request.getLong("newVersion"), request.getLong("updatedAtMillis"))
+            if (!sent) Toast.makeText(this, "Antrean pengurangan Unit $unitId masih menunggu TV.", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            prefs.edit().remove("unit_${unitId}").apply()
+            pendingReduceUnits.remove(unitId)
+            android.util.Log.e("ElvanoAdmin", "Invalid pending REDUCE_TIME payload", error)
+        }
+    }
+
     private fun showSessionActions(unit: UnitState) {
         if (!unit.isRunning) return
         val dialogKey = "session-${unit.id}"
@@ -2214,7 +2245,6 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4) })
         }
         panel.addView(quick)
-        panel.addView(minutes)
         panel.addView(preview)
         panel.addView(warning)
 
@@ -2263,10 +2293,6 @@ class MainActivity : AppCompatActivity() {
                     warning.text = "Sisa waktu tidak mencukupi. Gunakan Stop & Bayar untuk mengakhiri sesi."
                     return@setOnClickListener
                 }
-                if (!tvConnections.isUnitOnline(unit.id)) {
-                    Toast.makeText(this, "TV offline. Pengurangan waktu belum dikirim.", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
                 if (pendingReduceUnits.contains(unit.id)) return@setOnClickListener
                 val removedMs = removeSeconds * 1000L
                 val oldPrice = calculatePrice(unit)
@@ -2277,27 +2303,22 @@ class MainActivity : AppCompatActivity() {
                 val baseVersion = unit.version
                 val newVersion = baseVersion + 1L
                 val now = System.currentTimeMillis()
-                pendingReduceUnits.add(unit.id)
-                confirm.isEnabled = false
-                val sent = tvConnections.sendReduceTime(unit.id, requestId, unit.sessionId, baseVersion,
-                    removeSeconds, newEnd, removedCost, newTotal, newVersion, now)
-                if (!sent) {
-                    pendingReduceUnits.remove(unit.id)
-                    confirm.isEnabled = true
-                    Toast.makeText(this, "Gagal mengirim pengurangan waktu.", Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
+                val request = JSONObject().apply {
+                    put("requestId", requestId); put("sessionId", unit.sessionId); put("baseVersion", baseVersion)
+                    put("removedSeconds", removeSeconds); put("newEndTimeMillis", newEnd)
+                    put("removedCost", removedCost); put("newTotalCost", newTotal)
+                    put("newVersion", newVersion); put("updatedAtMillis", now)
                 }
-                unit.totalReducedMillis += removedMs
-                unit.costAdjustment += removedCost
-                unit.reductionAudit = (unit.reductionAudit + "; ").trim(';', ' ') +
-                    "-${removeSeconds / 60} menit (potongan ${rupiah(removedCost)})"
-                unit.version = newVersion
-                unit.billedSec = newBilled(removeSeconds)
-                unit.endAtMillis = newEnd
-                unit.remainingSec = (remaining - removeSeconds).coerceAtLeast(0L)
-                persistSessions()
-                updateUnitUI(unit)
-                Toast.makeText(this, "Pengurangan waktu dikirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
+                pendingReduceUnits.add(unit.id)
+                getSharedPreferences("pending_reduce_time", MODE_PRIVATE).edit()
+                    .putString("unit_${unit.id}", request.toString()).apply()
+                confirm.isEnabled = false
+                if (tvConnections.isUnitOnline(unit.id)) {
+                    flushPendingReduceTime(unit.id)
+                    Toast.makeText(this, "Pengurangan waktu dikirim • menunggu konfirmasi TV…", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "Menunggu TV sinkron. Pengurangan disimpan di antrean lokal.", Toast.LENGTH_LONG).show()
+                }
                 dialog.dismiss()
             }
         }
