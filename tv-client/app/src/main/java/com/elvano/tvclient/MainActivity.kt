@@ -92,7 +92,14 @@ class MainActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(dp(150), dp(48)))
         header.addView(View(this).apply { setBackgroundColor(C.BORDER) },
             LinearLayout.LayoutParams(dp(1), dp(32)).apply { leftMargin = dp(14); rightMargin = dp(14) })
-        header.addView(label("TV CLIENT", 20f, Color.WHITE, true))
+        val displayBrand = TvDisplayConfig.load(this)
+        val brandCopy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label(displayBrand.brandName.trim().ifBlank { "ELVANO STATION" }, 17f, Color.WHITE, true))
+            addView(label(displayBrand.brandTagline.trim().ifBlank { "TV CLIENT" }, 10f, C.TEXT_MUTED, false))
+        }
+        header.addView(brandCopy)
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         serverPill = label("●  PORT 8080 AKTIF", 13f, C.LIME, true).apply {
             gravity = Gravity.CENTER
