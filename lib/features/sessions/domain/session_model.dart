@@ -15,7 +15,9 @@ class AlertsTriggered extends Equatable {
  const AlertsTriggered({this.warn5m=false,this.warn1m=false,this.timeUp=false});
  final bool warn5m,warn1m,timeUp;
  factory AlertsTriggered.fromMap(Map<String,dynamic> m)=>AlertsTriggered(warn5m:parseBool(m['warn5m']),warn1m:parseBool(m['warn1m']),timeUp:parseBool(m['timeUp']));
+ factory AlertsTriggered.fromJson(String source)=>AlertsTriggered.fromMap(parseStringMap(source));
  Map<String,dynamic> toMap()=>{'warn5m':warn5m,'warn1m':warn1m,'timeUp':timeUp};
+ String toJson()=>jsonEncode(toMap());
  AlertsTriggered copyWith({bool? warn5m,bool? warn1m,bool? timeUp})=>AlertsTriggered(warn5m:warn5m??this.warn5m,warn1m:warn1m??this.warn1m,timeUp:timeUp??this.timeUp);
  @override List<Object?> get props=>[warn5m,warn1m,timeUp];
 }
