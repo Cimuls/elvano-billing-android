@@ -259,6 +259,31 @@ class TvDirectConnectionManager(
         return true
     }
 
+    fun sendOpenTvClient(id: Int, targetScreen: String = "MAIN"): Boolean {
+        if (!isUnitOnline(id)) return false
+        val command = "OPEN_TV_CLIENT"
+        val requestId = "open-tv-" + id + "-" + java.util.UUID.randomUUID()
+        val target = if (targetScreen.equals("CONFIG", true)) "CONFIG" else "MAIN"
+        val payload = JSONObject().apply {
+            put("action", command); put("type", command)
+            put("requestId", requestId); put("unitId", id)
+            put("targetScreen", target); put("timestampMillis", System.currentTimeMillis())
+        }
+        if (!send(id, payload)) return false
+        val timeout = Runnable {
+            commandTimeouts.remove(requestId)
+            onCommandAck(id, JSONObject().apply {
+                put("action", "COMMAND_ACK"); put("command", command); put("commandType", command)
+                put("success", false); put("status", "TIMEOUT"); put("code", "TIMEOUT")
+                put("unitId", id); put("requestId", requestId)
+                put("message", "TV belum merespons perintah membuka aplikasi dalam 5 detik")
+            })
+        }
+        commandTimeouts[requestId] = timeout
+        handler.postDelayed(timeout, 5000L)
+        Log.i(TAG, "TX command=" + command + " unit=" + id + " requestId=" + requestId + " target=" + target)
+        return true
+    }
     fun sendReduceTime(
         id: Int, requestId: String, sessionId: String, baseVersion: Long,
         removedSeconds: Long, newEndTimeMillis: Long, removedCost: Long,
