@@ -92,7 +92,9 @@ class ElvanoStandbyActivity : Activity() {
         val file = File(filesDir, "custom_standby/screen_standby.webp")
         if (!file.isFile || file.length() !in 1..1_000_000L) {
             image.setImageDrawable(null)
-            image.setBackgroundColor(0xFF080B12.toInt())
+            val defaultId = resources.getIdentifier("screen_standby", "drawable", packageName)
+            if (defaultId != 0) image.setImageResource(defaultId)
+            else image.setBackgroundColor(0xFF080B12.toInt())
             return
         }
         try {
