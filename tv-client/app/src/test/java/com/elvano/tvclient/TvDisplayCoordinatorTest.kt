@@ -48,4 +48,16 @@ class TvDisplayCoordinatorTest {
         assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("RUNNING", background, true))
         assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("EXPIRED", background, true))
     }
+    @Test fun expiredSessionUsesTerminalScreenAcrossStandbyActivityTransition() {
+        assertEquals(TvDisplayCoordinator.Surface.TIME_UP,
+            TvDisplayCoordinator.resolve("EXPIRED", ElvanoTvApplication.TvUiScreen.NONE_BACKGROUND, false))
+        assertEquals(TvDisplayCoordinator.Surface.TIME_UP,
+            TvDisplayCoordinator.resolve("EXPIRED", ElvanoTvApplication.TvUiScreen.STANDBY, false))
+    }
+
+    @Test fun configurationOwnershipStillSuppressesExpiredScreen() {
+        assertEquals(TvDisplayCoordinator.Surface.NONE,
+            TvDisplayCoordinator.resolve("EXPIRED", ElvanoTvApplication.TvUiScreen.CONFIG, false))
+    }
+
 }
