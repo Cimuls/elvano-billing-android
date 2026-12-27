@@ -264,6 +264,13 @@ class MainActivity : AppCompatActivity() {
     private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
     private var pendingBrandingKey = ""
     private var dashboardLogoView: ImageView? = null
+    private val cloudAutoBackupRunnable = Runnable {
+        lifecycleScope.launch {
+            val cloud = SupabaseCloudBackup(this@MainActivity)
+            if (cloud.isSignedIn()) runCatching { cloud.createBackup(buildCloudBackupPayload()) }
+                .onFailure { android.util.Log.w("ElvanoCloudBackup", "Automatic cloud backup failed", it) }
+        }
+    }
 
     private data class UnitCardViews(
         val title: TextView,
@@ -411,6 +418,7 @@ class MainActivity : AppCompatActivity() {
                         initDashboard()
                         startTvConnections()
                         startTicker()
+                        scheduleCloudBackup()
                     } else {
                         pin.error=if(result.lockedForMs>0L) "Akses dikunci sementara" else "PIN salah"
                         pin.text?.clear()
@@ -766,6 +774,11 @@ class MainActivity : AppCompatActivity() {
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
     }
 
+
+    private fun scheduleCloudBackup() {
+        handler.removeCallbacks(cloudAutoBackupRunnable)
+        handler.postDelayed(cloudAutoBackupRunnable, 5000L)
+    }
 
     private fun showCloudBackupDialog() {
         val cloud = SupabaseCloudBackup(this)
@@ -2268,6 +2281,7 @@ class MainActivity : AppCompatActivity() {
             unit.sessionId = "legacy-${unit.id}-${unit.startTimeMillis}-${unit.endAtMillis}-${unit.billedSec}"
         }
         db.insertTransaction(unit.sessionId, unit.id, if (unit.mode == "OPEN") "OPEN" else unit.label, unit.customerName, unit.billedSec, price, reason)
+        scheduleCloudBackup()
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
