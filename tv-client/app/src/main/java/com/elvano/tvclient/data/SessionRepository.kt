@@ -160,7 +160,9 @@ class SessionRepository(
     suspend fun reduceTime(unitId: Int, sessionId: String, baseVersion: Long, removedSeconds: Long, requestId: String): ReduceTimeOutcome = mutex.withLock {
         if (requestId.isBlank()) return@withLock ReduceTimeOutcome("INVALID_REQUEST")
         if (requestId in processedReduceRequests) return@withLock ReduceTimeOutcome("DUPLICATE_REQUEST", dao.get(unitId))
-        val old = normalizeExpired(dao.get(unitId)) ?: return@withLock ReduceTimeOutcome("NO_ACTIVE_SESSION")
+        // Read the persisted row without normalizeExpired: if network latency carried the
+        // deadline past zero, REDUCE_TIME must persist TIME_UP rather than return stale.
+        val old = dao.get(unitId) ?: return@withLock ReduceTimeOutcome("NO_ACTIVE_SESSION")
         if (old.sessionId != sessionId) return@withLock ReduceTimeOutcome("STALE_SESSION_ID", old)
         if (old.revision != baseVersion) return@withLock ReduceTimeOutcome("STALE_VERSION", old)
         if (!old.mode.equals("PAKET", true) || old.status !in setOf("RUNNING", "PAUSED")) {
