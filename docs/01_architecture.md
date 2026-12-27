@@ -94,9 +94,7 @@ Waktu tersisa dihitung dari jam lokal yang dikoreksi offset server:
 
 \`remainingMs = max(0, expectedEndAt - estimatedServerNow)\`
 
-Formula di atas berlaku untuk sesi RUNNING. Saat PAUSED, sisa waktu dibekukan:
-\`remainingMs = max(0, expectedEndAt - pausedAt - totalPausedMs)\`
-Dengan model timestamp epoch millisecond UTC, implementasi dapat menyimpan \`pausedAt\` dan saat resume menambahkan durasi pause aktual ke \`totalPausedMs\`, lalu menggeser \`expectedEndAt\` dengan durasi pause tersebut. Pilih satu konvensi konsisten: rekomendasi kontrak ini adalah \`expectedEndAt\` selalu merupakan batas akhir efektif saat ini; pada RESUME, geser \`expectedEndAt += now - pausedAt\` dan \`totalPausedMs += now - pausedAt\`.
+Formula `remainingMs = max(0, expectedEndAt - estimatedServerNow)` berlaku saat RUNNING. Saat PAUSED, sisa waktu dibekukan pada `max(0, expectedEndAt - pausedAt)`; jangan mengurangi `totalPausedMs` lagi karena `expectedEndAt` akan digeser saat resume. Dengan model timestamp epoch millisecond UTC, simpan `pausedAt`; pada RESUME hitung `pauseDuration = resumedAt - pausedAt`, lalu lakukan `expectedEndAt += pauseDuration`, `totalPausedMs += pauseDuration`, dan kosongkan `pausedAt`. Dengan konvensi ini, `effectiveElapsed = max(0, estimatedServerNow - startedAt - totalPausedMs)` dan `remainingMs = max(0, expectedEndAt - estimatedServerNow)` konsisten saat RUNNING.
 
 \`serverTimeOffset\` diperoleh dari RTDB \`.info/serverTimeOffset\`. Offset diperbarui ketika koneksi pulih. Pada cold start offline, gunakan timestamp/snapshot terakhir dan monotonic clock selama proses hidup agar perubahan jam sistem tidak mengganggu countdown. Setelah restart offline, monotonic clock sebelumnya tidak tersedia; tampilkan indikator waktu estimasi/offline dan gunakan wall clock lokal sebagai estimasi sampai offset server diperbarui.
 
