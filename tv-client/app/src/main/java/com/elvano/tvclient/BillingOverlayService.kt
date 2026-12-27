@@ -789,6 +789,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             TvDisplayCoordinator.Surface.TIME_UP -> {
                 removeOverlayCard()
                 showLockScreen()
+                if (!clientInForeground && !timerOverlaySuppressed) startAlarm()
             }
             TvDisplayCoordinator.Surface.STANDBY -> {
                 removeOverlayCard()
@@ -1233,7 +1234,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 removeOverlayCard()
                 updateHeader("WAKTU HABIS")
                 showLockScreen()
-                startAlarm()
+                if (!clientInForeground && !timerOverlaySuppressed) startAlarm()
             }
             else -> {
                 remainingSec = 0L
