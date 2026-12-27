@@ -31,7 +31,8 @@ class BootReceiver : BroadcastReceiver() {
         } else -1
         prefs.edit().putLong("last_boot_event_at", System.currentTimeMillis())
             .putInt("last_boot_count", bootCount)
-            .putString("last_boot_event_action", action).apply()
+            .putString("last_boot_event_action", action)
+            .putString("last_boot_service_result", "PENDING").apply()
         if (!prefs.getBoolean("configured", false)) {
             Log.i("ElvanoBoot", "Boot event received but TV is not configured")
             return
