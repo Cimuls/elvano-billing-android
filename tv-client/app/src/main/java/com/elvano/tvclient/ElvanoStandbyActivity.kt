@@ -94,47 +94,55 @@ class ElvanoStandbyActivity : Activity() {
 
     private fun renderImage() {
         val file = File(filesDir, "custom_standby/screen_standby.webp")
-        if (!file.isFile || file.length() !in 1..1_000_000L) {
-            if (file.exists()) file.delete()
-            showDefaultImage()
-            return
+        val filePresent = file.isFile && file.length() in 1..1_000_000L
+        var decoded: Bitmap? = null
+        if (filePresent) {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                if (bounds.outWidth in 1..1920 && bounds.outHeight in 1..1080) {
+                    val sample = maxOf(1, kotlin.math.ceil(maxOf(
+                        bounds.outWidth / 1920.0,
+                        bounds.outHeight / 1080.0
+                    )).toInt())
+                    decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    })
+                }
+            } catch (_: Exception) {
+                decoded = null
+            } catch (_: OutOfMemoryError) {
+                decoded = null
+            }
         }
-        try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
-                bounds.outWidth > 1920 || bounds.outHeight > 1080) {
-                file.delete()
-                showDefaultImage()
-                return
-            }
-            val sample = maxOf(1, maxOf(bounds.outWidth / 1920, bounds.outHeight / 1080))
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565
-            })
-            if (bitmap == null) {
-                file.delete()
-                showDefaultImage()
-            } else {
+        val defaultId = resources.getIdentifier("screen_standby", "drawable", packageName)
+        when (StandbyImageFallbackPolicy.choose(filePresent, decoded != null, defaultId != 0)) {
+            StandbyImageFallbackPolicy.Source.CUSTOM -> {
                 val previous = currentBitmap
-                currentBitmap = bitmap
+                currentBitmap = decoded
                 image.setBackgroundColor(0xFF080B12.toInt())
-                image.setImageBitmap(bitmap)
-                if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
+                image.setImageBitmap(decoded)
+                if (previous != null && previous !== decoded && !previous.isRecycled) previous.recycle()
             }
-        } catch (_: Exception) {
-            file.delete()
-            showDefaultImage()
+            StandbyImageFallbackPolicy.Source.DEFAULT -> {
+                if (file.exists()) file.delete()
+                decoded?.takeIf { !it.isRecycled }?.recycle()
+                showDefaultImage(defaultId)
+            }
+            StandbyImageFallbackPolicy.Source.SOLID -> {
+                if (file.exists()) file.delete()
+                decoded?.takeIf { !it.isRecycled }?.recycle()
+                showDefaultImage(0)
+            }
         }
     }
 
-    private fun showDefaultImage() {
+    private fun showDefaultImage(defaultId: Int = resources.getIdentifier("screen_standby", "drawable", packageName)) {
         image.setImageDrawable(null)
         currentBitmap?.takeIf { !it.isRecycled }?.recycle()
         currentBitmap = null
-        val defaultId = resources.getIdentifier("screen_standby", "drawable", packageName)
         if (defaultId != 0) image.setImageResource(defaultId)
-        else image.setBackgroundColor(0xFF080B12.toInt())
+        else image.setBackgroundColor(0xFF0B1730.toInt())
     }
 }
