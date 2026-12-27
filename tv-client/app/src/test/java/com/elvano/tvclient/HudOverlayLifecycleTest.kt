@@ -35,7 +35,7 @@ class HudOverlayLifecycleTest {
             updateThreshold(remainingSeconds)
         }
         fun updateThreshold(remainingSeconds: Long) {
-            subtitle = if (remainingSeconds in 1..300) "Tambah waktu" else "Waktu tersisa"
+            subtitle = if (remainingSeconds in 1L..300L) "Tambah waktu" else "Waktu tersisa"
             blinkMillis = when {
                 remainingSeconds <= 0 -> 0L
                 remainingSeconds <= 60 -> 500L
