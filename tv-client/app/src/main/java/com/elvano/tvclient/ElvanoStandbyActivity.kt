@@ -119,11 +119,15 @@ class ElvanoStandbyActivity : Activity() {
         val defaultId = resources.getIdentifier("screen_standby", "drawable", packageName)
         when (StandbyImageFallbackPolicy.choose(filePresent, decoded != null, defaultId != 0)) {
             StandbyImageFallbackPolicy.Source.CUSTOM -> {
+                val bitmap = decoded ?: run {
+                    showDefaultImage(defaultId)
+                    return
+                }
                 val previous = currentBitmap
-                currentBitmap = decoded
+                currentBitmap = bitmap
                 image.setBackgroundColor(0xFF080B12.toInt())
-                image.setImageBitmap(decoded)
-                if (previous != null && previous !== decoded && !previous.isRecycled) previous.recycle()
+                image.setImageBitmap(bitmap)
+                if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
             }
             StandbyImageFallbackPolicy.Source.DEFAULT -> {
                 if (file.exists()) file.delete()
