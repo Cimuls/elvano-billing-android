@@ -57,7 +57,7 @@ class HudOverlayLifecycleTest {
         model.startOrShow(900, false)
         repeat(5) {
             model.hide()
-            model.show(895 - it)
+            model.show(895L - it.toLong())
             assertEquals(1, model.attachedCount)
             assertEquals(1, model.addViewCount)
             assertEquals(1, model.tickerCount)
