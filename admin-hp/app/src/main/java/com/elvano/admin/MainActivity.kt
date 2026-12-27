@@ -272,6 +272,7 @@ class MainActivity : AppCompatActivity() {
     private val tvOtaStates = mutableMapOf<Int, String>()
     private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
     private var pendingBrandingKey = ""
+    private val standbyImageServers = mutableListOf<StandbyImageHttpServer>()
     private var dashboardLogoView: ImageView? = null
     private val cloudAutoBackupRunnable = Runnable {
         lifecycleScope.launch {
@@ -1077,6 +1078,37 @@ class MainActivity : AppCompatActivity() {
         }
         val brandName = settingsField(panel, "NAMA RENTAL / BRAND", "ELVANO STATION", prefs.getString("brandName", "ELVANO STATION") ?: "ELVANO STATION")
         val brandTagline = settingsField(panel, "SUBJUDUL / TAGLINE", "PlayStation & Gaming Lounge", prefs.getString("brandTagline", "PlayStation & Gaming Lounge") ?: "PlayStation & Gaming Lounge")
+        val standbyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = rounded(ElvanoTheme.BgSecondary, 10, ElvanoTheme.Border)
+        }
+        val standbyState = TextView(this).apply {
+            text = if (prefs.getString("standbyImageWebpBase64", "").isNullOrBlank()) "GAMBAR LAYAR STANDBY • Memakai fallback solid bawaan TV" else "GAMBAR LAYAR STANDBY • Gambar custom tersimpan di HP"
+            setTextColor(Color.WHITE); textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+        }
+        standbyRow.addView(standbyState)
+        standbyRow.addView(TextView(this).apply {
+            text = "Gambar 16:9 WebP dikirim melalui Wi-Fi LAN, bukan payload SYNC_CONFIG."
+            setTextColor(ElvanoTheme.TextSecondary); textSize = 10f
+        })
+        val standbyActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        standbyActions.addView(actionButton("PILIH & PASANG GAMBAR", ElvanoTheme.ElectricBlue) {
+            pickBrandingImage("standbyImage")
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(7) })
+        standbyActions.addView(actionButton("KIRIM KE SEMUA TV ONLINE", ElvanoTheme.LimeGreen) {
+            sendStandbyImageToOnlineTvs()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+        standbyActions.addView(actionButton("RESET KE DEFAULT", Color.rgb(70, 35, 42)) {
+            resetStandbyImageOnTvs()
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+        standbyRow.addView(standbyActions)
+        panel.addView(TextView(this).apply {
+            text = "GAMBAR LAYAR STANDBY (TV)"
+            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        panel.addView(standbyRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         panel.addView(TextView(this).apply {
             text = "TEKS PADA LAYAR TV"
             textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
@@ -1099,6 +1131,52 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+    }
+
+    private fun sendStandbyImageToOnlineTvs() {
+        val encoded = getSharedPreferences("branding_assets", MODE_PRIVATE)
+            .getString("standbyImageWebpBase64", null)
+        if (encoded.isNullOrBlank()) {
+            Toast.makeText(this, "Pilih gambar Standby terlebih dahulu", Toast.LENGTH_LONG).show()
+            return
+        }
+        val bytes = try { Base64.decode(encoded, Base64.DEFAULT) } catch (_: Exception) {
+            Toast.makeText(this, "Data gambar Standby rusak; pilih ulang gambarnya", Toast.LENGTH_LONG).show()
+            return
+        }
+        val online = units.filter { it.isOnline && tvConnections.isUnitOnline(it.id) }
+        if (online.isEmpty()) {
+            Toast.makeText(this, "Tidak ada TV yang sedang online", Toast.LENGTH_LONG).show()
+            return
+        }
+        val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
+        val version = versionPrefs.getLong("standbyImageVersion", 0L) + 1L
+        versionPrefs.edit().putLong("standbyImageVersion", version).apply()
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        var sent = 0
+        online.forEach { unit ->
+            try {
+                val server = StandbyImageHttpServer(bytes)
+                standbyImageServers.add(server)
+                if (tvConnections.sendStandbyImage(unit.id, server.url, bytes.size.toLong(), sha, version)) sent++
+                else server.close()
+            } catch (error: Exception) {
+                android.util.Log.w("ElvanoStandby", "Unable to start image server for U${unit.id}", error)
+            }
+        }
+        handler.postDelayed({
+            standbyImageServers.toList().forEach { it.close() }
+            standbyImageServers.clear()
+        }, 65_000L)
+        Toast.makeText(this, "Mengirim gambar Standby ke $sent dari ${online.size} TV online...", Toast.LENGTH_LONG).show()
+    }
+
+    private fun resetStandbyImageOnTvs() {
+        getSharedPreferences("branding_assets", MODE_PRIVATE).edit().remove("standbyImageWebpBase64").apply()
+        val targets = units.filter { it.isOnline && tvConnections.isUnitOnline(it.id) }
+        val sent = targets.count { tvConnections.sendResetStandbyImage(it.id) }
+        Toast.makeText(this, "Reset dikirim ke $sent TV online; TV offline kembali memakai fallback", Toast.LENGTH_LONG).show()
     }
 
     private fun pickBrandingImage(key: String) {
@@ -2937,9 +3015,14 @@ class MainActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 resized.compress(Bitmap.CompressFormat.WEBP, 80, output)
                 val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                getSharedPreferences("branding_assets", MODE_PRIVATE).edit().putString(pendingBrandingKey, encoded).apply()
-                val count = syncBrandingAssets()
-                Toast.makeText(this, "Gambar branding diperbarui untuk $count TV online", Toast.LENGTH_LONG).show()
+                if (pendingBrandingKey == "standbyImage") {
+                    getSharedPreferences("branding_assets", MODE_PRIVATE).edit().putString("standbyImageWebpBase64", encoded).apply()
+                    Toast.makeText(this, "Gambar Standby tersimpan di HP. Tekan KIRIM KE SEMUA TV ONLINE.", Toast.LENGTH_LONG).show()
+                } else {
+                    getSharedPreferences("branding_assets", MODE_PRIVATE).edit().putString(pendingBrandingKey, encoded).apply()
+                    val count = syncBrandingAssets()
+                    Toast.makeText(this, "Gambar branding diperbarui untuk $count TV online", Toast.LENGTH_LONG).show()
+                }
             } catch (e: Exception) {
                 Toast.makeText(this, "Gagal memuat gambar: ${e.message}", Toast.LENGTH_LONG).show()
             }
