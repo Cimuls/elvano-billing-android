@@ -18,6 +18,56 @@ import com.elvano.tvclient.R
 import com.elvano.tvclient.FoxMascotView
 import com.elvano.tvclient.model.TvDisplayConfig
 
+private class StandbyOpaqueFrameDrawable(context: Context) : Drawable() {
+    private val density = context.resources.displayMetrics.density
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = StandbyVisualPolicy.BACKGROUND_COLOR
+        style = Paint.Style.FILL
+    }
+    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = StandbyVisualPolicy.BORDER_COLOR
+        style = Paint.Style.STROKE
+        strokeWidth = StandbyVisualPolicy.BORDER_WIDTH_DP * density
+    }
+
+    override fun draw(canvas: Canvas) {
+        // Always clear the complete window with an opaque base before drawing decoration.
+        canvas.drawColor(StandbyVisualPolicy.BACKGROUND_COLOR, PorterDuff.Mode.SRC)
+        val inset = StandbyVisualPolicy.BORDER_INSET_DP * density
+        val halfStroke = border.strokeWidth / 2f
+        val rect = RectF(bounds).apply { inset(inset + halfStroke, inset + halfStroke) }
+        val cut = 16f * density
+        val path = Path().apply {
+            moveTo(rect.left + cut, rect.top)
+            lineTo(rect.right - cut, rect.top)
+            lineTo(rect.right, rect.top + cut)
+            lineTo(rect.right, rect.bottom - cut)
+            lineTo(rect.right - cut, rect.bottom)
+            lineTo(rect.left + cut, rect.bottom)
+            lineTo(rect.left, rect.bottom - cut)
+            lineTo(rect.left, rect.top + cut)
+            close()
+        }
+        canvas.drawPath(path, border)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        fill.alpha = alpha.coerceIn(0, 255)
+        border.alpha = alpha.coerceIn(0, 255)
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        fill.colorFilter = colorFilter
+        border.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int =
+        if (fill.alpha == 255 && border.alpha == 255) PixelFormat.OPAQUE else PixelFormat.TRANSLUCENT
+}
+
 object TvUiComponents {
     fun dpToPx(context: Context, dp: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), context.resources.displayMetrics).toInt()
@@ -216,9 +266,11 @@ object TvUiComponents {
         val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
 
         val root = FrameLayout(context).apply {
-            setBackgroundColor(StandbyVisualPolicy.BACKGROUND_COLOR)
-            alpha = 1f
+            tag = "ELVANO_STANDBY_ROOT"
+            background = StandbyOpaqueFrameDrawable(context)
+            alpha = 1.0f
             setLayerType(View.LAYER_TYPE_NONE, null)
+            setWillNotDraw(false)
             clipChildren = true
             clipToPadding = true
         }
@@ -226,6 +278,8 @@ object TvUiComponents {
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
+            alpha = 1.0f
+            setLayerType(View.LAYER_TYPE_NONE, null)
             setPadding(dp(58), dp(34), dp(58), dp(34))
         }
 
@@ -271,9 +325,13 @@ object TvUiComponents {
         })
 
         val mascot: View = ImageView(context).apply {
+            tag = "standby_mascot"
             setImageResource(R.drawable.mascot_elvan_ready)
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
+            alpha = 1.0f
+            imageAlpha = 255
+            colorFilter = null
             contentDescription = "Maskot Elvano Station"
             setLayerType(View.LAYER_TYPE_NONE, null)
         }
