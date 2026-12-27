@@ -77,7 +77,8 @@ object SnapshotGuard {
 
         val normalizedStatus = incoming.status.uppercase()
         val terminal = normalizedStatus in TERMINAL_STATUSES
-        if (!terminal && orphanTtlMillis > 0L && incoming.tvNowMillis >= incoming.startTimeMillis &&
+        val isOrphan = current?.sessionId != incoming.sessionId
+        if (isOrphan && !terminal && orphanTtlMillis > 0L && incoming.tvNowMillis >= incoming.startTimeMillis &&
             incoming.tvNowMillis - incoming.startTimeMillis > orphanTtlMillis) {
             return SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN
         }
