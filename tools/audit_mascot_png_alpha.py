@@ -78,3 +78,14 @@ print(f"MASCOT_ALPHA_AUDIT path={path} size={width}x{height} colorType=RGBA")
 print(f"ALL_PIXELS opaque255={opaque} semiTransparent={semi} transparent0={transparent} mean={sum(alphas)/len(alphas):.3f}")
 print(f"CHARACTER_INTERIOR opaque255={interior_opaque} semiTransparent={interior_semi} mean={interior_mean:.3f} samplePixels={len(interior)}")
 print("CHARACTER_INTERIOR_RESULT=" + ("SOLID_255" if interior_semi == 0 and interior_opaque == len(interior) else "CONTAINS_ALPHA_BELOW_255"))
+
+# Focused central torso/hoodie and forearm region, excluding the transparent outer canvas.
+x1, x2 = int(width * 0.27), int(width * 0.82)
+y1, y2 = int(height * 0.53), int(height * 0.92)
+hoodie = [pixels[y * width * 4 + x * 4 + 3] for y in range(y1, y2) for x in range(x1, x2)]
+hoodie_visible = [a for a in hoodie if a > 0]
+hoodie_opaque = sum(a == 255 for a in hoodie_visible)
+hoodie_semi = sum(0 < a < 255 for a in hoodie_visible)
+hoodie_mean = sum(hoodie_visible) / len(hoodie_visible) if hoodie_visible else 0
+print(f"HOODIE_ROI x={x1}:{x2} y={y1}:{y2} visible={len(hoodie_visible)} opaque255={hoodie_opaque} semiTransparent={hoodie_semi} meanVisibleAlpha={hoodie_mean:.3f}")
+print("HOODIE_ROI_RESULT=" + ("SOLID_255" if hoodie_semi == 0 else "CONTAINS_ALPHA_BELOW_255"))
