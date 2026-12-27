@@ -35,6 +35,15 @@ class TvDisplayCoordinatorTest {
         assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("RUNNING", other, false))
     }
 
+    @Test fun openingTvClientFromStandbySuppressesStandbySurface() {
+        assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("IDLE", other, false))
+    }
+
+    @Test fun openingTvClientDuringActiveSessionHidesHudWithoutChangingBackgroundPolicy() {
+        assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("RUNNING", config, false))
+        assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("PAUSED", other, false))
+        assertEquals(TvDisplayCoordinator.Surface.HUD, TvDisplayCoordinator.resolve("RUNNING", background, false))
+    }
     @Test fun explicitSuppressionWinsOverWebSocketState() {
         assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("RUNNING", background, true))
         assertEquals(TvDisplayCoordinator.Surface.NONE, TvDisplayCoordinator.resolve("EXPIRED", background, true))
