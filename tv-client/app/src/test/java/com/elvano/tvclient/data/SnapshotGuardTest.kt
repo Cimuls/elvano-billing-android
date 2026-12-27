@@ -40,14 +40,16 @@ class SnapshotGuardTest {
     @Test fun elapsedPackageIsClampedToTimeUp() {
         val now = 10_000_000L
         assertEquals(SnapshotDecision.CLAMP_TO_TIME_UP,
-            SnapshotGuard.evaluate(snapshot(start = now - 7_200_000L, end = now - 1_000L, now = now), null, emptySet()))
+            SnapshotGuard.evaluate(snapshot(start = now - 7_200_000L, end = now - 1_000L, now = now),
+                null, emptySet(), trustedNowMillis = now))
     }
 
     @Test fun oldUnmatchedNonTerminalIsQuarantined() {
         val start = 1_000_000L
         val now = start + SnapshotGuard.DEFAULT_ORPHAN_TTL_MILLIS + 1L
         assertEquals(SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN,
-            SnapshotGuard.evaluate(snapshot(start = start, end = start + 100_000_000L, now = now), null, emptySet()))
+            SnapshotGuard.evaluate(snapshot(start = start, end = start + 100_000_000L, now = now),
+                null, emptySet(), trustedNowMillis = now))
     }
 
     @Test fun currentLongRunningSessionIsNotAnOrphan() {
@@ -56,6 +58,12 @@ class SnapshotGuardTest {
         val value = snapshot(start = start, end = start + 100_000_000L, now = now)
         assertEquals(SnapshotDecision.ACCEPT_NOOP_DUPLICATE,
             SnapshotGuard.evaluate(value, value, emptySet()))
+    }
+
+    @Test fun tvWallClockAloneDoesNotTriggerExpiryOrOrphanRejection() {
+        val now = 10_000_000L
+        val expired = snapshot(start = now - 7_200_000L, end = now - 1_000L, now = now)
+        assertEquals(SnapshotDecision.ACCEPT, SnapshotGuard.evaluate(expired, null, emptySet()))
     }
 
     @Test fun negativeVersionIsInvalid() {
