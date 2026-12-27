@@ -18,7 +18,7 @@ object TvSocketAuth {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(secret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256"))
         val digest = mac.doFinal((challenge + "\n" + canonical(unsigned)).toByteArray(StandardCharsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     fun verify(secret: String, challenge: String, payload: JSONObject): Boolean {
