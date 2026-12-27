@@ -41,7 +41,7 @@ data class SnapshotState(
 object SnapshotGuard {
     const val DEFAULT_ORPHAN_TTL_MILLIS = 48L * 60L * 60L * 1000L
     private const val MAX_SESSION_MILLIS = 7L * 24L * 60L * 60L * 1000L
-    private const val MAX_FUTURE_SKEW_MILLIS = 5L * 60L * 1000L
+    private const val MAX_CLOCK_SKEW_MILLIS = 5L * 60L * 1000L
 
     /** Pure function: caller supplies all state and time inputs; no I/O or Android APIs. */
     fun evaluate(
@@ -52,7 +52,14 @@ object SnapshotGuard {
         trustedNowMillis: Long? = null
     ): SnapshotDecision {
         if (!isValid(incoming)) return SnapshotDecision.REJECT_INVALID_PAYLOAD
-        if (trustedNowMillis != null && incoming.startTimeMillis - trustedNowMillis > MAX_FUTURE_SKEW_MILLIS) {
+        // Only compare wall-clock deadlines when the TV clock agrees with the
+        // independent receiver clock. A cold-boot TV without NTP must not decide expiry.
+        val effectiveTrustedNow = trustedNowMillis?.takeIf { receiverNow ->
+            incoming.tvNowMillis <= 0L ||
+                kotlin.math.abs(incoming.tvNowMillis - receiverNow) <= MAX_CLOCK_SKEW_MILLIS
+        }
+        if (effectiveTrustedNow != null &&
+            incoming.startTimeMillis - effectiveTrustedNow > MAX_CLOCK_SKEW_MILLIS) {
             return SnapshotDecision.REJECT_INVALID_PAYLOAD
         }
         if (incoming.sessionId in terminalTombstones) return SnapshotDecision.REJECT_TERMINAL_TOMBSTONE
@@ -82,17 +89,17 @@ object SnapshotGuard {
         val normalizedStatus = incoming.status.uppercase()
         val terminal = normalizedStatus in TERMINAL_STATUSES
         val isOrphan = current?.sessionId != incoming.sessionId
-        if (isOrphan && !terminal && trustedNowMillis != null && orphanTtlMillis > 0L &&
-            trustedNowMillis >= incoming.startTimeMillis &&
-            trustedNowMillis - incoming.startTimeMillis > orphanTtlMillis) {
+        if (isOrphan && !terminal && effectiveTrustedNow != null && orphanTtlMillis > 0L &&
+            effectiveTrustedNow >= incoming.startTimeMillis &&
+            effectiveTrustedNow - incoming.startTimeMillis > orphanTtlMillis) {
             return SnapshotDecision.QUARANTINE_EXPIRED_ORPHAN
         }
 
         val alreadyTimeUp = normalizedStatus in setOf("TIME_UP", "EXPIRED")
         val isPaused = normalizedStatus == "PAUSED"
         if (incoming.mode.equals("PAKET", true) && !terminal && !alreadyTimeUp && !isPaused &&
-            trustedNowMillis != null && incoming.endTimeMillis != null && incoming.endTimeMillis > 0L &&
-            trustedNowMillis >= incoming.endTimeMillis) {
+            effectiveTrustedNow != null && incoming.endTimeMillis != null && incoming.endTimeMillis > 0L &&
+            effectiveTrustedNow >= incoming.endTimeMillis) {
             return SnapshotDecision.CLAMP_TO_TIME_UP
         }
         return SnapshotDecision.ACCEPT
