@@ -876,7 +876,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         hudBlinkAnimator?.cancel()
         hudBlinkAnimator = null
         hudBlinkCritical = false
-        listOf("tv_timer", "tv_accent_strip", "tv_status_dot").forEach { tag ->
+        listOf("tv_timer", "tv_accent_strip", "tv_status_dot", "tv_border").forEach { tag ->
             overlayView?.findViewWithTag<View>(tag)?.alpha = 1f
         }
         overlayView?.foreground?.alpha = 255

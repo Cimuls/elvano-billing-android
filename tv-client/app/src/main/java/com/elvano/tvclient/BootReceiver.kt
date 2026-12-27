@@ -28,7 +28,7 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val serviceIntent = Intent(context, BillingOverlayService::class.java).apply {
-            action = "HOST"
+            this.action = "HOST"
             putExtra("unit_id", prefs.getInt("unit_id", 1).coerceIn(1, 6))
         }
         try {

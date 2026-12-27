@@ -2424,7 +2424,6 @@ class MainActivity : AppCompatActivity() {
     private fun finishSession(unit: UnitState, reason: String) {
         if (!unit.isRunning || pendingStopReasons.containsKey(unit.id)) return
         if (reason == "Waktu habis" && announcedExpiry.add(unit.id)) triggerExpiryFeedback(unit)
-        val finalReason = if (unit.reductionAudit.isBlank()) reason else "$reason • Riwayat pengurangan: ${unit.reductionAudit}"
         if (unit.mode == "OPEN") {
             val stopAt = if (unit.isPaused && unit.pausedAtMillis > 0L) unit.pausedAtMillis else System.currentTimeMillis()
             unit.billedSec = ((stopAt - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L) / 1000L)
@@ -2448,6 +2447,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun completeSessionStop(unit: UnitState, reason: String) {
         if (!unit.isRunning) return
+        val finalReason = if (unit.reductionAudit.isBlank()) reason else "$reason • Riwayat pengurangan: ${unit.reductionAudit}"
         val price = calculatePrice(unit) + unit.fnbTotal
         if (unit.sessionId.isNotBlank()) rememberTerminalTombstone(unit.sessionId, if (reason == "Waktu habis") "COMPLETED" else "COMPLETED")
         if (unit.sessionId.isBlank()) {
