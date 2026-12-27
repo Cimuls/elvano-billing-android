@@ -68,7 +68,10 @@ class HudOverlayLifecycleTest {
     @Test fun warningAndCriticalThresholdsReplaceStateWithoutSecondWindowOrAnimator() {
         val model = Model()
         model.startOrShow(61, false)
-        assertEquals(0L, model.blinkMillis)
+        assertEquals(1000L, model.blinkMillis)
+        assertEquals(1, model.animatorCount)
+        model.updateThreshold(60)
+        assertEquals(500L, model.blinkMillis)
         model.updateThreshold(53)
         assertEquals("Tambah waktu", model.subtitle)
         assertEquals(500L, model.blinkMillis)

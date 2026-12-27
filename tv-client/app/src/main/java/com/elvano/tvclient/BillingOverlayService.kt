@@ -81,6 +81,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var isTimerTest = false
     private val localTimerTestLabel = "Test User"
     private var hudBlinkCritical = false
+    private var lastLoggedHudThreshold = ""
     private var sessionMode = "PAKET"
 
     private lateinit var tvHeader: TextView
@@ -861,6 +862,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val warning = isTimerTest || (sessionMode != "OPEN" && remainingSec in 1L..300L)
+        val threshold = when {
+            sessionStatus == "EXPIRED" || remainingSec <= 0L -> "TIME_UP"
+            sessionMode != "OPEN" && remainingSec <= 60L -> "CRITICAL_1M"
+            sessionMode != "OPEN" && remainingSec <= 300L -> "WARNING_5M"
+            else -> "NORMAL"
+        }
+        if (threshold != lastLoggedHudThreshold) {
+            lastLoggedHudThreshold = threshold
+            val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
+            val formatted = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
+            android.util.Log.d("ELVANO_HUD", "threshold=$threshold serviceHash=$serviceHash viewHash=${overlayView?.hashCode()} addViewCount=${HudOverlayRegistry.addCount()} attachedCount=${HudOverlayRegistry.attachedCount()} inApp=$clientInForeground subtitle=$subtitle formattedTime=$formatted")
+        }
         if (!warning) {
             stopHudBlink()
             return
@@ -988,11 +1001,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         if (view.visibility != View.VISIBLE) HudOverlayRegistry.show(serviceHash, subtitle, timeText, inApp = false)
         updateHudBlink()
-        if (remainingSec in 1L..300L && remainingSec > 60L) {
-            android.util.Log.d("ELVANO_HUD", "threshold<=5m serviceHash=$serviceHash viewHash=${view.hashCode()} addViewCount=${HudOverlayRegistry.addCount()} attachedCount=${HudOverlayRegistry.attachedCount()} subtitle=$subtitle formattedTime=$timeText")
-        } else if (remainingSec in 1L..60L) {
-            android.util.Log.d("ELVANO_HUD", "threshold<=1m serviceHash=$serviceHash viewHash=${view.hashCode()} addViewCount=${HudOverlayRegistry.addCount()} attachedCount=${HudOverlayRegistry.attachedCount()} subtitle=$subtitle formattedTime=$timeText")
-        }
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
