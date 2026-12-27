@@ -24,9 +24,11 @@ internal object HostAuthTokenStore {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
-        secure.getString(TOKEN_KEY, null)?.takeIf { it.length >= 64 }?.let { return it }
-
         val legacyPrefs = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+        secure.getString(TOKEN_KEY, null)?.takeIf { it.length >= 64 }?.let {
+            legacyPrefs.edit().remove(LEGACY_KEY).commit()
+            return it
+        }
         val legacy = legacyPrefs.getString(LEGACY_KEY, null)?.takeIf { it.length >= 64 }
         val token = legacy ?: ByteArray(32).also(SecureRandom()::nextBytes)
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
