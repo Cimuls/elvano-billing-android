@@ -588,7 +588,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             val requestId = json.optString("requestId")
                             val requestPrefs = getSharedPreferences("reduce_time_requests", Context.MODE_PRIVATE)
                             val processed = (requestPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
-                            if (requestId in processed) {
+                            if (com.elvano.tvclient.data.ReduceTimeRules.isDuplicateRequest(requestId, processed)) {
                                 reduceOutcome = com.elvano.tvclient.data.ReduceTimeOutcome("DUPLICATE_REQUEST", sessionRepository.current(currentUnitId))
                             } else {
                                 reduceOutcome = sessionRepository.reduceTime(
@@ -856,12 +856,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             stopHudBlink()
             return
         }
-        val critical = isTimerTest || remainingSec <= 60L
+        val interval = com.elvano.tvclient.data.ReduceTimeRules.blinkIntervalMillis(remainingSec * 1000L)
+        val critical = isTimerTest || interval == 500L
         if (hudBlinkAnimator?.isStarted == true && hudBlinkCritical == critical) return
         stopHudBlink()
         hudBlinkCritical = critical
         val lowAlpha = if (critical) 0.25f else 0.35f
-        val period = if (critical) 500L else 1000L
+        val period = if (isTimerTest) 500L else interval.takeIf { it > 0L } ?: 1000L
         val targets = listOfNotNull(
             overlayView?.findViewWithTag<View>("tv_timer"),
             overlayView?.findViewWithTag<View>("tv_accent_strip"),
