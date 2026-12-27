@@ -344,8 +344,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     }
                 },
                 pairedProvider = {
-                    !getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-                        .getString("host_auth_token", "").isNullOrBlank()
+                    TvHostAuthTokenStore.get(this).isNotBlank()
                 }
             )
             hostServer = host
@@ -419,7 +418,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
         val json = try { JSONObject(rawMessage) } catch (_: Exception) { return }
         val hostPrefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-        val expectedToken = hostPrefs.getString("host_auth_token", "").orEmpty()
+        val expectedToken = TvHostAuthTokenStore.get(this)
         val suppliedToken = json.optString("token")
         val action = json.optString("action").ifBlank { json.optString("type") }
         val requestedUnit = json.optInt("unitId", currentUnitId)
@@ -442,7 +441,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     connection.close(1008, "First pairing requires the TV setup screen and a strong token")
                     return
                 }
-                if (!hostPrefs.edit().putString("host_auth_token", suppliedToken).commit()) {
+                try {
+                    TvHostAuthTokenStore.save(this, suppliedToken)
+                } catch (error: Exception) {
+                    android.util.Log.e("ElvanoTvHost", "Unable to persist pairing credential securely", error)
                     connection.close(1011, "Unable to persist pairing credential")
                     return
                 }
