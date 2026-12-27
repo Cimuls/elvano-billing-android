@@ -19,6 +19,7 @@ object HudOverlayRegistry {
 
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
+    private var currentLayoutParams: WindowManager.LayoutParams? = null
     private val attachedViews = LinkedHashSet<View>()
     private var addViewCount = 0
 
@@ -72,6 +73,7 @@ object HudOverlayRegistry {
         return try {
             wm.addView(candidate, params)
             overlayView = candidate
+            currentLayoutParams = WindowManager.LayoutParams().apply { copyFrom(params) }
             attachedViews.add(candidate)
             addViewCount++
             Log.d("ELVANO_HUD", "attach serviceHash=$serviceHash viewHash=${candidate.hashCode()} addViewCount=$addViewCount attachedCount=${attachedCount()} inApp=false subtitle=$subtitle formattedTime=$formattedTime")
@@ -111,8 +113,16 @@ object HudOverlayRegistry {
         assertMainThread()
         val view = overlayView ?: return
         if (!view.isAttachedToWindow) return
-        try { windowManager?.updateViewLayout(view, params) }
-        catch (error: Exception) { Log.w("ELVANO_HUD", "updateLayout failed viewHash=${view.hashCode()}", error) }
+        // Keep an owned copy: mutating View.layoutParams alone is not enough on
+        // vendor WindowManager implementations that retain the original params object.
+        val applied = WindowManager.LayoutParams().apply { copyFrom(params) }
+        try {
+            windowManager?.updateViewLayout(view, applied)
+            currentLayoutParams = applied
+            Log.d("ELVANO_HUD", "layout-updated viewHash=${view.hashCode()} gravity=${applied.gravity} x=${applied.x} y=${applied.y} attachedCount=${attachedCount()}")
+        } catch (error: Exception) {
+            Log.w("ELVANO_HUD", "updateLayout failed viewHash=${view.hashCode()}", error)
+        }
     }
 
     @MainThread
@@ -143,7 +153,7 @@ object HudOverlayRegistry {
             else clean = false
             Log.d("ELVANO_HUD", "detach serviceHash=$serviceHash viewHash=${view.hashCode()} addViewCount=$addViewCount attachedCount=${attachedCount()} inApp=false subtitle=$subtitle formattedTime=$formattedTime reason=$reason")
         }
-        if (overlayView?.isAttachedToWindow != true) overlayView = null
+        if (overlayView?.isAttachedToWindow != true) { overlayView = null; currentLayoutParams = null }
         return clean && attachedViews.none { it.isAttachedToWindow }
     }
 }
