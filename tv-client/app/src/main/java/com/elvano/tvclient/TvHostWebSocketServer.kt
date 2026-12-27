@@ -38,6 +38,7 @@ class TvHostWebSocketServer(
         if (authenticated.add(connection)) onConnectionChanged(true)
     }
     fun isAuthenticated(connection: WebSocket): Boolean = authenticated.contains(connection)
+    fun authenticatedConnections(): List<WebSocket> = authenticated.filter { it.isOpen }
 
     /** Prevents replay of a signed request on the same live socket. */
     fun consumeRequestId(connection: WebSocket, requestId: String): Boolean {
