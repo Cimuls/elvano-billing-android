@@ -1022,6 +1022,12 @@ class MainActivity : AppCompatActivity() {
             panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
         panel.addView(TextView(this).apply {
+            text = "PENGATURAN HUD TIMER"
+            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        val timerScale = settingsField(panel, "Ukuran HUD timer (%)", "70 - 150", prefs.getInt("timerScalePercent", 100).toString(), numeric = true)
+        panel.addView(TextView(this).apply {
             text = "TEKS PADA LAYAR TV"
             textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen)
             setPadding(0, dp(12), 0, dp(6))
@@ -1033,7 +1039,9 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnShowListener {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
-                prefs.edit().putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
+                val scalePercent = (timerScale.text.toString().toIntOrNull() ?: 100).coerceIn(70, 150)
+                prefs.edit().putInt("timerScalePercent", scalePercent)
+                    .putString("expiredTitle", expiredTitle.text.toString().ifBlank { "WAKTU HABIS" })
                     .putString("expiredMessage", expiredMessage.text.toString().ifBlank { "Silakan ke kasir untuk pembayaran atau perpanjang sesi." }).apply()
                 val count = syncTvConfig(bumpVersion = true)
                 dialog.dismiss()
@@ -1303,6 +1311,26 @@ class MainActivity : AppCompatActivity() {
             backgroundTintList = null
         }
         card.addView(hdmiControl, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
+        val openTvClientControl = actionButton("BUKA TV CLIENT", ElvanoTheme.ElectricBlue) {
+            if (!unit.isOnline) {
+                Toast.makeText(this@MainActivity, "TV Unit " + unit.id + " offline", Toast.LENGTH_SHORT).show()
+            } else {
+                val sent = tvConnections.sendAction(unit.id, "OPEN_TV_CLIENT")
+                Toast.makeText(this@MainActivity,
+                    if (sent) "Perintah membuka TV Client dikirim ke Unit " + unit.id
+                    else "Gagal mengirim perintah ke TV Unit " + unit.id,
+                    Toast.LENGTH_SHORT).show()
+            }
+        }.apply {
+            textSize = 11f
+            minHeight = dp(36); minimumHeight = dp(36)
+            setPadding(dp(4), 0, dp(4), 0)
+            isFocusable = false
+            isFocusableInTouchMode = false
+            background = rounded(ElvanoTheme.ElectricBlue, 10, ElvanoTheme.Border)
+            backgroundTintList = null
+        }
+        card.addView(openTvClientControl, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, reduce, more, hdmiControl)
         updateUnitUI(unit)
         return card
@@ -1479,6 +1507,15 @@ class MainActivity : AppCompatActivity() {
                     val status = ack.optString("status")
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
                     android.util.Log.i("ElvanoAdmin", "TV ACK unit=$unitId command=$command status=$status requestId=${ack.optString("requestId")}")
+                    if (command == "OPEN_TV_CLIENT") {
+                        val message = if (status == "OPENED") {
+                            "TV Client Unit $unitId berhasil diperintahkan untuk dibuka"
+                        } else {
+                            ack.optString("message").ifBlank { "TV Client Unit $unitId gagal dibuka ($status)" }
+                        }
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
                     if (command == "REDUCE_TIME") {
                         val pendingPrefs = getSharedPreferences("pending_reduce_time", MODE_PRIVATE)
                         val pendingRaw = pendingPrefs.getString("unit_${unitId}", null)
@@ -2676,6 +2713,7 @@ class MainActivity : AppCompatActivity() {
             put("ratePs4PerHour", units.firstOrNull { it.id == 5 }?.hourlyRate ?: 7000)
             put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
             units.forEach { unit -> put("rateUnit${unit.id}PerHour", unit.hourlyRate) }
+            put("timerScalePercent", assets.getInt("timerScalePercent", 100).coerceIn(70, 150))
             put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")
             put("standbyMascotBase64", assets.getString("standbyMascotBase64", "") ?: "")
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")

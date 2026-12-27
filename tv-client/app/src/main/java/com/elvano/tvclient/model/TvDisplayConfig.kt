@@ -9,8 +9,8 @@ import org.json.JSONObject
  */
 data class TvDisplayConfig(
     val overlayPosition: String = "TOP_RIGHT",
-    val offsetXDp: Int = 48,
-    val offsetYDp: Int = 27,
+    val offsetXDp: Int = 20,
+    val offsetYDp: Int = 20,
     val timerScalePercent: Int = 100,
     val bgOpacityPercent: Int = 80,
     val showUnitName: Boolean = true,
@@ -57,8 +57,8 @@ data class TvDisplayConfig(
             val json = JSONObject(jsonString)
             return TvDisplayConfig(
                 overlayPosition = json.optString("overlayPosition", "TOP_RIGHT"),
-                offsetXDp = json.optInt("offsetXDp", 48),
-                offsetYDp = json.optInt("offsetYDp", 27),
+                offsetXDp = json.optInt("offsetXDp", 20),
+                offsetYDp = json.optInt("offsetYDp", 20),
                 timerScalePercent = json.optInt("timerScalePercent", 100),
                 bgOpacityPercent = json.optInt("bgOpacityPercent", 80),
                 showUnitName = json.optBoolean("showUnitName", true),
