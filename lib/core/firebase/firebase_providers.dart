@@ -25,7 +25,7 @@ Future<bool> initializeElvanoFirebase(AppMode mode) async {
     return false;
   }
   try {
-    final options = DefaultFirebaseOptionsTemplate.forMode(mode);
+    final options = DefaultFirebaseOptions.forMode(mode);
     final app = Firebase.apps.isEmpty
         ? await Firebase.initializeApp(options: options)
         : Firebase.app();
