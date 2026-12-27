@@ -60,6 +60,13 @@ class SnapshotGuardTest {
             SnapshotGuard.evaluate(value, value, emptySet()))
     }
 
+    @Test fun pausedPackageDoesNotExpireFromItsOriginalEndTimestamp() {
+        val now = 10_000_000L
+        val paused = snapshot(status = "PAUSED", start = now - 7_200_000L, end = now - 1_000L, now = now)
+        assertEquals(SnapshotDecision.ACCEPT,
+            SnapshotGuard.evaluate(paused, null, emptySet(), trustedNowMillis = now))
+    }
+
     @Test fun tvWallClockAloneDoesNotTriggerExpiryOrOrphanRejection() {
         val now = 10_000_000L
         val expired = snapshot(start = now - 7_200_000L, end = now - 1_000L, now = now)
