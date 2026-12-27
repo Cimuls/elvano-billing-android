@@ -1629,6 +1629,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.TIME_UP) return
         uiState = TvUiState.SESSION_TIME_UP
         if (TimeUpActivity.isShowing()) {
+            ElvanoStandbyActivity.finishActive()
             fullScreenView = null
             fullScreenSurface = FullScreenSurface.LOCK
             return
