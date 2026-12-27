@@ -1483,18 +1483,7 @@ class MainActivity : AppCompatActivity() {
                         val pendingPrefs = getSharedPreferences("pending_reduce_time", MODE_PRIVATE)
                         val pendingRaw = pendingPrefs.getString("unit_${unitId}", null)
                         if (status in setOf("SAVED", "DUPLICATE_REQUEST", "TIME_UP")) {
-                            try {
-                                val pending = pendingRaw?.let { JSONObject(it) }
-                                if (pending != null) {
-                                    val removedMs = pending.optLong("removedSeconds", 0L).coerceAtLeast(0L) * 1000L
-                                    val removedCost = pending.optLong("removedCost", 0L).coerceAtLeast(0L)
-                                    unit.totalReducedMillis += removedMs
-                                    unit.costAdjustment += removedCost
-                                    unit.reductionAudit = (unit.reductionAudit + "; ").trim(';', ' ') +
-                                        "-${removedMs / 60000L} menit (potongan ${rupiah(removedCost)})"
-                                    persistSessions()
-                                }
-                            } catch (_: Exception) { }
+                            try { pendingRaw?.let { recordReduceTimeAudit(unit, JSONObject(it)) } } catch (_: Exception) { }
                             pendingPrefs.edit().remove("unit_${unitId}").apply()
                             pendingReduceUnits.remove(unitId)
                             tvConnections.requestSync(unitId)
@@ -2174,6 +2163,17 @@ class MainActivity : AppCompatActivity() {
         persistSessions(); updateUnitUI(unit)
     }
 
+    private fun recordReduceTimeAudit(unit: UnitState, request: JSONObject) {
+        val removedMs = request.optLong("removedSeconds", 0L).coerceAtLeast(0L) * 1000L
+        val removedCost = request.optLong("removedCost", 0L).coerceAtLeast(0L)
+        if (removedMs <= 0L) return
+        unit.totalReducedMillis += removedMs
+        unit.costAdjustment += removedCost
+        unit.reductionAudit = (unit.reductionAudit + "; ").trim(';', ' ') +
+            "-${removedMs / 60000L} menit (potongan ${rupiah(removedCost)})"
+        persistSessions()
+    }
+
     private fun flushPendingReduceTime(unitId: Int) {
         val prefs = getSharedPreferences("pending_reduce_time", MODE_PRIVATE)
         val raw = prefs.getString("unit_${unitId}", null) ?: return
@@ -2181,16 +2181,31 @@ class MainActivity : AppCompatActivity() {
         if (!tvConnections.isUnitOnline(unitId)) return
         try {
             val request = JSONObject(raw)
-            if (request.optString("sessionId") != unit.sessionId || request.optLong("baseVersion", -1L) != unit.version) {
+            val baseVersion = request.optLong("baseVersion", -1L)
+            val expectedVersion = request.optLong("newVersion", baseVersion + 1L)
+            if (request.optString("sessionId") != unit.sessionId) {
                 prefs.edit().remove("unit_${unitId}").apply()
                 pendingReduceUnits.remove(unitId)
-                Toast.makeText(this, "Pengurangan Unit $unitId dibatalkan: sesi/versi TV berubah. Periksa sisa waktu.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Pengurangan Unit $unitId dibatalkan: sesi TV sudah berubah.", Toast.LENGTH_LONG).show()
+                return
+            }
+            if (unit.version == expectedVersion) {
+                // The TV applied the command but the previous ACK was lost; the snapshot is authoritative.
+                recordReduceTimeAudit(unit, request)
+                prefs.edit().remove("unit_${unitId}").apply()
+                pendingReduceUnits.remove(unitId)
+                return
+            }
+            if (unit.version != baseVersion) {
+                prefs.edit().remove("unit_${unitId}").apply()
+                pendingReduceUnits.remove(unitId)
+                Toast.makeText(this, "Pengurangan Unit $unitId dibatalkan: versi TV berubah. Periksa sisa waktu.", Toast.LENGTH_LONG).show()
                 return
             }
             val sent = tvConnections.sendReduceTime(unitId, request.getString("requestId"), unit.sessionId,
                 unit.version, request.getLong("removedSeconds"), request.getLong("newEndTimeMillis"),
                 request.getLong("removedCost"), request.getLong("newTotalCost"),
-                request.getLong("newVersion"), request.getLong("updatedAtMillis"))
+                expectedVersion, request.getLong("updatedAtMillis"))
             if (!sent) Toast.makeText(this, "Antrean pengurangan Unit $unitId masih menunggu TV.", Toast.LENGTH_SHORT).show()
         } catch (error: Exception) {
             prefs.edit().remove("unit_${unitId}").apply()
