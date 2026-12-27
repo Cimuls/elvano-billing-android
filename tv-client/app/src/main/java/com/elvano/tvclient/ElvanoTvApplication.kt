@@ -4,8 +4,6 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import android.content.Intent
-import java.util.Collections
-import java.util.IdentityHashMap
 
 /**
  * Tracks the complete TV-client task, not a single Activity's resumed state.
@@ -21,14 +19,15 @@ class ElvanoTvApplication : Application(), Application.ActivityLifecycleCallback
             private set
     }
 
-    private val started = Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())
+    private val started = LinkedHashSet<Activity>()
+    private val resumed = LinkedHashSet<Activity>()
 
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
     }
 
-    private fun publish(activity: Activity?) {
+    private fun publish(activity: Activity? = resumed.lastOrNull() ?: started.lastOrNull()) {
         startedActivityCount = started.size
         activeScreen = if (started.isEmpty()) TvUiScreen.NONE_BACKGROUND else {
             when (activity?.javaClass?.simpleName) {
@@ -45,10 +44,10 @@ class ElvanoTvApplication : Application(), Application.ActivityLifecycleCallback
     }
 
     override fun onActivityStarted(activity: Activity) { started.add(activity); publish(activity) }
-    override fun onActivityStopped(activity: Activity) { started.remove(activity); publish(started.lastOrNull()) }
+    override fun onActivityStopped(activity: Activity) { started.remove(activity); resumed.remove(activity); publish() }
     override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
-    override fun onActivityResumed(activity: Activity) { if (started.contains(activity)) publish(activity) }
-    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityResumed(activity: Activity) { if (started.contains(activity)) resumed.add(activity); publish(activity) }
+    override fun onActivityPaused(activity: Activity) { resumed.remove(activity); publish() }
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-    override fun onActivityDestroyed(activity: Activity) { started.remove(activity) }
+    override fun onActivityDestroyed(activity: Activity) { started.remove(activity); resumed.remove(activity); publish() }
 }
