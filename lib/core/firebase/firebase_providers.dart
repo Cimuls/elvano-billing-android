@@ -4,14 +4,21 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../app/app_mode.dart';
+import '../../app/app_mode.dart';
 import 'firebase_options_admin.dart';
 import 'firebase_options_tv.dart';
 
 final firebaseReadyProvider = Provider<bool>((ref) => Firebase.apps.isNotEmpty);
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
-final firestoreProvider = Provider<FirebaseFirestore>((ref) => FirebaseFirestore.instance);
-final rtdbProvider = Provider<FirebaseDatabase>((ref) => FirebaseDatabase.instance);
+final firestoreProvider = Provider< FirebaseFirestore>((ref) => FirebaseFirestore.instance);
+final rtdbProvider = Provider<FirebaseDatabase>((ref) {
+  final mode = ref.watch(appModeProvider);
+  final url = mode == AppMode.admin ? firebaseDatabaseUrlAdmin : firebaseDatabaseUrlTv;
+  final app = Firebase.app();
+  return url == null || url.isEmpty
+      ? FirebaseDatabase.instanceFor(app: app)
+      : FirebaseDatabase.instanceFor(app: app, databaseURL: url);
+});
 
 Future<bool> initializeElvanoFirebase(AppMode mode) async {
   const enabled = bool.fromEnvironment('USE_FIREBASE', defaultValue: false);
