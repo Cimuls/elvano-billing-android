@@ -23,6 +23,17 @@ class StandbyImageInstallerTest {
             StandbyImageInstaller.validateRequest("http://192.168.1.10:9000/image", 100L, 0L))
     }
 
+    @Test fun sha256MatchesKnownWebStandardVector() {
+        assertEquals("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+            StandbyImageInstaller.sha256Hex("hello".toByteArray()))
+    }
+
+    @Test fun requestIdDedupeRejectsBlankAndPreviouslyProcessedIds() {
+        assertTrue(StandbyImageInstaller.isDuplicateRequest("img-1", setOf("img-1")))
+        assertTrue(StandbyImageInstaller.isDuplicateRequest("", emptySet()))
+        assertFalse(StandbyImageInstaller.isDuplicateRequest("img-2", setOf("img-1")))
+    }
+
     @Test fun resetUrlCannotEscapePrivateLan() {
         assertEquals("URL_NOT_LAN",
             StandbyImageInstaller.validateRequest("http://example.com/image", 10L, 1L))
