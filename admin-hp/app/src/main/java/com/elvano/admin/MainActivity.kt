@@ -134,6 +134,60 @@ private class HudPanelDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+/**
+ * Lightweight reusable esports background: deep obsidian with a very subtle
+ * hex grid and diagonal HUD rails. No bitmap assets or third-party dependency.
+ */
+private class EsportsHudBackgroundDrawable : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(8, 11, 18)
+        canvas.drawRect(b, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.7f
+        paint.color = 0x142D5B91
+        val radius = 18f * (resourcesDensity())
+        val hexWidth = radius * 1.72f
+        val hexHeight = radius * 1.5f
+        var row = 0
+        var y = b.top - radius
+        while (y < b.bottom + radius) {
+            var x = b.left - radius + if (row % 2 == 0) 0f else hexWidth / 2f
+            while (x < b.right + radius) {
+                path.reset()
+                for (i in 0..5) {
+                    val angle = Math.toRadians(60.0 * i - 30.0)
+                    val px = x + radius * kotlin.math.cos(angle).toFloat()
+                    val py = y + radius * kotlin.math.sin(angle).toFloat()
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                path.close()
+                canvas.drawPath(path, paint)
+                x += hexWidth
+            }
+            y += hexHeight
+            row++
+        }
+        paint.color = 0x0C3C78B8
+        paint.strokeWidth = 1f
+        val step = 72f * resourcesDensity()
+        var x = b.left - b.height().toFloat()
+        while (x < b.right) {
+            canvas.drawLine(x, b.bottom.toFloat(), x + b.height(), b.top.toFloat(), paint)
+            x += step
+        }
+    }
+    private fun resourcesDensity(): Float = 1f
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.OPAQUE
+}
+
 private const val ENABLE_FNB_TAB = false
 
 private enum class CashierTab(val route: String, val label: String, val icon: String) {
