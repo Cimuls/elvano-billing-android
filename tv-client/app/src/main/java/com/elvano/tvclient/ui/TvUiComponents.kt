@@ -224,12 +224,10 @@ object TvUiComponents {
             clipToPadding = true
         }
 
-        // The full-bleed standby artwork is provided in drawable-nodpi.
-        root.addView(ImageView(context).apply {
-            setImageResource(R.drawable.screen_standby)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Latar standby Elvano"
-        }, FrameLayout.LayoutParams(-1, -1))
+        // Use a text-free procedural background: screen_standby artwork already contains
+        // headlines and status labels, so placing app-rendered text over it causes duplication.
+        root.addView(StandbyHudBackdrop(context), FrameLayout.LayoutParams(-1, -1))
+        root.addView(HexGridBackdrop(context), FrameLayout.LayoutParams(-1, -1))
 
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
