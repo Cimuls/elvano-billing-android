@@ -2696,9 +2696,16 @@ class MainActivity : AppCompatActivity() {
     private fun syncTvConfig(unitId: Int? = null, bumpVersion: Boolean): Int {
         val versionPrefs = getSharedPreferences("tv_config_sync", MODE_PRIVATE)
         val oldVersion = versionPrefs.getInt("version", 0)
-        val version = if (bumpVersion) oldVersion + 1 else oldVersion.coerceAtLeast(1)
+        // TV units can have a newer config version than this Admin installation
+        // (for example after another Admin phone or a restored TV configuration).
+        // Always advance from the highest version among the target TVs so they
+        // cannot silently reject a freshly saved HUD scale as stale.
+        val targetUnits = if (unitId == null) units else units.filter { it.id == unitId }
+        val highestTvVersion = targetUnits.maxOfOrNull { it.configVersion } ?: 0
+        val baseVersion = maxOf(oldVersion, highestTvVersion)
+        val version = if (bumpVersion) baseVersion + 1 else baseVersion.coerceAtLeast(1)
         val updatedAt = System.currentTimeMillis()
-        if (bumpVersion || oldVersion == 0) versionPrefs.edit()
+        if (bumpVersion || version != oldVersion || oldVersion == 0) versionPrefs.edit()
             .putInt("version", version).putLong("updatedAtEpoch", updatedAt).apply()
         val assets = getSharedPreferences("branding_assets", MODE_PRIVATE)
         val config = JSONObject().apply {
@@ -2722,7 +2729,7 @@ class MainActivity : AppCompatActivity() {
             put("updatedAtEpoch", updatedAt)
             put("config", config)
         }
-        val targets = if (unitId == null) units else units.filter { it.id == unitId }
+        val targets = targetUnits
         targets.filter { it.isOnline }.forEach { unit ->
             unit.configSynced = false
             updateUnitUI(unit)
