@@ -143,7 +143,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     val state = sessionRepository.current(currentUnitId)
                     withContext(Dispatchers.Main) {
                         if (timerGeneration == sessionCommandGeneration && state != null) {
-                            applySessionState(state)
+                            if (isTimerTest && state.status == "EXPIRED") {
+                                // A local preview is not a billable session: stop it and return
+                                // directly to the normal standby surface instead of showing the
+                                // expired lock screen or leaving a frozen preview HUD attached.
+                                android.util.Log.i("ElvanoSession", "15-second HUD preview finished; clearing preview session")
+                                stopSession()
+                            } else {
+                                applySessionState(state)
+                            }
                         } else {
                             android.util.Log.d("ElvanoSession", "Discard stale timer expiry callback generation=$timerGeneration")
                         }
@@ -483,6 +491,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val prefs = getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE)
             val currentVersion = prefs.getInt("config_version", 0)
             if (version >= currentVersion && config.length() > 0) {
+                val previousScale = TvDisplayConfig.load(this).timerScalePercent.coerceIn(70, 150)
+                val incomingScale = config.optInt("timerScalePercent", 100).coerceIn(70, 150)
                 TvDisplayConfig.save(this, config.toString())
                 getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit().apply {
                     val opening = config.optString("openingMessageJson", "")
@@ -493,6 +503,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 prefs.edit().putInt("config_version", version)
                     .putLong("config_updated_at", json.optLong("updatedAtEpoch", System.currentTimeMillis())).apply()
                 mainHandler.post {
+                    // HUD dimensions are calculated when the card is created. Rebuild the
+                    // existing card when its scale changes; updateViewLayout alone cannot
+                    // resize child views or text already measured at the previous scale.
+                    if (previousScale != incomingScale) removeOverlayCard()
                     refreshConfiguredOverlay()
                     // SYNC_CONFIG may arrive while MainActivity is still visible.
                     // Configuration suppression always wins over an idle/expired redraw.
