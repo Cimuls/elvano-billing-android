@@ -2659,7 +2659,7 @@ class MainActivity : AppCompatActivity() {
         })
         v.control.background = brandedButtonBackground(actionFill)
         v.control.backgroundTintList = null
-        v.hdmi.visibility = if (unit.isOnline) View.VISIBLE else View.GONE
+        v.hdmi.visibility = View.GONE
         v.hdmi.isEnabled = unit.isOnline
         v.hdmi.alpha = 1f
         v.hdmi.background = rounded(
