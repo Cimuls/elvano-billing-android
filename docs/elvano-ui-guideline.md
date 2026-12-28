@@ -1,52 +1,40 @@
-# Elvano Station UI Guideline
+# ELVANO STATION — Competitive Esports UI Guideline
 
-Dokumen ini adalah sumber resmi token visual untuk aplikasi Admin HP dan TV Client. Implementasi native berada pada `com.elvano.admin.ui` dan `com.elvano.tvclient.ui`.
+Dokumen ini adalah sumber resmi identitas visual Admin HP dan TV Client. Implementasi native terpisah berada pada package `com.elvano.admin.ui` dan `com.elvano.tvclient.ui`.
 
 ## Design tokens
 
 | Token | Nilai |
 |---|---|
-| bg_obsidian | `#080B12` |
-| surface_card | `#151B27` |
-| surface_elevated | `#1E2638` |
-| border_subtle | `#2B354A` |
-| text_primary | `#F1F5F9` |
-| text_secondary | `#94A3B8` |
-| brand_electric_blue | `#0866FF` |
-| brand_blue_text | `#4D94FF` |
-| accent_lime | `#B7FF00` |
-| accent_fox_orange | `#FF7518` |
-| status_danger | `#DC2626` |
-| status_danger_light | `#EF4444` |
-| status_danger_surface | `#231217` |
+| Background utama | `#080B12` |
+| Surface / Card | `#151B27` |
+| Electric Blue | `#1677FF` |
+| Lime Green | `#B7FF35` |
+| Fox Orange | `#FF7628` |
+| Primary Text | `#F5F7FC` |
+| Secondary Text | `#8994A8` |
+| Divider | `#263145` |
+| Danger | `#FF405A` |
 
-Kontras wajib:
-- Teks pada Electric Blue: putih `#FFFFFF`.
-- Teks pada Lime dan Fox Orange: obsidian `#080B12`.
-- Teks pada Danger: putih `#FFFFFF`.
-- Teks biru kecil di permukaan gelap: `#4D94FF`, bukan Electric Blue.
+Electric Blue digunakan untuk aksi utama dan informasi sistem; Lime untuk sesi aktif/online; Fox Orange untuk peringatan; Danger untuk error dan penghentian kritis. Jaga kontras teks pada aksen terang dengan teks Obsidian.
 
-## Tipografi
+## Tipografi dan layout
 
-- UI utama: sans-serif sistem modern; font Inter/Plus Jakarta Sans dapat ditambahkan sebagai aset lokal di tahap berikutnya.
-- Timer dan nominal: monospace bold dengan `fontFeatureSettings="tnum"`.
-- Admin HP: headline 20sp, unit 16sp, timer 24–28sp, badge 11sp, body 13–14sp.
-- TV: overlay timer 26–32sp, warning 24–28sp, lock/standby 40–48sp, lock timer 64–96sp, admin setup minimal 16sp.
+- Heading: sans-serif condensed bold; gunakan aset font lokal bila tersedia.
+- Timer dan nominal uang: monospace bold dengan tabular numerals.
+- Label status: uppercase, ringkas, dan tidak lebih kecil dari 11sp pada kontrol yang sering disentuh.
+- Admin HP: portrait, target sentuh minimal 44dp, padding layar 16dp, kartu berjarak 12dp, bottom navigation ergonomis.
+- TV Client: landscape 16:9, safe margin terhadap overscan, timer berukuran besar dan dapat dibaca dari jarak beberapa meter.
+- Card: sudut terpotong/beveled secukupnya, border tipis, satu aksen dominan; hindari glow berlebihan.
 
-## Layout dan status
+## State TV
 
-- HP: padding 16dp, jarak kartu 12dp, padding kartu 14dp, grid unit 2×3, bottom navigation 64–72dp.
-- TV: safe margin minimum 48dp horizontal dan 27dp vertikal pada layout 1920×1080.
-- Radius kartu 16dp, tombol/input 12dp, badge dan pill 999dp.
-- Status kartu: KOSONG/STANDBY (border 1dp netral), BERJALAN/AKTIF (border biru, badge lime), PERINGATAN (border dan badge fox orange), HABIS/TERKUNCI (surface danger, badge merah), OFFLINE (indikator merah/oranye dan reconnect inline).
-
-## TV display states
-
-1. Standby: logo/maskot, badge unit siap dimainkan, instruksi hubungi kasir, dan dot koneksi.
-2. Active Gameplay: pill ringkas berisi dot, nomor unit, dan timer.
-3. Warning: strip top-center Fox Orange, animasi satu kali saat masuk ambang lima menit dan satu menit.
-4. Lock Screen: latar obsidian, judul WAKTU HABIS, timer nol besar, dan instruksi singkat.
+1. Standby: logo/maskot, identitas unit, status koneksi yang faktual, dan instruksi pelanggan.
+2. Active: unit, status PLAYING, timer resmi sesi, serta waktu mulai/durasi/estimasi selesai jika tersedia.
+3. Warning: Fox Orange saat melewati ambang peringatan; animasi singkat satu kali saat memasuki ambang.
+4. Finished: status selesai dan ringkasan hanya dari data sesi resmi.
+5. Offline: CONNECTION LOST, pertahankan snapshot terakhir yang valid dan jangan mengiklankan koneksi online.
 
 ## Batas integrasi
 
-Perubahan visual tidak boleh mengubah perhitungan tarif, timer engine, penyimpanan transaksi, pemulihan sesi, pairing, WebSocket, reconnect, Room database TV, BootReceiver, Device Admin Receiver, izin SYSTEM_ALERT_WINDOW, atau mode kiosk. Perubahan protokol/backend harus dikerjakan sebagai tahap terpisah dan diuji bersama kedua APK.
+Perubahan visual tidak boleh mengubah perhitungan tarif, timer engine, penyimpanan transaksi, pemulihan sesi, pairing, WebSocket, Room database TV, BootReceiver, Device Admin Receiver, izin SYSTEM_ALERT_WINDOW, atau mode kiosk. TV hanya menampilkan data sesi yang diterima dari sumber otoritatif. Perubahan protokol/backend harus dikerjakan terpisah dan diuji bersama kedua APK.
