@@ -266,9 +266,6 @@ class MainActivity : AppCompatActivity() {
     private val pendingStartUnits = mutableSetOf<Int>()
     private val pendingReduceUnits = mutableSetOf<Int>()
     private val openUnitDialogs = mutableSetOf<String>()
-    private val tvVersions = mutableMapOf<Int, String>()
-    private val tvOtaStates = mutableMapOf<Int, String>()
-    private val otaManifestUrl = "https://github.com/Cimuls/elvano-billing-android/releases/download/tv-client-latest/tv-client-release.json"
     private var pendingBrandingKey = ""
     private var dashboardLogoView: ImageView? = null
     private val cloudAutoBackupRunnable = Runnable {
@@ -766,20 +763,11 @@ class MainActivity : AppCompatActivity() {
         row("PIN KASIR", "Ubah keamanan akses aplikasi kasir", ::changePinDialog)
         row("BACKUP & PEMULIHAN CLOUD", "Simpan dan pulihkan riwayat serta pengaturan bisnis", ::showCloudBackupDialog)
         section("HUD OVERLAY TV")
-        panel.addView(TextView(this).apply {
-            text = "HUD timer tetap ringkas: emblem, unit/status, subjudul, dan timer. Opsi dekoratif yang tidak memiliki efek nyata di TV tidak ditampilkan."
-            textSize = 10f
-            setTextColor(ElvanoTheme.TextSecondary)
-            setPadding(dp(10), dp(7), dp(10), dp(12))
-        })
+        row("KUSTOMISASI HUD TIMER", "Atur ukuran HUD dan margin aman horizontal / vertikal", ::showHudTimerSettingsDialog)
         section("LAYAR TV / UNIT")
-        row("PESAN PEMBUKA", "Ditampilkan saat sesi permainan dimulai", { showMessageEditor("opening") })
-        row("PESAN PENUTUP", "Ditampilkan saat sesi permainan berakhir", { showMessageEditor("closing") })
         row("BRANDING LAYAR TV", "Logo dan maskot standby / waktu habis", ::showBrandingStudioDialog)
         row("SCAN QR PAIRING TV", "Pindai QR dari layar KONFIGURASI PERANGKAT", ::startQrPairingScan)
         row("PAIRING IP", "Alamat TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
-        section("PEMELIHARAAN TV")
-        row("ELVANO OTA UPDATE", "Periksa versi dan kirim pembaruan ke TV idle", ::showOtaDialog)
         return ScrollView(this).apply { isFillViewport = true; addView(panel) }
     }
 
@@ -846,7 +834,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildCloudBackupPayload(): JSONObject {
         val prefs = JSONObject()
-        listOf("billing_rates", "display_messages", "branding_assets").forEach { name ->
+        listOf("billing_rates", "branding_assets").forEach { name ->
             val values = getSharedPreferences(name, MODE_PRIVATE).all
             val group = JSONObject()
             values.forEach { (key, value) ->
@@ -900,7 +888,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun restoreCloudPreferences(data: JSONObject) {
-        listOf("billing_rates", "display_messages", "branding_assets").forEach { name ->
+        listOf("billing_rates", "branding_assets").forEach { name ->
             val group = data.optJSONObject(name) ?: return@forEach
             val editor = getSharedPreferences(name, MODE_PRIVATE).edit()
             group.keys().forEach { key ->
@@ -924,23 +912,6 @@ class MainActivity : AppCompatActivity() {
         if (::historyAdapter.isInitialized && navScreens[CashierTab.HISTORY]?.visibility == View.VISIBLE) refreshHistoryTab()
     }
 
-    private fun showOtaDialog() {
-        val rows = units.joinToString("\n") { unit ->
-            val version = tvVersions[unit.id] ?: "belum diketahui"
-            val state = tvOtaStates[unit.id] ?: if (unit.isOnline) "ONLINE" else "OFFLINE"
-            val session = if (unit.isRunning) "BERJALAN" else if (unit.isPaused) "JEDA" else if (unit.hasExpired) "HABIS" else "IDLE"
-            "U" + unit.id + " v" + version + " - " + state + " - " + session
-        }
-        AlertDialog.Builder(this).setTitle("ELVANO OTA UPDATE")
-            .setMessage("Update dikirim ke TV online yang idle. TV memeriksa ulang sesi Room sebelum dan sesudah download. Instalasi perlu konfirmasi di TV.\n\n" + rows)
-            .setNegativeButton("TUTUP", null)
-            .setPositiveButton("UPDATE UNIT IDLE") { _, _ ->
-                val targets = units.filter { it.isOnline && !it.isRunning && !it.isPaused && !it.hasExpired }
-                var sent = 0
-                targets.forEach { unit -> if (tvConnections.sendOtaUpdate(unit.id, otaManifestUrl)) { tvOtaStates[unit.id] = "TERKIRIM"; sent++ } }
-                Toast.makeText(this, "Perintah OTA terkirim ke " + sent + " dari " + targets.size + " unit.", Toast.LENGTH_LONG).show()
-            }.show()
-    }
     private fun buildPackageTab(): View {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1438,7 +1409,6 @@ class MainActivity : AppCompatActivity() {
             { unitId, info ->
                 runOnUiThread {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
-                    tvVersions[unitId] = info.optString("versionName", "unknown")
                     val console = info.optString("consoleType", "").trim()
                     if (console in listOf("PS3", "PS4", "Steam Deck")) unit.label = console
                     unit.configVersion = info.optInt("configVersion", 0)
@@ -1463,14 +1433,6 @@ class MainActivity : AppCompatActivity() {
                     val exception = payload.optString("exception")
                     val diagnostic = if (exception.isBlank()) detail else detail + "\n" + exception.take(500)
                     Toast.makeText(this, "Unit " + unitId + " • " + diagnostic, Toast.LENGTH_LONG).show()
-                }
-            },
-            { unitId, payload ->
-                runOnUiThread {
-                    val state = payload.optString("state", "UNKNOWN")
-                    val detail = payload.optString("detail", "")
-                    tvOtaStates[unitId] = state + if (detail.isBlank()) "" else " - " + detail
-                    Toast.makeText(this, "OTA Unit " + unitId + " - " + tvOtaStates[unitId], Toast.LENGTH_LONG).show()
                 }
             },
             { unitId, ack ->
@@ -2512,7 +2474,6 @@ class MainActivity : AppCompatActivity() {
         totalIncome = db.totalIncome()
         unit.hasExpired = reason == "Waktu habis"
         unit.lastPrice = price
-        sendSavedDisplayMessage(unit.id, "closing", "CLOSING_MESSAGE")
         unit.isRunning = false; unit.isPaused = false
         unit.customerName = ""; unit.remainingSec = 0L; unit.billedSec = 0L; unit.endAtMillis = 0L; unit.fnbTotal = 0L; unit.sessionId = ""
         unit.mode = "PAKET"; unit.startTimeMillis = 0L; unit.accumulatedPausedMillis = 0L; unit.pausedAtMillis = 0L
@@ -2647,19 +2608,88 @@ class MainActivity : AppCompatActivity() {
         syncTvConfig(unitId = unitId, bumpVersion = false)
     }
 
-    private fun compactDisplayMessage(key: String, action: String): String {
-        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(key, null) ?: return ""
-        return try {
-            val saved = JSONObject(raw)
-            JSONObject().apply {
-                put("action", action)
-                put("text", saved.optString("text", ""))
-                put("backgroundColor", saved.optString("backgroundColor", "#0F172A"))
-                put("textColor", saved.optString("textColor", "#FFFFFF"))
-                put("textSize", saved.optInt("textSize", 18).coerceIn(18, 20))
-                put("durationMs", saved.optLong("durationMs", 8000L).coerceIn(1000L, 30000L))
-            }.toString()
-        } catch (_: Exception) { "" }
+    private fun showHudTimerSettingsDialog() {
+        val prefs = getSharedPreferences("hud_timer_settings", MODE_PRIVATE)
+        val panel = settingsPanel()
+        val scale = prefs.getInt("timer_scale_percent", 100).coerceIn(70, 150)
+        val horizontal = prefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 100)
+        val vertical = prefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 100)
+
+        fun addSlider(title: String, minimum: Int, maximum: Int, initial: Int, suffix: String): SeekBar {
+            val group = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(9), dp(12), dp(7))
+                background = HudPanelDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.Border, ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
+            }
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val label = TextView(this).apply {
+                text = title
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ElvanoTheme.TextPrimary)
+            }
+            val value = TextView(this).apply {
+                text = "$initial$suffix"
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ElvanoTheme.LimeGreen)
+                gravity = Gravity.RIGHT
+            }
+            header.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            header.addView(value, LinearLayout.LayoutParams(-2, -2))
+            group.addView(header)
+            val seek = SeekBar(this).apply {
+                max = maximum - minimum
+                progress = (initial - minimum).coerceIn(0, maximum - minimum)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        value.text = "${minimum + progress}$suffix"
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            }
+            group.addView(seek, LinearLayout.LayoutParams(-1, -2))
+            panel.addView(group, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(5)
+                bottomMargin = dp(5)
+            })
+            return seek
+        }
+
+        val scaleSeek = addSlider("UKURAN HUD TIMER", 70, 150, scale, "%")
+        val horizontalSeek = addSlider("MARGIN AMAN HORIZONTAL", 0, 100, horizontal, " dp")
+        val verticalSeek = addSlider("MARGIN AMAN VERTIKAL", 0, 100, vertical, " dp")
+        panel.addView(TextView(this).apply {
+            text = "Perubahan dikirim ke TV yang sedang online. Default margin aman horizontal dan vertikal adalah 20 dp."
+            textSize = 10f
+            setTextColor(ElvanoTheme.TextSecondary)
+            setPadding(dp(3), dp(7), dp(3), dp(3))
+        })
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("KUSTOMISASI HUD TIMER")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setPositiveButton("SIMPAN", null)
+            .setNegativeButton("BATAL", null)
+            .create()
+        dialog.setOnShowListener {
+            styleDialog(dialog)
+            dialog.getButton(-1).setOnClickListener {
+                prefs.edit()
+                    .putInt("timer_scale_percent", 70 + scaleSeek.progress)
+                    .putInt("safe_margin_horizontal_dp", horizontalSeek.progress)
+                    .putInt("safe_margin_vertical_dp", verticalSeek.progress)
+                    .apply()
+                syncTvConfig(bumpVersion = true)
+                dialog.dismiss()
+                Toast.makeText(this, "Pengaturan HUD Timer disimpan dan disinkronkan", Toast.LENGTH_LONG).show()
+            }
+        }
+        dialog.show()
     }
 
     /** Only fields consumed by the real TV UI/services are sent over port 8080. */
@@ -2676,13 +2706,15 @@ class MainActivity : AppCompatActivity() {
             put("ratePs4PerHour", units.firstOrNull { it.id == 5 }?.hourlyRate ?: 7000)
             put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
             units.forEach { unit -> put("rateUnit${unit.id}PerHour", unit.hourlyRate) }
+            val hudPrefs = getSharedPreferences("hud_timer_settings", MODE_PRIVATE)
+            put("timerScalePercent", hudPrefs.getInt("timer_scale_percent", 100).coerceIn(70, 150))
+            put("offsetXDp", hudPrefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 160))
+            put("offsetYDp", hudPrefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 160))
             put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")
             put("standbyMascotBase64", assets.getString("standbyMascotBase64", "") ?: "")
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
             put("expiredTitle", assets.getString("expiredTitle", "WAKTU HABIS") ?: "WAKTU HABIS")
             put("expiredMessage", assets.getString("expiredMessage", "Silakan ke kasir untuk pembayaran atau perpanjang sesi.") ?: "Silakan ke kasir untuk pembayaran atau perpanjang sesi.")
-            put("openingMessageJson", compactDisplayMessage("opening", "OPENING_MESSAGE"))
-            put("closingMessageJson", compactDisplayMessage("closing", "CLOSING_MESSAGE"))
         }
         val payload = JSONObject().apply {
             put("action", "SYNC_CONFIG")
@@ -2771,51 +2803,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showMessageEditor(type: String) {
-        val prefs = getSharedPreferences("display_messages", MODE_PRIVATE)
-        val saved = try { JSONObject(prefs.getString(type, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-        val panel = settingsPanel()
-        val message = settingsField(panel, "ISI PESAN", "Tulis pesan untuk pelanggan", saved.optString("text", ""), multiline = true)
-        val bg = settingsField(panel, "WARNA LATAR", "#0F172A", saved.optString("backgroundColor", "#0F172A"))
-        val fg = settingsField(panel, "WARNA TULISAN", "#FFFFFF", saved.optString("textColor", "#FFFFFF"))
-        val size = settingsField(panel, "UKURAN TULISAN", "18", saved.optInt("textSize", 18).toString(), true)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if (type == "opening") "PESAN PEMBUKA" else "PESAN PENUTUP")
-            .setView(ScrollView(this).apply { addView(panel) })
-            .setPositiveButton("SIMPAN", null).setNegativeButton("BATAL", null).create()
-        dialog.setOnShowListener {
-            styleDialog(dialog)
-            dialog.getButton(-1).setOnClickListener {
-                val background = bg.text.toString().ifBlank { "#0F172A" }
-                val foreground = fg.text.toString().ifBlank { "#FFFFFF" }
-                try { Color.parseColor(background); Color.parseColor(foreground) }
-                catch (_: Exception) { Toast.makeText(this, "Format warna harus #RRGGBB", Toast.LENGTH_LONG).show(); return@setOnClickListener }
-                val payload = JSONObject().apply {
-                    put("action", if (type == "opening") "OPENING_MESSAGE" else "CLOSING_MESSAGE")
-                    put("text", message.text.toString())
-                    put("backgroundColor", background); put("textColor", foreground)
-                    put("textSize", (size.text.toString().toIntOrNull() ?: 18).coerceIn(18, 20))
-                    put("durationMs", 8000L)
-                }
-                prefs.edit().putString(type, payload.toString()).apply()
-                syncTvConfig(bumpVersion = true)
-                dialog.dismiss()
-                Toast.makeText(this, "Pesan disimpan", Toast.LENGTH_SHORT).show()
-            }
-        }
-        dialog.show()
-    }
-
-    private fun sendSavedDisplayMessage(unitId: Int, type: String, action: String) {
-        val raw = getSharedPreferences("display_messages", MODE_PRIVATE).getString(type, null) ?: return
-        try {
-            val payload = JSONObject(raw)
-            payload.put("action", action)
-            tvConnections.sendDisplayMessage(unitId, payload)
-        } catch (error: Exception) {
-            android.util.Log.w("ElvanoAdmin", "Unable to send saved " + type + " message to unit " + unitId, error)
-        }
-    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
