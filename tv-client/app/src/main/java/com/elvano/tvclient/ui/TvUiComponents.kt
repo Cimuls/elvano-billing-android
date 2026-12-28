@@ -33,9 +33,9 @@ object TvUiComponents {
         paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = ""): View {
         val warning = status == "WARNING"
         val accent = when {
-            paused -> 0xFF00A3FF.toInt()
+            paused -> ElvanoTheme.ElectricBlue
             warning -> ElvanoTheme.FoxOrange
-            openBilling -> 0xFF00A3FF.toInt()
+            openBilling -> ElvanoTheme.ElectricBlue
             else -> ElvanoTheme.LimeGreen
         }
         val subtitle = when {
@@ -87,7 +87,7 @@ object TvUiComponents {
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(dp(84), dp(13)))
         copy.addView(label(context, subtitle, 8.5f * hudScale,
-            if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
+            if (warning) ElvanoTheme.FoxOrangeLight else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
             tag = "tv_status"
             maxLines = 1
             setSingleLine(true)
@@ -122,9 +122,9 @@ object TvUiComponents {
                           paused: Boolean, openBilling: Boolean, endTimeText: String) {
         val warning = status == "WARNING"
         val accent = when {
-            paused -> 0xFF00A3FF.toInt()
+            paused -> ElvanoTheme.ElectricBlue
             warning -> ElvanoTheme.FoxOrange
-            openBilling -> 0xFF00A3FF.toInt()
+            openBilling -> ElvanoTheme.ElectricBlue
             else -> ElvanoTheme.LimeGreen
         }
         val header = view.findViewWithTag<TextView>("tv_header")
@@ -143,7 +143,7 @@ object TvUiComponents {
             openBilling -> "Waktu jalan"
             else -> endTimeText.ifBlank { "Waktu tersisa" }
         }
-        subtitle?.setTextColor(if (warning) 0xFFFFAA55.toInt() else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt())
+        subtitle?.setTextColor(if (warning) ElvanoTheme.FoxOrangeLight else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt())
         timer?.text = timeText
         timer?.setTextColor(if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE)
         strip?.setBackgroundColor(accent)
