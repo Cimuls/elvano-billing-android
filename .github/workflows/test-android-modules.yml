@@ -31,6 +31,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ matrix.gradle }}
-      - name: Run JVM unit tests
+      - name: Run JVM unit tests (retry transient Maven Central rate limits)
         working-directory: ${{ matrix.module }}
-        run: gradle test
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            echo "Gradle test attempt ${attempt}/4"
+            if gradle test --no-daemon; then
+              exit 0
+            fi
+            if [ "${attempt}" -eq 4 ]; then
+              echo "Gradle tests failed after 4 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 20))
+            echo "Gradle test failed; retrying in ${delay}s (covers transient dependency HTTP 429 responses)."
+            sleep "${delay}"
+          done
