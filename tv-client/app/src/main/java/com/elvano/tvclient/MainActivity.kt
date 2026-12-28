@@ -602,6 +602,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatus() {
+        val unit = prefs.getInt("unit_id", 1)
         val console = prefs.getString("console_type", "").orEmpty().ifBlank { "PS3" }
         pairingUnitView?.text = "U$unit  •  $console"
         pairingStatusView?.let { status ->
