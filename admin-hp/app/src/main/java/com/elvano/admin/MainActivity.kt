@@ -649,7 +649,7 @@ class MainActivity : AppCompatActivity() {
             clipChildren = false
             clipToPadding = false
             setPadding(0, 0, 0, dp(12))
-            addView(grid, ScrollView.LayoutParams(-1, -2))
+            addView(grid, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         handler.postDelayed({
