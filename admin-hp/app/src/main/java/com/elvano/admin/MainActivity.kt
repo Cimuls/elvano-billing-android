@@ -514,7 +514,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,11,18)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
+        val screen = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ElvanoTheme.BgPrimary); setPadding(dp(12), dp(10), dp(12), dp(4)) }
+        val stationHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(15), dp(13), dp(15), dp(13))
+            background = HudPanelDrawable(Color.rgb(13, 27, 45), Color.rgb(43, 77, 112), ElvanoTheme.LimeGreen, resources.displayMetrics.density, showHex = true)
+        }
+        stationHeader.addView(TextView(this).apply {
+            text = "ELVANO STATION"; textSize = 20f; letterSpacing = 0.08f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(ElvanoTheme.TextPrimary)
+        })
+        stationHeader.addView(TextView(this).apply {
+            text = "GAMING CONTROL CENTER  •  LIVE MONITORING"; textSize = 9f; letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen); setPadding(0, dp(3), 0, 0)
+        })
+        val overview = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        overview.addView(metricCard("UNIT AKTIF", activeUnitCountText(), "active_summary", ElvanoTheme.LimeGreen),
+            LinearLayout.LayoutParams(0, dp(66), 1f).apply { rightMargin = dp(6) })
+        overview.addView(metricCard("PENDAPATAN HARI INI", rupiah(db.todayIncome()), "income_summary", ElvanoTheme.ElectricBlueGlow),
+            LinearLayout.LayoutParams(0, dp(66), 1f))
+        screen.addView(stationHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        screen.addView(overview, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(ElvanoTheme.BgPrimary); setPadding(0,dp(2),0,dp(4)) }
         fun params(index:Int)=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply{width=0;height=0;setMargins(dp(6),dp(6),dp(6),dp(6))}
         repeat(6){index->
             val skeleton=LinearLayout(this).apply{
@@ -532,7 +552,8 @@ class MainActivity : AppCompatActivity() {
             grid.removeAllViews()
             units.forEachIndexed{index,unit->grid.addView(buildUnitCard(unit),params(index))}
         },650L)
-        return grid
+        screen.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
+        return screen
     }
 
     private fun addNavButton(tab: CashierTab) {
@@ -1273,7 +1294,8 @@ class MainActivity : AppCompatActivity() {
             background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
             backgroundTintList = null
         }
-        card.addView(hdmiControl, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
+        // HDMI switching is intentionally available only from the unit's options sheet.
+        hdmiControl.visibility = View.GONE
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, reduce, more, hdmiControl)
         updateUnitUI(unit)
         return card
@@ -1865,6 +1887,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             mutableListOf(
+                "Pindah HDMI",
                 "Kirim Pesan ke TV",
                 "Sinkronkan Pengaturan / Refresh Koneksi",
                 "Pairing Ulang • Scan QR",
@@ -1878,6 +1901,13 @@ class MainActivity : AppCompatActivity() {
                 val selected = choices[which]
                 d.dismiss()
                 when (selected) {
+                    "Pindah HDMI" -> {
+                        if (!tvConnections.isUnitOnline(unit.id)) Toast.makeText(this, "TV Unit ${unit.id} offline", Toast.LENGTH_SHORT).show()
+                        else {
+                            val sent = tvConnections.sendHdmiSwitch(unit.id)
+                            Toast.makeText(this, if (sent) "Perintah HDMI dikirim ke Unit ${unit.id}" else "Gagal mengirim perintah HDMI", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                     "Kirim Pesan ke TV" -> showTvMessageDialog(unit)
                     "Sinkronkan Pengaturan / Refresh Koneksi" -> {
                         tvConnections.requestSync(unit.id)
@@ -1950,6 +1980,8 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ElvanoTheme.TextSecondary)
         })
         var durationMinutes = 60L
+        var manualAmount: Long? = null
+        var manualDurationSeconds = 0L
         var openTime = false
         var startInFlight = false
         val durationLabel = TextView(this).apply {
@@ -1968,10 +2000,35 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(12))
         }
         fun refreshEstimate() {
-            durationLabel.text = if (openTime) "OPEN BILLING • TANPA BATAS WAKTU" else "${durationMinutes} MENIT"
-            val estimate = ceil(durationMinutes / 30.0).toLong() * ((unit.hourlyRate + 1L) / 2L)
-            priceLabel.text = if (openTime) "BIAYA BERJALAN  ${rupiah(0L)}" else "ESTIMASI  ${rupiah(estimate)}"
+            durationLabel.text = when {
+                openTime -> "OPEN BILLING • TANPA BATAS WAKTU"
+                manualAmount != null -> "DURASI DARI NOMINAL • ${manualDurationSeconds / 60L} MENIT"
+                else -> "${durationMinutes} MENIT"
+            }
+            val estimate = manualAmount ?: ceil(durationMinutes / 30.0).toLong() * ((unit.hourlyRate + 1L) / 2L)
+            priceLabel.text = if (openTime) "BIAYA BERJALAN  ${rupiah(0L)}" else "NOMINAL  ${rupiah(estimate)}"
         }
+        val amountInput = EditText(this).apply {
+            hint = "Ketik nominal, contoh: 15000"; inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 16f; setSingleLine(true); setTextColor(ElvanoTheme.TextPrimary); setHintTextColor(ElvanoTheme.TextMuted)
+            setPadding(dp(14), 0, dp(14), 0); background = rounded(ElvanoTheme.BgAlternative, 12, ElvanoTheme.Border)
+        }
+        root.addView(TextView(this).apply {
+            text = "ATAU MASUKKAN NOMINAL UANG"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(3), 0, dp(6))
+        })
+        root.addView(amountInput, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(8) })
+        amountInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val amount = s?.toString()?.toLongOrNull()?.takeIf { it in 1L..1_000_000_000L }
+                manualAmount = amount
+                manualDurationSeconds = if (amount != null && unit.hourlyRate > 0) (amount * 3600L / unit.hourlyRate.toLong()).coerceAtLeast(1L) else 0L
+                if (amount != null) openTime = false
+                refreshEstimate()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val presets = listOf(30L to "30m", 60L to "1 Jam", 120L to "2 Jam", 180L to "3 Jam")
         presets.forEach { (mins, label) ->
@@ -1983,7 +2040,7 @@ class MainActivity : AppCompatActivity() {
                 background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
                 setPadding(dp(2), 0, dp(2), 0)
                 minHeight = dp(46)
-                setOnClickListener { openTime = false; durationMinutes = mins; refreshEstimate() }
+                setOnClickListener { amountInput.text?.clear(); manualAmount = null; manualDurationSeconds = 0L; openTime = false; durationMinutes = mins; refreshEstimate() }
             }
             chips.addView(chip, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) })
         }
@@ -1995,17 +2052,17 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ElvanoTheme.OnAccent)
             background = rounded(ElvanoTheme.LimeGreen, 10)
             minHeight = dp(46)
-            setOnClickListener { openTime = true; refreshEstimate() }
+            setOnClickListener { amountInput.text?.clear(); manualAmount = null; manualDurationSeconds = 0L; openTime = true; refreshEstimate() }
         }
         root.addView(openButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         val stepper = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         val minus = Button(this).apply {
             text = "−15m"; isAllCaps = false; textSize = 14f
-            setOnClickListener { openTime = false; durationMinutes = (durationMinutes - 15L).coerceAtLeast(15L); refreshEstimate() }
+            setOnClickListener { amountInput.text?.clear(); manualAmount = null; manualDurationSeconds = 0L; openTime = false; durationMinutes = (durationMinutes - 15L).coerceAtLeast(15L); refreshEstimate() }
         }
         val plus = Button(this).apply {
             text = "+15m"; isAllCaps = false; textSize = 14f
-            setOnClickListener { openTime = false; durationMinutes = (durationMinutes + 15L).coerceAtMost(1440L); refreshEstimate() }
+            setOnClickListener { amountInput.text?.clear(); manualAmount = null; manualDurationSeconds = 0L; openTime = false; durationMinutes = (durationMinutes + 15L).coerceAtMost(1440L); refreshEstimate() }
         }
         listOf(minus, plus).forEach { stepper.addView(it, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(5) }) }
         root.addView(stepper, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
@@ -2029,8 +2086,13 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this@MainActivity, "TV Unit ${unit.id} offline. Hubungkan dulu.", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
                 }
+                if (!openTime && manualAmount != null && manualDurationSeconds <= 0L) {
+                    amountInput.error = "Nominal tidak valid atau tarif unit belum diatur"
+                    startInFlight = false
+                    return@setOnClickListener
+                }
                 val startAt = System.currentTimeMillis()
-                val seconds = if (openTime) 0L else durationMinutes * 60L
+                val seconds = if (openTime) 0L else manualAmount?.let { manualDurationSeconds } ?: durationMinutes * 60L
                 val customerName = customer.text.toString().trim().ifBlank { "Player" }
                 val mode = if (openTime) "OPEN" else "PAKET"
                 val newSessionId = java.util.UUID.randomUUID().toString()
@@ -2597,7 +2659,7 @@ class MainActivity : AppCompatActivity() {
         })
         v.control.background = brandedButtonBackground(actionFill)
         v.control.backgroundTintList = null
-        v.hdmi.visibility = if (unit.isOnline) View.VISIBLE else View.GONE
+        v.hdmi.visibility = View.GONE
         v.hdmi.isEnabled = unit.isOnline
         v.hdmi.alpha = 1f
         v.hdmi.background = rounded(
