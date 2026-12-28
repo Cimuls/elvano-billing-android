@@ -226,7 +226,7 @@ object TvUiComponents {
 
         // The full-bleed standby artwork is provided in drawable-nodpi.
         root.addView(ImageView(context).apply {
-            setImageResource(R.drawable.bg_elvano_standby)
+            setImageResource(R.drawable.screen_standby)
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Latar standby Elvano"
         }, FrameLayout.LayoutParams(-1, -1))
@@ -341,7 +341,7 @@ object TvUiComponents {
             }
         } else {
             ImageView(context).apply {
-                setImageResource(R.drawable.mascot_fox_ready)
+                setImageResource(R.drawable.elvan_ready_fu)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = "Maskot Elvano Station"
             }
