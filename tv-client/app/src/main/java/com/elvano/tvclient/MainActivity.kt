@@ -626,7 +626,6 @@ class MainActivity : AppCompatActivity() {
         }
         serverPill.setTextColor(color)
         serverPill.background = rounded(C.PANEL, color, 18)
-        val unit = prefs.getInt("unit_id", 1)
         footerStatus.text = if (connected) "●  UNIT $unit AKTIF • TERHUBUNG KE ADMIN HP"
             else "●  UNIT $unit AKTIF • MENUNGGU KONEKSI DARI ADMIN"
         footerStatus.setTextColor(if (connected) C.LIME else C.ORANGE)
