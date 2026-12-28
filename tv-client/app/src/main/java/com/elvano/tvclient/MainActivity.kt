@@ -48,6 +48,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var serverPill: TextView
     private lateinit var footerStatus: TextView
     private lateinit var qrView: ImageView
+    private var pairingStatusView: TextView? = null
+    private var pairingUnitView: TextView? = null
     private val readinessRows = mutableListOf<Pair<TextView, TextView>>()
     private val readinessHandler = Handler(Looper.getMainLooper())
     private var isActivityResumed = false
@@ -72,7 +74,142 @@ class MainActivity : AppCompatActivity() {
         enterKioskMode()
     }
 
+
+    /**
+     * Pairing-first landing screen. The original configuration UI is retained
+     * unchanged in createLegacyScreen() and remains one click away.
+     */
     private fun createScreen(): View {
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(5, 9, 17))
+            addView(HudBackdrop(this@MainActivity), FrameLayout.LayoutParams(-1, -1))
+        }
+        val safe = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(28), dp(18), dp(28), dp(18))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val logoId = resources.getIdentifier("wordmark_elvano", "drawable", packageName)
+            .takeIf { it != 0 } ?: resources.getIdentifier("elvano_logo_header", "drawable", packageName)
+        header.addView(ImageView(this).apply {
+            if (logoId != 0) setImageResource(logoId) else contentDescription = "ELVANO STATION"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(190), dp(52)))
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val unit = prefs.getInt("unit_id", 1)
+        val console = prefs.getString("console_type", "").orEmpty().ifBlank {
+            when (unit) { in 1..4 -> "PS3"; 5 -> "PS4"; else -> "STEAM DECK" }
+        }
+        pairingUnitView = label("U$unit  •  $console", 19f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            background = rounded(0xFF101A2B.toInt(), C.BLUE, 4)
+        }
+        header.addView(pairingUnitView, LinearLayout.LayoutParams(-2, dp(42)))
+        safe.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(12) })
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(18), dp(22), dp(16))
+            background = rounded(0xFF121826.toInt(), C.BLUE, 16)
+        }
+        val title = label("HUBUNGKAN TV CLIENT", 30f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.025f
+        }
+        hero.addView(title, LinearLayout.LayoutParams(-1, dp(48)))
+        pairingStatusView = label("●  MENUNGGU KONEKSI ADMIN", 16f, C.SECONDARY, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            background = rounded(0xFF1A2233.toInt(), C.BORDER, 9)
+            alpha = 0.92f
+        }
+        hero.addView(pairingStatusView, LinearLayout.LayoutParams(-2, dp(40)).apply { topMargin = dp(4); bottomMargin = dp(18) })
+        pairingStatusView?.let { view ->
+            android.animation.ObjectAnimator.ofFloat(view, View.ALPHA, 0.72f, 1f).apply {
+                duration = 1100L
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                start()
+            }
+        }
+
+        val pairingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val qrFrame = FrameLayout(this).apply {
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+        }
+        qrView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "QR pairing Admin HP"
+            setImageBitmap(createPairingQr())
+        }
+        qrFrame.addView(qrView, FrameLayout.LayoutParams(-1, -1))
+        pairingRow.addView(qrFrame, LinearLayout.LayoutParams(dp(190), dp(190)).apply { rightMargin = dp(18) })
+
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(0xFF080D17.toInt(), C.BORDER, 12)
+        }
+        details.addView(label("SCAN QR DARI ADMIN HP", 13f, C.BLUE_GLOW, true).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(30)))
+        details.addView(label("BUKA ELVANO ADMIN", 18f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(38)))
+        details.addView(label("Pilih unit lalu hubungkan", 13f, C.SECONDARY).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, dp(28)))
+        portPill = label(connectionAddress(), 15f, C.BLUE_GLOW, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(0xFF101A2B.toInt(), C.BLUE, 8)
+        }
+        details.addView(portPill, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+        pairingRow.addView(details, LinearLayout.LayoutParams(0, dp(190), 1f))
+        hero.addView(pairingRow, LinearLayout.LayoutParams(-1, dp(190)))
+
+        val footerBar = label("BUKA ELVANO ADMIN   •   PILIH UNIT   •   HUBUNGKAN", 14f, C.SECONDARY, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(0xFF1A2233.toInt(), C.BORDER, 7)
+        }
+        hero.addView(footerBar, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(16) })
+        content.addView(hero, LinearLayout.LayoutParams(0, -1, 0.64f).apply { rightMargin = dp(16) })
+
+        val right = FrameLayout(this)
+        val mascotId = resources.getIdentifier("elvan_ready_fu", "drawable", packageName)
+            .takeIf { it != 0 } ?: resources.getIdentifier("elvano_mascot_headset", "drawable", packageName)
+        val mascot = ImageView(this).apply {
+            if (mascotId != 0) setImageResource(mascotId)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Maskot Elvano Station"
+        }
+        right.addView(mascot, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        val configButton = actionButton("KONFIGURASI PERANGKAT", C.PANEL, Color.WHITE, C.LIME).apply {
+            setOnClickListener { setContentView(createLegacyScreen()) }
+        }
+        right.addView(configButton, FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM))
+        content.addView(right, LinearLayout.LayoutParams(0, -1, 0.36f))
+        safe.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(safe, FrameLayout.LayoutParams(-1, -1))
+        return root
+    }
+
+    private fun createLegacyScreen(): View {
         val root = FrameLayout(this).apply {
             setBackgroundColor(C.OBSIDIAN)
             addView(HudBackdrop(this@MainActivity), FrameLayout.LayoutParams(-1, -1))
@@ -93,6 +230,10 @@ class MainActivity : AppCompatActivity() {
         header.addView(View(this).apply { setBackgroundColor(C.BORDER) },
             LinearLayout.LayoutParams(dp(1), dp(32)).apply { leftMargin = dp(14); rightMargin = dp(14) })
         header.addView(label("TV CLIENT", 20f, Color.WHITE, true))
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(actionButton("LAYAR PAIRING", C.PANEL, Color.WHITE, C.BLUE).apply {
+            setOnClickListener { setContentView(createScreen()) }
+        }, LinearLayout.LayoutParams(-2, dp(38)))
         header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         serverPill = label("●  PORT 8080 AKTIF", 13f, C.LIME, true).apply {
             gravity = Gravity.CENTER
@@ -461,6 +602,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatus() {
+        val unit = prefs.getInt("unit_id", 1)
+        val console = prefs.getString("console_type", "").orEmpty().ifBlank { "PS3" }
+        pairingUnitView?.text = "U$unit  •  $console"
+        pairingStatusView?.let { status ->
+            val connected = prefs.getBoolean("admin_connected", false)
+            status.text = if (connected) "●  TERHUBUNG KE ADMIN HP" else "●  MENUNGGU KONEKSI ADMIN"
+            status.setTextColor(if (connected) C.LIME else C.SECONDARY)
+        }
         if (!::serverPill.isInitialized) return
         val listening = prefs.getBoolean("websocket_listening", false)
         val failed = prefs.getBoolean("websocket_failed", false)
@@ -477,7 +626,6 @@ class MainActivity : AppCompatActivity() {
         }
         serverPill.setTextColor(color)
         serverPill.background = rounded(C.PANEL, color, 18)
-        val unit = prefs.getInt("unit_id", 1)
         footerStatus.text = if (connected) "●  UNIT $unit AKTIF • TERHUBUNG KE ADMIN HP"
             else "●  UNIT $unit AKTIF • MENUNGGU KONEKSI DARI ADMIN"
         footerStatus.setTextColor(if (connected) C.LIME else C.ORANGE)
@@ -578,15 +726,15 @@ class MainActivity : AppCompatActivity() {
         TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     private object C {
-        val OBSIDIAN = 0xFF080B12.toInt()
-        val PANEL = 0xFF151B27.toInt()
-        val BORDER = 0xFF252D3A.toInt()
-        val BLUE = 0xFF0866FF.toInt()
-        val BLUE_GLOW = 0xFF00A3FF.toInt()
-        val LIME = 0xFFB7FF00.toInt()
+        val OBSIDIAN = 0xFF050911.toInt()
+        val PANEL = 0xFF121826.toInt()
+        val BORDER = 0xFF2A364F.toInt()
+        val BLUE = 0xFF1E88FF.toInt()
+        val BLUE_GLOW = 0xFF2998FF.toInt()
+        val LIME = 0xFF8EFF00.toInt()
         val LIME_RING = 0xFFD4FF66.toInt()
         val ORANGE = 0xFFFF7518.toInt()
-        val SECONDARY = 0xFFCBD5E1.toInt()
+        val SECONDARY = 0xFFC8D3E3.toInt()
         val MUTED = 0xFF94A3B8.toInt()
     }
 }
