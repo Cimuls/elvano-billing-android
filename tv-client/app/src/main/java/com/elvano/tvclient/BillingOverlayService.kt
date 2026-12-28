@@ -1509,8 +1509,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun showLockScreen() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { showLockScreen() }
+            return
+        }
         if (timerOverlaySuppressed || !sessionRestoreCompleted ||
             TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.TIME_UP) return
+
+        // Expiry is a terminal visual transition. Clear the process-wide HUD here as well
+        // as at callers, so every entry path (restore, timer callback, foreground refresh)
+        // guarantees that the lock screen is the only visible overlay.
+        removeOverlayCard()
         uiState = TvUiState.SESSION_TIME_UP
         if (fullScreenSurface == FullScreenSurface.LOCK &&
             fullScreenView?.isAttachedToWindow == true) return

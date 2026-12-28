@@ -206,25 +206,35 @@ object TvUiComponents {
     }
 
     /**
-     * Fresh, static standby surface. It contains no connection badge, pulse animation,
-     * nested status panel, or independently attached child overlay.
+     * Full-screen ready-to-play surface. Connection/session decisions remain owned by
+     * BillingOverlayService; this function only renders the supplied current state.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
         val density = context.resources.displayMetrics.density
         val dp = { value: Int -> (value * density).toInt() }
-        val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
-
+        val console = when (unitId) {
+            in 1..4 -> "PS3"
+            5 -> "PS4"
+            6 -> "STEAM DECK"
+            else -> "GAMING"
+        }
         val root = FrameLayout(context).apply {
-            setBackground(CutCornerDrawable(ElvanoTheme.BgPrimary, ElvanoTheme.ElectricBlue, dp(24), dp(3)))
+            setBackgroundColor(0xFF060A13.toInt())
             clipChildren = true
             clipToPadding = true
         }
 
-        val page = LinearLayout(context).apply {
+        // Use a text-free procedural background: screen_standby artwork already contains
+        // headlines and status labels, so placing app-rendered text over it causes duplication.
+        root.addView(StandbyHudBackdrop(context), FrameLayout.LayoutParams(-1, -1))
+        root.addView(HexGridBackdrop(context), FrameLayout.LayoutParams(-1, -1))
+
+        val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(58), dp(34), dp(58), dp(34))
+            setPadding(dp(56), dp(34), dp(56), dp(30))
+            clipChildren = false
+            clipToPadding = false
         }
 
         val header = LinearLayout(context).apply {
@@ -232,55 +242,111 @@ object TvUiComponents {
             gravity = Gravity.CENTER_VERTICAL
         }
         val logoBitmap = bitmapFromBase64(config.brandLogoBase64)
+        val logoId = context.resources.getIdentifier("wordmark_elvano", "drawable", context.packageName)
+            .takeIf { it != 0 }
+            ?: context.resources.getIdentifier("elvano_logo_header", "drawable", context.packageName)
         val logo = ImageView(context).apply {
-            if (logoBitmap != null) setImageBitmap(logoBitmap) else setImageResource(R.drawable.elvano_logo_header)
+            if (logoBitmap != null) setImageBitmap(logoBitmap)
+            else if (logoId != 0) setImageResource(logoId)
+            else contentDescription = "ELVANO STATION"
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Logo Elvano Station"
         }
-        header.addView(logo, LinearLayout.LayoutParams(dp(230), dp(76)))
+        header.addView(logo, LinearLayout.LayoutParams(dp(218), dp(66)))
         header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        val unitPill = label(context, "UNIT $unitId  •  $console", 16f, Color.WHITE, true).apply {
-            background = CutCornerDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.BgAlternative, dp(12), dp(1))
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            letterSpacing = 0.04f
+        val unitPill = label(context, "U$unitId  •  $console", 16f, Color.WHITE, true).apply {
+            background = CutCornerDrawable(0xE6101624.toInt(), 0xFF1E88FF.toInt(), dp(10), dp(1))
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            letterSpacing = 0.035f
         }
         header.addView(unitPill, LinearLayout.LayoutParams(-2, -2))
-        page.addView(header, LinearLayout.LayoutParams(-1, dp(84)))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(72)))
 
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
         }
         val copy = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(12), dp(12))
+            setPadding(dp(4), dp(12), dp(10), dp(10))
+            clipChildren = false
         }
-        copy.addView(label(context, "SIAP", 66f, Color.WHITE, true).apply {
+        val headline = label(context, "SIAP BERMAIN", 64f, Color.WHITE, true).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            letterSpacing = -0.03f
+            letterSpacing = -0.025f
+            maxLines = 1
+            includeFontPadding = false
+            setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x331E88FF)
+        }
+        copy.addView(headline, LinearLayout.LayoutParams(-1, -2))
+        copy.addView(label(context, "Hubungi kasir untuk memulai sesi bermain", 20f, 0xFFA8B3C5.toInt()).apply {
+            setPadding(0, dp(12), 0, dp(24))
+            maxLines = 2
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        val statusPill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = CutCornerDrawable(0xE00E1624.toInt(), 0xFF1E88FF.toInt(), dp(12), dp(2))
+            setPadding(dp(17), dp(12), dp(22), dp(12))
+        }
+        statusPill.addView(View(context).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xFF1E88FF.toInt())
+            }
+        }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(11) })
+        statusPill.addView(label(context, "MENUNGGU SESI", 17f, Color.WHITE, true).apply {
+            letterSpacing = 0.045f
         })
-        copy.addView(label(context, "DIMAINKAN", 66f, ElvanoTheme.LimeGreen, true).apply {
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            letterSpacing = -0.03f
+        copy.addView(statusPill, LinearLayout.LayoutParams(-2, dp(48)))
+
+        val onlineRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(24), 0, 0)
+        }
+        onlineRow.addView(View(context).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (connected) 0xFF9DFF00.toInt() else 0xFFFFB547.toInt())
+            }
+        }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { rightMargin = dp(10) })
+        onlineRow.addView(label(
+            context,
+            if (connected) "ONLINE  •  SIAP TERHUBUNG" else "OFFLINE  •  MENUNGGU ADMIN",
+            13f,
+            if (connected) 0xFF9DFF00.toInt() else 0xFFFFB547.toInt(),
+            true
+        ))
+        copy.addView(onlineRow, LinearLayout.LayoutParams(-1, dp(28)))
+        copy.addView(label(context, "Play  •  Rent  •  Chill", 13f, 0xFFA8B3C5.toInt(), true).apply {
+            letterSpacing = 0.08f
+            setPadding(dp(2), dp(7), 0, 0)
         })
-        copy.addView(label(context, "Ambil stik dan selamat bermain", 22f, ElvanoTheme.TextSecondary).apply {
-            setPadding(0, dp(14), 0, 0)
-        })
+
+        body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.12f))
 
         val mascotBitmap = bitmapFromBase64(config.standbyMascotBase64)
-        val mascot: View = if (mascotBitmap != null) ImageView(context).apply {
-            setImageBitmap(mascotBitmap)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Maskot Elvano Station"
-        } else FoxMascotView(context).apply {
-            contentDescription = "Maskot Elvano Station"
+        val mascot: View = if (mascotBitmap != null) {
+            ImageView(context).apply {
+                setImageBitmap(mascotBitmap)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Maskot Elvano Station"
+            }
+        } else {
+            ImageView(context).apply {
+                setImageResource(R.drawable.elvan_ready_fu)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Maskot Elvano Station"
+            }
         }
-        body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.12f))
         body.addView(mascot, LinearLayout.LayoutParams(0, -1, 0.88f))
-        page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        root.addView(page, FrameLayout.LayoutParams(-1, -1))
+        content.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
         return root
     }
 
