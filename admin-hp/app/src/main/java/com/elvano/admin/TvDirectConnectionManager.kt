@@ -28,6 +28,9 @@ class TvDirectConnectionManager(
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val clients = ConcurrentHashMap<Int, WebSocketClient>()
+    private val challenges = ConcurrentHashMap<Int, String>()
+    private val pairedUnits = ConcurrentHashMap<Int, Boolean>()
+    private val authorizedPairingUnits = ConcurrentHashMap.newKeySet<Int>()
     private val addresses = ConcurrentHashMap<Int, String>()
     private val discoveredAddresses = ConcurrentHashMap<Int, String>()
     private val retryJobs = ConcurrentHashMap<Int, Runnable>()
@@ -112,6 +115,43 @@ class TvDirectConnectionManager(
         if (!closed) handler.postDelayed({ if (!closed && !discoveryStarted) startDiscovery() }, 5000L)
     }
 
+    /** First-time pairing is opt-in: Admin must scan the physical TV setup QR first. */
+    fun authorizePairing(unitId: Int) {
+        if (unitId !in 1..6 || closed) return
+        authorizedPairingUnits.add(unitId)
+        val challenge = challenges[unitId]
+        val socket = clients[unitId]
+        if (challenge != null && pairedUnits[unitId] == false && socket?.isOpen == true) {
+            sendPairHandshake(unitId, socket, challenge, paired = false)
+        }
+    }
+
+    private fun sendPairHandshake(
+        unitId: Int,
+        socket: WebSocketClient,
+        challenge: String,
+        paired: Boolean
+    ) {
+        if (!socket.isOpen) return
+        val pair = JSONObject().apply {
+            put("action", "PAIR")
+            put("unitId", unitId)
+            put("requestId", "pair-$unitId-" + java.util.UUID.randomUUID())
+        }
+        if (paired) {
+            authorizedPairingUnits.remove(unitId)
+            pair.put("proof", TvSocketAuth.sign(authToken, challenge, pair))
+        } else {
+            if (!authorizedPairingUnits.remove(unitId)) {
+                Log.w(TAG, "TV $unitId is unpaired; scan its setup QR before sending pairing credential")
+                return
+            }
+            // One-time token transfer is gated by an explicit physical QR scan.
+            pair.put("token", authToken)
+        }
+        socket.send(pair.toString())
+    }
+
     fun connect(unitId: Int, ipAddress: String) {
         if (closed || unitId !in 1..6) return
         val ip = ipAddress.trim()
@@ -121,6 +161,7 @@ class TvDirectConnectionManager(
             return
         }
         addresses[unitId] = ip
+        challenges.remove(unitId)
         retryJobs.remove(unitId)?.let { handler.removeCallbacks(it) }
         try { clients.remove(unitId)?.close() } catch (_: Exception) { }
         onConnectionChanged(unitId, false)
@@ -139,7 +180,15 @@ class TvDirectConnectionManager(
                 if (message.isNullOrBlank()) return
                 try {
                     val payload = JSONObject(message)
-                    when (payload.optString("action")) {
+                    val incomingAction = payload.optString("action")
+                    if (incomingAction != "TV_HOST_READY") {
+                        val challenge = challenges[unitId]
+                        if (challenge.isNullOrBlank() || !TvSocketAuth.verify(authToken, challenge, payload)) {
+                            Log.w(TAG, "Rejected unauthenticated TV response from unit $unitId")
+                            return
+                        }
+                    }
+                    when (incomingAction) {
                         "SESSION_SYNC", "ACTIVE_SESSION_SNAPSHOT" -> {
                             val n = payload.optInt("unitId", unitId)
                             if (n == unitId || payload.optString("unitId") == "U$unitId") onSessionSync(unitId, payload)
@@ -162,11 +211,16 @@ class TvDirectConnectionManager(
                                 connect(advertisedUnit, ip)
                                 return
                             }
+                            val challenge = payload.optString("challenge")
+                            if (challenge.isBlank()) {
+                                close(1008, "TV did not provide an authentication challenge")
+                                return
+                            }
+                            val paired = payload.optBoolean("paired", false)
+                            challenges[unitId] = challenge
+                            pairedUnits[unitId] = paired
                             onDeviceInfo(unitId, payload)
-                            send(JSONObject().apply {
-                                put("action", "PAIR"); put("unitId", unitId); put("token", authToken)
-                            }.toString())
-                            requestSync(unitId)
+                            sendPairHandshake(unitId, this, challenge, paired)
                         }
                         "CONFIG_ACK" -> onConfigAck(unitId, payload)
                         "HDMI_SWITCH_RESULT" -> if (payload.optInt("unitId", unitId) == unitId) onHdmiSwitchResult(unitId, payload)
@@ -175,6 +229,7 @@ class TvDirectConnectionManager(
                                 retryAttempts.remove(unitId)
                                 onConnectionChanged(unitId, true)
                                 Log.i(TAG, "TV $unitId paired successfully")
+                                requestSync(unitId)
                             } else Log.w(TAG, "Pairing rejected for unit $unitId")
                         }
                     }
@@ -183,6 +238,8 @@ class TvDirectConnectionManager(
             override fun onClose(code: Int, reason: String?, remote: Boolean) {
                 if (clients[unitId] === this) {
                     clients.remove(unitId, this)
+                    challenges.remove(unitId)
+                    pairedUnits.remove(unitId)
                     onConnectionChanged(unitId, false)
                     Log.w(TAG, "TV $unitId disconnected ($code): ${reason.orEmpty()}")
                     scheduleReconnect(unitId, ip)
@@ -219,6 +276,9 @@ class TvDirectConnectionManager(
     fun disconnect(id: Int) {
         addresses.remove(id)
         retryAttempts.remove(id)
+        authorizedPairingUnits.remove(id)
+        pairedUnits.remove(id)
+        challenges.remove(id)
         retryJobs.remove(id)?.let { handler.removeCallbacks(it) }
         try { clients.remove(id)?.close() } catch (_: Exception) { }
         onConnectionChanged(id, false)
@@ -292,9 +352,23 @@ class TvDirectConnectionManager(
 
     private fun send(id: Int, payload: JSONObject): Boolean {
         val socket = clients[id] ?: return false
+        val challenge = challenges[id] ?: return false
         if (!socket.isOpen) return false
-        return try { payload.put("token", authToken); socket.send(payload.toString()); true }
-        catch (error: Exception) { Log.w(TAG, "Send failed for unit $id", error); false }
+        return try {
+            payload.put("unitId", id)
+            if (payload.optString("requestId").isBlank()) {
+                payload.put("requestId", "admin-$id-" + java.util.UUID.randomUUID())
+            }
+            payload.put("timestampEpoch", System.currentTimeMillis())
+            payload.remove("token")
+            payload.remove("proof")
+            payload.put("proof", TvSocketAuth.sign(authToken, challenge, payload))
+            socket.send(payload.toString())
+            true
+        } catch (error: Exception) {
+            Log.w(TAG, "Authenticated send failed for unit $id", error)
+            false
+        }
     }
 
     fun isUnitOnline(id: Int): Boolean = clients[id]?.isOpen == true
@@ -308,7 +382,7 @@ class TvDirectConnectionManager(
         retryJobs.clear()
         retryAttempts.clear()
         clients.values.forEach { try { it.close() } catch (error: Exception) { Log.w(TAG, "Socket close failed", error) } }
-        clients.clear(); addresses.clear(); discoveredAddresses.clear(); resolving.clear()
+        clients.clear(); challenges.clear(); pairedUnits.clear(); authorizedPairingUnits.clear(); addresses.clear(); discoveredAddresses.clear(); resolving.clear()
         try { if (multicastLock?.isHeld == true) multicastLock?.release() } catch (_: Exception) { }
         multicastLock = null
     }

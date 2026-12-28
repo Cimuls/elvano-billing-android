@@ -381,13 +381,68 @@ class MainActivity : AppCompatActivity() {
         restoreSessions()
         lifecycleScope.launch {
             try {
-                AdminPinStore.migrateLegacyPin(this@MainActivity)
-                if (!isFinishing && !isDestroyed) showPinDialog()
+                val pinConfigured = AdminPinStore.migrateLegacyPin(this@MainActivity)
+                if (!isFinishing && !isDestroyed) {
+                    if (pinConfigured) showPinDialog() else showInitialPinSetupDialog()
+                }
             } catch (error: Exception) {
                 Toast.makeText(this@MainActivity, "Gagal menyiapkan keamanan PIN", Toast.LENGTH_LONG).show()
                 finish()
             }
         }
+    }
+
+    private fun showInitialPinSetupDialog() {
+        val panel = settingsPanel()
+        val pin = settingsField(panel, "BUAT PIN KASIR", "Minimal 6 angka, gunakan PIN yang tidak mudah ditebak", "")
+            .apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD }
+        val confirm = settingsField(panel, "KONFIRMASI PIN", "Masukkan ulang PIN baru", "")
+            .apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD }
+        val d = AlertDialog.Builder(this)
+            .setTitle("ELVANO • PENGATURAN AWAL")
+            .setMessage("Buat PIN pribadi sebelum menggunakan aplikasi kasir.")
+            .setView(panel)
+            .setCancelable(false)
+            .setPositiveButton("SIMPAN PIN", null)
+            .setNegativeButton("KELUAR", null)
+            .create()
+        d.setOnShowListener {
+            styleDialog(d)
+            d.getButton(-1).setOnClickListener {
+                val value = pin.text.toString()
+                if (value.length < 6 || !value.all(Char::isDigit)) {
+                    pin.error = "PIN harus terdiri dari minimal 6 angka"
+                    return@setOnClickListener
+                }
+                if (value != confirm.text.toString()) {
+                    confirm.error = "Konfirmasi PIN tidak sama"
+                    return@setOnClickListener
+                }
+                d.getButton(-1).isEnabled = false
+                lifecycleScope.launch {
+                    try {
+                        AdminPinStore.setPin(this@MainActivity, value)
+                        if (!d.isShowing || isFinishing || isDestroyed) return@launch
+                        d.dismiss()
+                        completeCashierLogin()
+                    } catch (error: Exception) {
+                        if (d.isShowing) {
+                            confirm.error = error.message ?: "PIN gagal disimpan"
+                            d.getButton(-1).isEnabled = true
+                        }
+                    }
+                }
+            }
+            d.getButton(-2).setOnClickListener { d.dismiss(); finish() }
+        }
+        d.show()
+    }
+
+    private fun completeCashierLogin() {
+        initDashboard()
+        startTvConnections()
+        startTicker()
+        scheduleCloudBackup()
     }
 
     private fun showPinDialog(){
@@ -421,10 +476,7 @@ class MainActivity : AppCompatActivity() {
                     if(result.valid) {
                         handler.removeCallbacks(updateLockout)
                         d.dismiss()
-                        initDashboard()
-                        startTvConnections()
-                        startTicker()
-                        scheduleCloudBackup()
+                        completeCashierLogin()
                     } else {
                         pin.error=if(result.lockedForMs>0L) "Akses dikunci sementara" else "PIN salah"
                         pin.text?.clear()
@@ -1062,7 +1114,8 @@ class MainActivity : AppCompatActivity() {
             if(!android.util.Patterns.IP_ADDRESS.matcher(ip).matches() || port !in 1..65535 || unitId !in 1..6) throw IllegalArgumentException("QR berisi IP, port, atau nomor unit tidak valid")
             getSharedPreferences("tv_connections",MODE_PRIVATE).edit().putString("unit_"+unitId+"_ip",ip).putInt("unit_"+unitId+"_port",port).apply()
             tvConnections.connect(unitId,ip)
-            Toast.makeText(this,"Pairing Unit "+unitId+" • "+ip+":"+port+" sedang dihubungkan",Toast.LENGTH_LONG).show()
+            tvConnections.authorizePairing(unitId)
+            Toast.makeText(this,"Pairing Unit "+unitId+" • "+ip+":"+port+" diizinkan dari QR TV",Toast.LENGTH_LONG).show()
         }catch(e:Exception){Toast.makeText(this,"QR pairing tidak valid: "+(e.message?: "format salah"),Toast.LENGTH_LONG).show()}
     }
 
@@ -1364,16 +1417,8 @@ class MainActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun activeUnitCountText(): String = "${units.count { it.isRunning }} / ${units.size}"
-    /** Stable per-installation token shared with paired TV clients over the legacy LAN socket. */
-    private fun getHostAuthToken(): String {
-        val prefs = getSharedPreferences("admin", MODE_PRIVATE)
-        val existing = prefs.getString("tv_host_auth_token", null)
-        if (!existing.isNullOrBlank()) return existing
-        val generated = java.util.UUID.randomUUID().toString().replace("-", "") +
-            java.util.UUID.randomUUID().toString().replace("-", "")
-        prefs.edit().putString("tv_host_auth_token", generated).apply()
-        return generated
-    }
+    /** Stable per-installation token stored using Android Keystore-backed encryption. */
+    private fun getHostAuthToken(): String = HostAuthTokenStore.getOrCreate(this)
 
 
     /** Connect directly to each TV host; this phone no longer listens as a server. */
@@ -2856,7 +2901,7 @@ class MainActivity : AppCompatActivity() {
     private fun changePinDialog(){
         val panel=settingsPanel()
         val old=settingsField(panel,"PIN LAMA","Masukkan PIN saat ini","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
-        val fresh=settingsField(panel,"PIN BARU","Minimal 4 angka","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val fresh=settingsField(panel,"PIN BARU","Minimal 6 angka","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val confirm=settingsField(panel,"KONFIRMASI PIN BARU","Ulangi PIN baru","").apply{inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD}
         val d=AlertDialog.Builder(this).setTitle("KEAMANAN • PIN KASIR").setView(panel).setPositiveButton("SIMPAN PIN",null).setNegativeButton("BATAL",null).create()
         d.setOnShowListener {
@@ -2864,7 +2909,7 @@ class MainActivity : AppCompatActivity() {
             val save=d.getButton(-1)
             save.setOnClickListener {
                 val value=fresh.text.toString()
-                if(value.length<4||!value.all{it.isDigit()}){fresh.error="Minimal 4 angka";return@setOnClickListener}
+                if(value.length<6||!value.all{it.isDigit()}){fresh.error="Minimal 6 angka";return@setOnClickListener}
                 if(value!=confirm.text.toString()){confirm.error="PIN tidak sama";return@setOnClickListener}
                 save.isEnabled=false
                 lifecycleScope.launch {

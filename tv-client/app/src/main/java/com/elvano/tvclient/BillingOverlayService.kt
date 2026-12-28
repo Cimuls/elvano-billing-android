@@ -112,13 +112,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             state == null || state.status == "IDLE"
         }) { state, detail ->
             try {
-                hostServer?.broadcast(JSONObject().apply {
+                val status = JSONObject().apply {
                     put("action", "OTA_STATUS")
                     put("unitId", currentUnitId)
                     put("state", state)
                     put("detail", detail.take(240))
                     put("timestampEpoch", System.currentTimeMillis())
-                }.toString())
+                }
+                hostServer?.authenticatedConnections()?.forEach {
+                    sendAuthenticatedHostMessage(it, JSONObject(status.toString()))
+                }
             } catch (error: Exception) {
                 android.util.Log.w("ElvanoOTA", "Unable to report OTA state", error)
             }
@@ -350,6 +353,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             showStandbyScreen()
                         }
                     }
+                },
+                pairedProvider = {
+                    TvHostAuthTokenStore.get(this).isNotBlank()
                 }
             )
             hostServer = host
@@ -412,6 +418,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         nsdManager = null
     }
 
+    /** Sign every TV-to-Admin response with the same per-socket challenge. */
+    private fun sendAuthenticatedHostMessage(connection: WebSocket, payload: JSONObject) {
+        if (!connection.isOpen || hostServer?.isAuthenticated(connection) != true) return
+        val token = TvHostAuthTokenStore.get(this)
+        val challenge = hostServer?.challengeFor(connection).orEmpty()
+        if (token.isBlank() || challenge.isBlank()) return
+        payload.remove("proof")
+        payload.put("proof", TvSocketAuth.sign(token, challenge, payload))
+        connection.send(payload.toString())
+    }
+
     private fun handleHostCommand(connection: WebSocket, rawMessage: String) {
         if (rawMessage.startsWith("REGISTER:")) {
             val requestedUnit = rawMessage.removePrefix("REGISTER:").trim().toIntOrNull()
@@ -423,48 +440,66 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
         val json = try { JSONObject(rawMessage) } catch (_: Exception) { return }
         val hostPrefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-        val expectedToken = hostPrefs.getString("host_auth_token", "").orEmpty()
+        val expectedToken = TvHostAuthTokenStore.get(this)
         val suppliedToken = json.optString("token")
         val action = json.optString("action").ifBlank { json.optString("type") }
         val requestedUnit = json.optInt("unitId", currentUnitId)
-        if (requestedUnit != currentUnitId) {
-            connection.close(1008, "Unit ID mismatch")
+        val challenge = hostServer?.challengeFor(connection).orEmpty()
+        if (requestedUnit != currentUnitId || challenge.isBlank()) {
+            connection.close(1008, "Invalid unit or missing authentication challenge")
             return
         }
 
-        // First direct connection pairs the TV to this Admin installation.
-        // Once paired, only the same token is accepted.
+        // The shared token is sent only during the first physical pairing. Existing
+        // pairings use a challenge-bound HMAC proof and never transmit the token.
         if (action == "PAIR") {
-            // First-time pairing is accepted only while the TV's physical device
-            // configuration screen is open (HIDE_TIMER_OVERLAY). This prevents a
-            // silent first-connection takeover from another LAN client.
-            if ((expectedToken.isBlank() && !timerOverlaySuppressed) ||
-                suppliedToken.length < 32 ||
-                (expectedToken.isNotBlank() && !java.security.MessageDigest.isEqual(
-                    expectedToken.toByteArray(Charsets.UTF_8),
-                    suppliedToken.toByteArray(Charsets.UTF_8)
-                ))) {
-                connection.close(1008, "Pairing requires TV setup screen and valid token")
+            val requestId = json.optString("requestId")
+            if (requestId.isBlank()) {
+                connection.close(1008, "Pair request ID is required")
                 return
             }
-            hostPrefs.edit().putString("host_auth_token", suppliedToken).apply()
+            if (expectedToken.isBlank()) {
+                if (!timerOverlaySuppressed || suppliedToken.length < 64) {
+                    connection.close(1008, "First pairing requires the TV setup screen and a strong token")
+                    return
+                }
+                try {
+                    TvHostAuthTokenStore.save(this, suppliedToken)
+                } catch (error: Exception) {
+                    android.util.Log.e("ElvanoTvHost", "Unable to persist pairing credential securely", error)
+                    connection.close(1011, "Unable to persist pairing credential")
+                    return
+                }
+            } else if (!TvSocketAuth.verify(expectedToken, challenge, json)) {
+                connection.close(1008, "Pairing authentication failed")
+                return
+            }
+            if (hostServer?.consumeRequestId(connection, requestId) != true) {
+                connection.close(1008, "Duplicate pairing request")
+                return
+            }
+            hostServer?.markAuthenticated(connection)
             try {
-                connection.send(JSONObject().apply {
+                sendAuthenticatedHostMessage(connection, JSONObject().apply {
                     put("action", "PAIR_ACK")
                     put("status", "PAIRED")
                     put("unitId", currentUnitId)
-                }.toString())
+                })
             } catch (_: Exception) { }
             serviceScope.launch {
                 sendActiveSessionSnapshot(connection, sessionRepository.current(currentUnitId), "pair-$currentUnitId")
             }
             return
         }
-        if (expectedToken.isBlank() || !java.security.MessageDigest.isEqual(
-                expectedToken.toByteArray(Charsets.UTF_8),
-                suppliedToken.toByteArray(Charsets.UTF_8)
-            )) {
-            connection.close(1008, "Authentication required")
+
+        val requestId = json.optString("requestId")
+        if (expectedToken.isBlank() || hostServer?.isAuthenticated(connection) != true ||
+            !TvSocketAuth.verify(expectedToken, challenge, json) || requestId.isBlank()) {
+            connection.close(1008, "Authenticated command required")
+            return
+        }
+        if (hostServer?.consumeRequestId(connection, requestId) != true) {
+            connection.close(1008, "Duplicate request on this connection")
             return
         }
 
@@ -515,13 +550,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            try { connection.send(JSONObject().apply {
+            try { sendAuthenticatedHostMessage(connection, JSONObject().apply {
                 put("action", "CONFIG_ACK")
                 put("unitId", currentUnitId)
                 put("configVersion", version)
                 put("status", if (version >= currentVersion && config.length() > 0) "APPLIED" else "IGNORED")
                 put("updatedAtEpoch", System.currentTimeMillis())
-            }.toString()) } catch (_: Exception) { }
+            }) } catch (_: Exception) { }
             return
         }
 
@@ -550,7 +585,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         put("revision", state.revision)
                     })
                 }
-                try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
+                try { sendAuthenticatedHostMessage(connection, response) } catch (_: Exception) { }
                 sendActiveSessionSnapshot(connection, state, json.optString("requestId"))
             }
             return
@@ -558,6 +593,35 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
         val sessionCommand = action in setOf("START", "PAUSE", "RESUME", "ADD_TIME", "SUB_TIME", "REDUCE_TIME", "STOP")
         if (sessionCommand) {
+            // Persist a bounded at-most-once ledger before mutating Room. This prevents
+            // a delayed/replayed Admin command from being applied again after reconnect.
+            val ledgerPrefs = getSharedPreferences("session_command_ledger", Context.MODE_PRIVATE)
+            val processedCommands = (ledgerPrefs.getStringSet("processed", emptySet()) ?: emptySet()).toMutableSet()
+            if (requestId in processedCommands) {
+                serviceScope.launch {
+                    val current = sessionRepository.current(currentUnitId)
+                    val duplicateAck = JSONObject().apply {
+                        put("action", "COMMAND_ACK")
+                        put("command", action)
+                        put("success", true)
+                        put("status", "DUPLICATE_REQUEST")
+                        put("unitId", currentUnitId)
+                        put("requestId", requestId)
+                        put("state", current?.status ?: "IDLE")
+                        put("remainingMs", current?.remainingMs() ?: 0L)
+                        put("revision", current?.revision ?: 0L)
+                    }
+                    try { sendAuthenticatedHostMessage(connection, duplicateAck) } catch (_: Exception) { }
+                    sendActiveSessionSnapshot(connection, current, requestId)
+                }
+                return
+            }
+            processedCommands.add(requestId)
+            while (processedCommands.size > 200) processedCommands.remove(processedCommands.first())
+            if (!ledgerPrefs.edit().putStringSet("processed", processedCommands).commit()) {
+                connection.close(1011, "Unable to persist command replay protection")
+                return
+            }
             val commandGeneration = ++sessionCommandGeneration
             android.util.Log.i("ElvanoSession", "WS RX action=$action unit=$currentUnitId requestId=${json.optString("requestId")} generation=$commandGeneration")
             // Remove the full-screen surface synchronously on the main thread as soon as START is valid.
@@ -660,7 +724,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                             put("newEndTimeMillis", state?.endAtEpoch ?: 0L)
                             put("receivedAtEpoch", System.currentTimeMillis())
                         }
-                        try { if (connection.isOpen) connection.send(ack.toString()) } catch (sendError: Exception) {
+                        try { sendAuthenticatedHostMessage(connection, ack) } catch (sendError: Exception) {
                             android.util.Log.e("ElvanoSession", "Unable to send $action acknowledgement", sendError)
                         }
                         sendSessionSnapshot(connection, json.optString("requestId"))
@@ -699,7 +763,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         put("unitId", currentUnitId)
                         put("message", error.message ?: "Session write failed")
                     }
-                    try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
+                    try { sendAuthenticatedHostMessage(connection, ack) } catch (_: Exception) { }
                 }
             }
         } else {
@@ -711,7 +775,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 put("unitId", currentUnitId)
                 put("receivedAtEpoch", System.currentTimeMillis())
             }
-            try { if (connection.isOpen) connection.send(ack.toString()) } catch (_: Exception) { }
+            try { sendAuthenticatedHostMessage(connection, ack) } catch (_: Exception) { }
         }
     }
 
@@ -1040,7 +1104,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             put("timestamp", System.currentTimeMillis())
         }
         try {
-            if (connection.isOpen) connection.send(response.toString())
+            sendAuthenticatedHostMessage(connection, response)
         } catch (error: Exception) {
             android.util.Log.e("ElvanoHDMI", "Unable to send HDMI result", error)
         }
@@ -1048,7 +1112,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun sendHdmiFailure(connection: WebSocket, requestId: String, error: Exception) {
         try {
-            if (connection.isOpen) connection.send(JSONObject().apply {
+            sendAuthenticatedHostMessage(connection, JSONObject().apply {
                 put("action", "HDMI_SWITCH_RESULT")
                 put("command", "HDMI_SWITCH")
                 put("status", "FAILED")
@@ -1056,7 +1120,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 put("unitId", currentUnitId)
                 put("requestId", requestId)
                 put("timestamp", System.currentTimeMillis())
-            }.toString())
+            })
         } catch (sendError: Exception) {
             android.util.Log.e("ElvanoHDMI", "Unable to send HDMI failure result", sendError)
         }
@@ -1087,7 +1151,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     put("revision", state.revision)
                 })
             }
-            try { if (connection.isOpen) connection.send(response.toString()) } catch (_: Exception) { }
+            try { sendAuthenticatedHostMessage(connection, response) } catch (_: Exception) { }
         }
     }
 
@@ -1135,8 +1199,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             put("elapsedMillis", elapsed)
         }
         try {
-            if (connection != null && connection.isOpen) connection.send(snapshot.toString())
-            else hostServer?.broadcast(snapshot.toString())
+            if (connection != null && connection.isOpen) {
+                sendAuthenticatedHostMessage(connection, snapshot)
+            } else {
+                hostServer?.authenticatedConnections()?.forEach { sendAuthenticatedHostMessage(it, JSONObject(snapshot.toString())) }
+            }
         } catch (_: Exception) { }
     }
 
