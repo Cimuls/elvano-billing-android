@@ -224,17 +224,12 @@ object TvUiComponents {
             clipToPadding = true
         }
 
-        // Prefer the supplied full-bleed artwork when installed; keep a safe vector fallback.
-        val backgroundId = context.resources.getIdentifier("bg_elvano_standby", "drawable", context.packageName)
-        if (backgroundId != 0) {
-            root.addView(ImageView(context).apply {
-                setImageResource(backgroundId)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "Latar standby Elvano"
-            }, FrameLayout.LayoutParams(-1, -1))
-        } else {
-            root.addView(StandbyHudBackdrop(context), FrameLayout.LayoutParams(-1, -1))
-        }
+        // The full-bleed standby artwork is provided in drawable-nodpi.
+        root.addView(ImageView(context).apply {
+            setImageResource(R.drawable.bg_elvano_standby)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Latar standby Elvano"
+        }, FrameLayout.LayoutParams(-1, -1))
 
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -338,23 +333,18 @@ object TvUiComponents {
         body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.12f))
 
         val mascotBitmap = bitmapFromBase64(config.standbyMascotBase64)
-        val mascotId = context.resources.getIdentifier("mascot_fox_ready", "drawable", context.packageName)
-            .takeIf { it != 0 }
-            ?: context.resources.getIdentifier("elvan_ready_fu", "drawable", context.packageName)
-                .takeIf { it != 0 }
-            ?: context.resources.getIdentifier("elvano_mascot_headset", "drawable", context.packageName)
-        val mascot: View = when {
-            mascotBitmap != null -> ImageView(context).apply {
+        val mascot: View = if (mascotBitmap != null) {
+            ImageView(context).apply {
                 setImageBitmap(mascotBitmap)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = "Maskot Elvano Station"
             }
-            mascotId != 0 -> ImageView(context).apply {
-                setImageResource(mascotId)
+        } else {
+            ImageView(context).apply {
+                setImageResource(R.drawable.mascot_fox_ready)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 contentDescription = "Maskot Elvano Station"
             }
-            else -> FoxMascotView(context).apply { contentDescription = "Maskot Elvano Station" }
         }
         body.addView(mascot, LinearLayout.LayoutParams(0, -1, 0.88f))
         content.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
