@@ -727,15 +727,15 @@ class MainActivity : AppCompatActivity() {
         TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     private object C {
-        val OBSIDIAN = 0xFF080B12.toInt()
-        val PANEL = 0xFF151B27.toInt()
-        val BORDER = 0xFF252D3A.toInt()
-        val BLUE = 0xFF0866FF.toInt()
-        val BLUE_GLOW = 0xFF00A3FF.toInt()
-        val LIME = 0xFFB7FF00.toInt()
+        val OBSIDIAN = 0xFF050911.toInt()
+        val PANEL = 0xFF121826.toInt()
+        val BORDER = 0xFF2A364F.toInt()
+        val BLUE = 0xFF1E88FF.toInt()
+        val BLUE_GLOW = 0xFF2998FF.toInt()
+        val LIME = 0xFF8EFF00.toInt()
         val LIME_RING = 0xFFD4FF66.toInt()
         val ORANGE = 0xFFFF7518.toInt()
-        val SECONDARY = 0xFFCBD5E1.toInt()
+        val SECONDARY = 0xFFC8D3E3.toInt()
         val MUTED = 0xFF94A3B8.toInt()
     }
 }
