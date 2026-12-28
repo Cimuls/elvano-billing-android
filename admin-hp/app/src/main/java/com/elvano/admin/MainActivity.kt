@@ -473,7 +473,26 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(8, 11, 18))
         }
-        navHost = FrameLayout(this).apply { setBackgroundColor(Color.rgb(8, 11, 18)) }
+        navHost = object : FrameLayout(this@MainActivity) {
+            private var downX = 0f
+            private var downY = 0f
+            override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                    downX = event.x
+                    downY = event.y
+                }
+                val handled = super.dispatchTouchEvent(event)
+                if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                    val dx = event.x - downX
+                    val dy = event.y - downY
+                    if (kotlin.math.abs(dx) >= dp(72) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
+                        if (dx < 0f && activeTab == CashierTab.UNIT) selectNavTab(CashierTab.HISTORY)
+                        else if (dx > 0f && activeTab == CashierTab.HISTORY) selectNavTab(CashierTab.UNIT)
+                    }
+                }
+                return handled
+            }
+        }.apply { setBackgroundColor(ElvanoTheme.BgPrimary) }
         root.addView(navHost, LinearLayout.LayoutParams(-1, 0, 1f))
 
         navBar = LinearLayout(this).apply {
@@ -514,45 +533,91 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val screen = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ElvanoTheme.BgPrimary); setPadding(dp(12), dp(10), dp(12), dp(4)) }
-        val stationHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(15), dp(13), dp(15), dp(13))
-            background = HudPanelDrawable(Color.rgb(13, 27, 45), Color.rgb(43, 77, 112), ElvanoTheme.LimeGreen, resources.displayMetrics.density, showHex = true)
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+            setPadding(dp(10), dp(7), dp(10), dp(3))
         }
-        stationHeader.addView(TextView(this).apply {
-            text = "ELVANO STATION"; textSize = 20f; letterSpacing = 0.08f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(ElvanoTheme.TextPrimary)
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(8), dp(13), dp(8))
+            background = HudPanelDrawable(Color.rgb(13, 27, 45), Color.rgb(43, 77, 112),
+                ElvanoTheme.LimeGreen, resources.displayMetrics.density, showHex = true)
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "ELVANO STATION"
+            textSize = 17f
+            letterSpacing = 0.06f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            setTextColor(ElvanoTheme.TextPrimary)
+            includeFontPadding = false
         })
-        stationHeader.addView(TextView(this).apply {
-            text = "GAMING CONTROL CENTER  •  LIVE MONITORING"; textSize = 9f; letterSpacing = 0.08f
-            typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.LimeGreen); setPadding(0, dp(3), 0, 0)
+        brand.addView(TextView(this).apply {
+            text = "LIVE UNIT MONITORING  •  GESER UNTUK RIWAYAT"
+            textSize = 8f
+            letterSpacing = 0.035f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.LimeGreen)
+            setPadding(0, dp(3), 0, 0)
+            includeFontPadding = false
         })
-        val overview = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        overview.addView(metricCard("UNIT AKTIF", activeUnitCountText(), "active_summary", ElvanoTheme.LimeGreen),
-            LinearLayout.LayoutParams(0, dp(66), 1f).apply { rightMargin = dp(6) })
-        overview.addView(metricCard("PENDAPATAN HARI INI", rupiah(db.todayIncome()), "income_summary", ElvanoTheme.ElectricBlueGlow),
-            LinearLayout.LayoutParams(0, dp(66), 1f))
-        screen.addView(stationHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        screen.addView(overview, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
-        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(ElvanoTheme.BgPrimary); setPadding(0,dp(2),0,dp(4)) }
-        fun params(index:Int)=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply{width=0;height=0;setMargins(dp(6),dp(6),dp(6),dp(6))}
-        repeat(6){index->
-            val skeleton=LinearLayout(this).apply{
-                orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(Color.rgb(21,27,39),12,Color.rgb(39,52,72))
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(18)))
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(dp(90),dp(24)).apply{topMargin=dp(12)})
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(34)).apply{topMargin=dp(14)})
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(12)})
-                startAnimation(android.view.animation.AlphaAnimation(0.55f,1f).apply{duration=900;repeatCount=android.view.animation.Animation.INFINITE;repeatMode=android.view.animation.Animation.REVERSE})
+        topBar.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        topBar.addView(TextView(this).apply {
+            text = "${units.count { it.isRunning }} / ${units.size} AKTIF"
+            tag = "dashboard_active_count"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.LimeGreen)
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = rounded(Color.rgb(18, 48, 42), 9, Color.rgb(45, 112, 83))
+        })
+        screen.addView(topBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
+
+        val grid = GridLayout(this).apply {
+            columnCount = 2
+            rowCount = 3
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+            setPadding(0, dp(1), 0, dp(2))
+            useDefaultMargins = false
+        }
+        fun params(index: Int) = GridLayout.LayoutParams(
+            GridLayout.spec(index / 2, 1, 1f),
+            GridLayout.spec(index % 2, 1, 1f)
+        ).apply {
+            width = 0
+            height = 0
+            setMargins(dp(4), dp(4), dp(4), dp(4))
+        }
+        repeat(6) { index ->
+            val skeleton = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(Color.rgb(21, 27, 39), 14, Color.rgb(39, 52, 72))
+                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
+                    LinearLayout.LayoutParams(-1, dp(18)))
+                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
+                    LinearLayout.LayoutParams(dp(90), dp(24)).apply { topMargin = dp(12) })
+                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
+                    LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(14) })
+                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
+                    LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(12) })
+                startAnimation(android.view.animation.AlphaAnimation(0.55f, 1f).apply {
+                    duration = 900
+                    repeatCount = android.view.animation.Animation.INFINITE
+                    repeatMode = android.view.animation.Animation.REVERSE
+                })
             }
-            grid.addView(skeleton,params(index))
+            grid.addView(skeleton, params(index))
         }
-        handler.postDelayed({
-            if(isFinishing)return@postDelayed
-            grid.removeAllViews()
-            units.forEachIndexed{index,unit->grid.addView(buildUnitCard(unit),params(index))}
-        },650L)
         screen.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
+        handler.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            grid.removeAllViews()
+            units.forEachIndexed { index, unit -> grid.addView(buildUnitCard(unit), params(index)) }
+        }, 350L)
         return screen
     }
 
@@ -1174,7 +1239,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = rounded(ElvanoTheme.BgSecondary, 14, ElvanoTheme.Border)
+            background = HudPanelDrawable(Color.rgb(14, 25, 41), Color.rgb(48, 73, 100), if (unit.isRunning) ElvanoTheme.LimeGreen else ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
             clipToPadding = false
             clipChildren = false
             elevation = dp(2).toFloat()
