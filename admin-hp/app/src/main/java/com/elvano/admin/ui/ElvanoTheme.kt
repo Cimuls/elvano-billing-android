@@ -6,8 +6,8 @@ import android.graphics.Color
 object ElvanoTheme {
     val BgPrimary = Color.parseColor("#080B12")
     val BgSecondary = Color.parseColor("#151B27")
-    val BgAlternative = Color.parseColor("#1E2638")
-    val Border = Color.parseColor("#2B354A")
+    val BgAlternative = Color.parseColor("#252D3A")
+    val Border = Color.parseColor("#252D3A")
 
     val ElectricBlue = Color.parseColor("#0866FF")
     val ElectricBlueDark = Color.parseColor("#0047AB")
