@@ -42,6 +42,8 @@ import android.view.View
 import android.widget.*
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -130,6 +132,60 @@ private class HudPanelDrawable(
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+/**
+ * Lightweight reusable esports background: deep obsidian with a very subtle
+ * hex grid and diagonal HUD rails. No bitmap assets or third-party dependency.
+ */
+private class EsportsHudBackgroundDrawable : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(8, 11, 18)
+        canvas.drawRect(b, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 0.7f
+        paint.color = 0x142D5B91
+        val radius = 18f * (resourcesDensity())
+        val hexWidth = radius * 1.72f
+        val hexHeight = radius * 1.5f
+        var row = 0
+        var y = b.top - radius
+        while (y < b.bottom + radius) {
+            var x = b.left - radius + if (row % 2 == 0) 0f else hexWidth / 2f
+            while (x < b.right + radius) {
+                path.reset()
+                for (i in 0..5) {
+                    val angle = Math.toRadians(60.0 * i - 30.0)
+                    val px = x + radius * kotlin.math.cos(angle).toFloat()
+                    val py = y + radius * kotlin.math.sin(angle).toFloat()
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                path.close()
+                canvas.drawPath(path, paint)
+                x += hexWidth
+            }
+            y += hexHeight
+            row++
+        }
+        paint.color = 0x0C3C78B8
+        paint.strokeWidth = 1f
+        val step = 72f * resourcesDensity()
+        var x = b.left - b.height().toFloat()
+        while (x < b.right) {
+            canvas.drawLine(x, b.bottom.toFloat(), x + b.height(), b.top.toFloat(), paint)
+            x += step
+        }
+    }
+    private fun resourcesDensity(): Float = 1f
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter; invalidateSelf() }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.OPAQUE
 }
 
 private const val ENABLE_FNB_TAB = false
@@ -268,6 +324,7 @@ class MainActivity : AppCompatActivity() {
     private val openUnitDialogs = mutableSetOf<String>()
     private var pendingBrandingKey = ""
     private var dashboardLogoView: ImageView? = null
+    private var unitSummaryView: TextView? = null
     private val cloudAutoBackupRunnable = Runnable {
         lifecycleScope.launch {
             val cloud = SupabaseCloudBackup(this@MainActivity)
@@ -471,7 +528,14 @@ class MainActivity : AppCompatActivity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(8, 11, 18))
+            background = EsportsHudBackgroundDrawable()
+            clipChildren = false
+            clipToPadding = false
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            view.setPadding(view.paddingLeft, top, view.paddingRight, view.paddingBottom)
+            insets
         }
         navHost = FrameLayout(this).apply { setBackgroundColor(Color.rgb(8, 11, 18)) }
         root.addView(navHost, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -479,15 +543,15 @@ class MainActivity : AppCompatActivity() {
         navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(8, 11, 18))
+            setBackgroundColor(Color.rgb(21, 27, 39))
             setPadding(dp(4), 0, dp(4), 0)
             elevation = dp(8).toFloat()
         }
         // Subtle top divider, independent from the navigation items.
         val navContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(8, 11, 18))
-            addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(35, 45, 61)) },
+            setBackgroundColor(Color.rgb(21, 27, 39))
+            addView(View(this@MainActivity).apply { setBackgroundColor(ElvanoTheme.ElectricBlueDark) },
                 LinearLayout.LayoutParams(-1, dp(1)))
             addView(navBar, LinearLayout.LayoutParams(-1, 0, 1f))
         }
@@ -514,25 +578,93 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val grid = GridLayout(this).apply { columnCount=2; rowCount=3; setBackgroundColor(Color.rgb(8,11,18)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
-        fun params(index:Int)=GridLayout.LayoutParams(GridLayout.spec(index/2,1,1f),GridLayout.spec(index%2,1,1f)).apply{width=0;height=0;setMargins(dp(6),dp(6),dp(6),dp(6))}
-        repeat(6){index->
-            val skeleton=LinearLayout(this).apply{
-                orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(12),dp(12),dp(12));background=rounded(Color.rgb(21,27,39),12,Color.rgb(39,52,72))
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(18)))
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(dp(90),dp(24)).apply{topMargin=dp(12)})
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(34)).apply{topMargin=dp(14)})
-                addView(View(this@MainActivity).apply{setBackgroundColor(Color.rgb(39,52,72))},LinearLayout.LayoutParams(-1,dp(42)).apply{topMargin=dp(12)})
-                startAnimation(android.view.animation.AlphaAnimation(0.55f,1f).apply{duration=900;repeatCount=android.view.animation.Animation.INFINITE;repeatMode=android.view.animation.Animation.REVERSE})
-            }
-            grid.addView(skeleton,params(index))
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = EsportsHudBackgroundDrawable()
+            clipChildren = false
+            clipToPadding = false
         }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(8))
+        }
+        val wordmark = TextView(this).apply {
+            text = "ELVANO  STATION"
+            textSize = 17f
+            letterSpacing = 0.08f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            includeFontPadding = false
+        }
+        header.addView(wordmark, LinearLayout.LayoutParams(0, dp(42), 1f))
+        unitSummaryView = TextView(this).apply {
+            textSize = 10f
+            letterSpacing = 0.04f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            setTextColor(ElvanoTheme.LimeGreen)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = HudPanelDrawable(Color.rgb(21,27,39), ElvanoTheme.ElectricBlueDark,
+                ElvanoTheme.LimeGreen, resources.displayMetrics.density)
+        }
+        header.addView(unitSummaryView, LinearLayout.LayoutParams(-2, dp(34)))
+        screen.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val grid = GridLayout(this).apply {
+            columnCount = 2
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(dp(8), dp(4), dp(8), dp(12))
+            clipChildren = false
+            clipToPadding = false
+        }
+        fun params(index: Int) = GridLayout.LayoutParams(
+            GridLayout.spec(index / 2), GridLayout.spec(index % 2, 1, 1f)
+        ).apply {
+            width = 0
+            height = GridLayout.LayoutParams.WRAP_CONTENT
+            setMargins(dp(4), dp(5), dp(4), dp(5))
+        }
+        repeat(6) { index ->
+            val skeleton = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(Color.rgb(21,27,39), 12, Color.rgb(37,45,58))
+                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(37,45,58)) },
+                    LinearLayout.LayoutParams(-1, dp(18)))
+                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(37,45,58)) },
+                    LinearLayout.LayoutParams(dp(90), dp(24)).apply { topMargin = dp(12) })
+                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(37,45,58)) },
+                    LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(14) })
+                startAnimation(android.view.animation.AlphaAnimation(0.55f,1f).apply {
+                    duration=900; repeatCount=android.view.animation.Animation.INFINITE
+                    repeatMode=android.view.animation.Animation.REVERSE
+                })
+            }
+            grid.addView(skeleton, params(index))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, 0, 0, dp(12))
+            addView(grid, ScrollView.LayoutParams(-1, -2))
+        }
+        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         handler.postDelayed({
-            if(isFinishing)return@postDelayed
+            if (isFinishing) return@postDelayed
             grid.removeAllViews()
-            units.forEachIndexed{index,unit->grid.addView(buildUnitCard(unit),params(index))}
-        },650L)
-        return grid
+            units.forEachIndexed { index, unit -> grid.addView(buildUnitCard(unit), params(index)) }
+            updateUnitSummary()
+        }, 650L)
+        return screen
+    }
+
+    private fun updateUnitSummary() {
+        val active = units.count { it.isOnline }
+        val offline = (units.size - active).coerceAtLeast(0)
+        unitSummaryView?.text = "$active AKTIF  •  $offline OFFLINE"
     }
 
     private fun addNavButton(tab: CashierTab) {
@@ -551,6 +683,12 @@ class MainActivity : AppCompatActivity() {
             tag = "nav_icon"
             scaleType = ImageView.ScaleType.CENTER_INSIDE
         }
+        val indicator = View(this).apply {
+            tag = "nav_indicator"
+            setBackgroundColor(ElvanoTheme.LimeGreen)
+            visibility = View.GONE
+        }
+        item.addView(indicator, LinearLayout.LayoutParams(dp(24), dp(2)).apply { bottomMargin = dp(3) })
         item.addView(icon, LinearLayout.LayoutParams(dp(25), dp(25)))
         val label = TextView(this).apply {
             tag = "nav_label"
@@ -579,6 +717,8 @@ class MainActivity : AppCompatActivity() {
             val selected = route == tab
             val icon = item.findViewWithTag<ImageView>("nav_icon")
             val label = item.findViewWithTag<TextView>("nav_label")
+            val indicator = item.findViewWithTag<View>("nav_indicator")
+            indicator?.visibility = if (selected) View.VISIBLE else View.INVISIBLE
             icon?.setImageDrawable(CashierNavIcon(
                 route.icon, selected, Color.rgb(8, 102, 255), Color.rgb(145, 154, 169)
             ))
@@ -1152,24 +1292,25 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = rounded(ElvanoTheme.BgSecondary, 16, ElvanoTheme.Border)
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+            background = HudPanelDrawable(ElvanoTheme.BgSecondary, ElvanoTheme.ElectricBlueDark,
+                ElvanoTheme.LimeGreen, resources.displayMetrics.density)
             clipToPadding = false
             clipChildren = false
-            elevation = dp(2).toFloat()
+            minimumHeight = dp(190)
+            elevation = dp(1).toFloat()
         }
         val title = TextView(this).apply {
             text = "U${unit.id} • ${unit.label}"
             textSize = 16f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             includeFontPadding = false
         }
         val syncStatus = TextView(this).apply {
-            text = "Menunggu TV online"
             textSize = 9f
             gravity = Gravity.CENTER
             setTextColor(ElvanoTheme.TextMuted)
@@ -1182,23 +1323,26 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             maxLines = 1
             includeFontPadding = false
-            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            textSize = 10f
         }
         val timer = TextView(this).apply {
             text = "00:00:00"
-            textSize = 26f
-            typeface = Typeface.create("monospace", Typeface.BOLD)
+            textSize = 24f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
             setTextColor(ElvanoTheme.TextPrimary)
             gravity = Gravity.CENTER
             includeFontPadding = false
             maxLines = 1
-            setPadding(0, dp(5), 0, dp(5))
+            setPadding(0, dp(10), 0, dp(10))
         }
         val cost = TextView(this).apply {
-            textSize = 11f
+            textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(ElvanoTheme.LimeGreen)
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
             includeFontPadding = false
             maxLines = 1
         }
@@ -1246,15 +1390,24 @@ class MainActivity : AppCompatActivity() {
             background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
             backgroundTintList = null
         }
-        actions.addView(control, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
-        actions.addView(reduce, LinearLayout.LayoutParams(0, dp(46), 0.82f).apply { rightMargin = dp(4) })
-        actions.addView(more, LinearLayout.LayoutParams(0, dp(46), 0.32f))
-        card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
+        actions.addView(control, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(5) })
+        actions.addView(reduce, LinearLayout.LayoutParams(0, dp(44), 0.72f))
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
+        more.text = "⋮"
+        more.textSize = 22f
+        more.minWidth = dp(44); more.minimumWidth = dp(44)
+        more.minHeight = dp(44); more.minimumHeight = dp(44)
+        titleRow.addView(more, LinearLayout.LayoutParams(dp(44), dp(44)))
+        card.addView(titleRow, LinearLayout.LayoutParams(-1, -2))
         card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(16)))
-        card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
-        card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
-        card.addView(cost, LinearLayout.LayoutParams(-1, dp(18)))
-        card.addView(actions, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        card.addView(status, LinearLayout.LayoutParams(-2, dp(22)).apply { topMargin = dp(5) })
+        card.addView(timer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        card.addView(cost, LinearLayout.LayoutParams(-1, dp(22)).apply { topMargin = dp(2) })
+        card.addView(actions, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         val hdmiControl = actionButton("PINDAH HDMI", ElvanoTheme.BgAlternative) {
             if (!unit.isOnline) {
                 Toast.makeText(this@MainActivity, "TV Unit " + unit.id + " offline", Toast.LENGTH_SHORT).show()
@@ -1273,7 +1426,7 @@ class MainActivity : AppCompatActivity() {
             background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
             backgroundTintList = null
         }
-        card.addView(hdmiControl, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) })
+        card.addView(hdmiControl, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
         unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, reduce, more, hdmiControl)
         updateUnitUI(unit)
         return card
@@ -2509,15 +2662,15 @@ class MainActivity : AppCompatActivity() {
         val actionFill: Int
         when {
             !unit.isOnline -> {
-                statusLabel = "OFFLINE"
-                statusText = Color.WHITE
-                statusFill = ElvanoTheme.Danger
-                border = ElvanoTheme.Danger
+                statusLabel = "● OFFLINE"
+                statusText = Color.rgb(166, 178, 195)
+                statusFill = Color.rgb(39, 48, 62)
+                border = Color.rgb(53, 65, 82)
                 actionLabel = "Hubungkan"
                 actionFill = ElvanoTheme.ElectricBlue
             }
             unit.hasExpired -> {
-                statusLabel = "HABIS!"
+                statusLabel = "● HABIS!"
                 statusText = Color.WHITE
                 statusFill = ElvanoTheme.Danger
                 border = ElvanoTheme.Danger
@@ -2525,15 +2678,15 @@ class MainActivity : AppCompatActivity() {
                 actionFill = ElvanoTheme.Danger
             }
             unit.isPaused -> {
-                statusLabel = "JEDA"
-                statusText = Color.WHITE
-                statusFill = ElvanoTheme.BgAlternative
+                statusLabel = "● JEDA"
+                statusText = ElvanoTheme.TextSecondary
+                statusFill = Color.rgb(42, 55, 73)
                 border = ElvanoTheme.ElectricBlue
                 actionLabel = "Lanjutkan"
                 actionFill = ElvanoTheme.ElectricBlue
             }
             unit.isRunning && unit.mode != "OPEN" && seconds <= 300L -> {
-                statusLabel = "SEGERA HABIS"
+                statusLabel = "● SEGERA HABIS"
                 statusText = ElvanoTheme.OnAccent
                 statusFill = ElvanoTheme.FoxOrange
                 border = ElvanoTheme.FoxOrange
@@ -2541,40 +2694,59 @@ class MainActivity : AppCompatActivity() {
                 actionFill = ElvanoTheme.FoxOrange
             }
             unit.isRunning -> {
-                statusLabel = "BERJALAN"
-                statusText = ElvanoTheme.OnAccent
-                statusFill = ElvanoTheme.LimeGreen
+                statusLabel = "● BERJALAN"
+                statusText = ElvanoTheme.LimeGreen
+                statusFill = Color.rgb(31, 61, 57)
                 border = ElvanoTheme.ElectricBlue
                 actionLabel = "Stop"
                 actionFill = ElvanoTheme.Danger
             }
             else -> {
-                statusLabel = "KOSONG"
+                statusLabel = "● KOSONG"
                 statusText = ElvanoTheme.TextSecondary
-                statusFill = ElvanoTheme.BgAlternative
+                statusFill = Color.rgb(39, 48, 62)
                 border = ElvanoTheme.Border
                 actionLabel = "+ MULAI"
                 actionFill = ElvanoTheme.ElectricBlue
             }
         }
         v.title.text = "U${unit.id} • " + if (unit.mode == "OPEN" && unit.isRunning) "OPEN" else unit.label
-        v.syncStatus.text = if (!unit.isOnline) "Menunggu TV online" else if (unit.configSynced) "Tersinkron" else "Sinkronisasi menunggu ACK"
-        v.syncStatus.setTextColor(if (unit.configSynced) ElvanoTheme.LimeGreen else ElvanoTheme.TextMuted)
+        // Offline is already communicated by the compact status badge. Show secondary
+        // connection detail only while an online TV is syncing its configuration.
+        v.syncStatus.visibility = if (unit.isOnline && !unit.configSynced) View.VISIBLE else View.GONE
+        v.syncStatus.text = if (unit.isOnline && !unit.configSynced) "Sinkronisasi menunggu ACK" else ""
+        v.syncStatus.setTextColor(ElvanoTheme.TextMuted)
         v.title.setTextColor(ElvanoTheme.TextPrimary)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
-        v.status.background = rounded(statusFill, 999)
+        v.status.background = HudPanelDrawable(statusFill, Color.TRANSPARENT,
+            statusText, resources.displayMetrics.density)
         v.timer.text = when {
             unit.hasExpired -> "00:00:00"
             unit.isRunning -> String.format(Locale.US, "%02d:%02d:%02d",
                 seconds / 3600L, (seconds % 3600L) / 60L, seconds % 60L)
             else -> "--:--:--"
         }
-        v.timer.setTextColor(if (unit.isRunning && unit.mode != "OPEN" && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
-        v.cost.text = if (unit.isRunning) "Total sementara • ${rupiah(calculatePrice(unit) + unit.fnbTotal)}" else ""
+        v.timer.textSize = if (unit.isOnline) 24f else 20f
+        v.timer.setTextColor(when {
+            !unit.isOnline -> Color.rgb(92, 102, 122)
+            unit.isRunning && unit.mode != "OPEN" && seconds <= 300L -> ElvanoTheme.FoxOrange
+            else -> ElvanoTheme.TextPrimary
+        })
+        val priceText = rupiah(calculatePrice(unit) + unit.fnbTotal)
+        val costLabel = "Total sementara • "
+        val costValue = if (unit.isRunning) "$costLabel$priceText" else ""
+        val styledCost = android.text.SpannableString(costValue)
+        if (unit.isRunning) {
+            styledCost.setSpan(android.text.style.ForegroundColorSpan(ElvanoTheme.TextSecondary), 0, costLabel.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            styledCost.setSpan(android.text.style.RelativeSizeSpan(1.18f), costLabel.length, costValue.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        v.cost.text = styledCost
         v.card.background = rounded(
-            if (unit.hasExpired || !unit.isOnline) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
-            16, border
+            if (unit.hasExpired) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
+            14, border
         )
         v.control.text = when {
             unit.isRunning && unit.mode == "OPEN" -> "Kelola Sesi"
@@ -2585,23 +2757,36 @@ class MainActivity : AppCompatActivity() {
         v.reduce.isEnabled = unit.isOnline && !pendingReduceUnits.contains(unit.id)
         v.control.isEnabled = !(unit.isRunning && pendingReduceUnits.contains(unit.id))
         v.reduce.alpha = if (v.reduce.isEnabled) 1f else 0.4f
-        v.more.text = if (unit.isRunning) "•••" else "⋯"
-        // OPEN billing's primary action is already "Kelola Sesi"; hide the duplicate menu entry.
-        v.more.visibility = if (unit.isRunning && unit.mode == "OPEN") View.GONE else View.VISIBLE
+        // Menu remains available in the header for every card, including OPEN sessions.
+        v.more.visibility = View.VISIBLE
+        v.more.background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x334D94FF), rounded(ElvanoTheme.BgAlternative, 7),
+            null
+        )
         v.control.setTextColor(when (actionFill) {
             ElvanoTheme.LimeGreen, ElvanoTheme.FoxOrange -> ElvanoTheme.OnAccent
             else -> Color.WHITE
         })
-        v.control.background = brandedButtonBackground(actionFill)
+        v.control.background = brandedButtonBackground(
+            if (unit.isRunning && unit.mode != "OPEN") ElvanoTheme.ElectricBlue else actionFill
+        )
+        v.control.setTextColor(Color.WHITE)
         v.control.backgroundTintList = null
+        if (unit.isRunning) {
+            v.reduce.setTextColor(Color.WHITE)
+            v.reduce.background = HudPanelDrawable(ElvanoTheme.FoxOrange, ElvanoTheme.FoxOrangeDark,
+                ElvanoTheme.FoxOrangeLight, resources.displayMetrics.density)
+        }
+        v.hdmi.visibility = if (unit.isOnline) View.VISIBLE else View.GONE
         v.hdmi.isEnabled = unit.isOnline
-        v.hdmi.alpha = if (unit.isOnline) 1f else 0.38f
+        v.hdmi.alpha = 1f
         v.hdmi.background = rounded(
             if (unit.isOnline) ElvanoTheme.BgAlternative else ElvanoTheme.BgPrimary,
             10,
             if (unit.isOnline) ElvanoTheme.Border else ElvanoTheme.BgAlternative
         )
         v.hdmi.backgroundTintList = null
+        updateUnitSummary()
     }
 
     private fun sendOverlayStyleToUnit(unitId: Int) {
