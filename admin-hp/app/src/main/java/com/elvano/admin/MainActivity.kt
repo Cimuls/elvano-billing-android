@@ -1152,8 +1152,8 @@ class MainActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = rounded(ElvanoTheme.BgSecondary, 16, ElvanoTheme.Border)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = rounded(ElvanoTheme.BgSecondary, 14, ElvanoTheme.Border)
             clipToPadding = false
             clipChildren = false
             elevation = dp(2).toFloat()
@@ -1169,7 +1169,6 @@ class MainActivity : AppCompatActivity() {
             includeFontPadding = false
         }
         val syncStatus = TextView(this).apply {
-            text = "Menunggu TV online"
             textSize = 9f
             gravity = Gravity.CENTER
             setTextColor(ElvanoTheme.TextMuted)
@@ -1182,7 +1181,8 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             maxLines = 1
             includeFontPadding = false
-            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            textSize = 10f
         }
         val timer = TextView(this).apply {
             text = "00:00:00"
@@ -1251,7 +1251,7 @@ class MainActivity : AppCompatActivity() {
         actions.addView(more, LinearLayout.LayoutParams(0, dp(46), 0.32f))
         card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
         card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(16)))
-        card.addView(status, LinearLayout.LayoutParams(-1, dp(27)).apply { topMargin = dp(5) })
+        card.addView(status, LinearLayout.LayoutParams(-2, dp(22)).apply { topMargin = dp(4) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
         card.addView(cost, LinearLayout.LayoutParams(-1, dp(18)))
         card.addView(actions, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
@@ -2509,15 +2509,15 @@ class MainActivity : AppCompatActivity() {
         val actionFill: Int
         when {
             !unit.isOnline -> {
-                statusLabel = "OFFLINE"
-                statusText = Color.WHITE
-                statusFill = ElvanoTheme.Danger
-                border = ElvanoTheme.Danger
+                statusLabel = "● OFFLINE"
+                statusText = Color.rgb(166, 178, 195)
+                statusFill = Color.rgb(39, 48, 62)
+                border = Color.rgb(53, 65, 82)
                 actionLabel = "Hubungkan"
                 actionFill = ElvanoTheme.ElectricBlue
             }
             unit.hasExpired -> {
-                statusLabel = "HABIS!"
+                statusLabel = "● HABIS!"
                 statusText = Color.WHITE
                 statusFill = ElvanoTheme.Danger
                 border = ElvanoTheme.Danger
@@ -2525,15 +2525,15 @@ class MainActivity : AppCompatActivity() {
                 actionFill = ElvanoTheme.Danger
             }
             unit.isPaused -> {
-                statusLabel = "JEDA"
-                statusText = Color.WHITE
-                statusFill = ElvanoTheme.BgAlternative
+                statusLabel = "● JEDA"
+                statusText = ElvanoTheme.TextSecondary
+                statusFill = Color.rgb(42, 55, 73)
                 border = ElvanoTheme.ElectricBlue
                 actionLabel = "Lanjutkan"
                 actionFill = ElvanoTheme.ElectricBlue
             }
             unit.isRunning && unit.mode != "OPEN" && seconds <= 300L -> {
-                statusLabel = "SEGERA HABIS"
+                statusLabel = "● SEGERA HABIS"
                 statusText = ElvanoTheme.OnAccent
                 statusFill = ElvanoTheme.FoxOrange
                 border = ElvanoTheme.FoxOrange
@@ -2541,25 +2541,28 @@ class MainActivity : AppCompatActivity() {
                 actionFill = ElvanoTheme.FoxOrange
             }
             unit.isRunning -> {
-                statusLabel = "BERJALAN"
-                statusText = ElvanoTheme.OnAccent
-                statusFill = ElvanoTheme.LimeGreen
+                statusLabel = "● BERJALAN"
+                statusText = ElvanoTheme.LimeGreen
+                statusFill = Color.rgb(31, 61, 57)
                 border = ElvanoTheme.ElectricBlue
                 actionLabel = "Stop"
                 actionFill = ElvanoTheme.Danger
             }
             else -> {
-                statusLabel = "KOSONG"
+                statusLabel = "● KOSONG"
                 statusText = ElvanoTheme.TextSecondary
-                statusFill = ElvanoTheme.BgAlternative
+                statusFill = Color.rgb(39, 48, 62)
                 border = ElvanoTheme.Border
                 actionLabel = "+ MULAI"
                 actionFill = ElvanoTheme.ElectricBlue
             }
         }
         v.title.text = "U${unit.id} • " + if (unit.mode == "OPEN" && unit.isRunning) "OPEN" else unit.label
-        v.syncStatus.text = if (!unit.isOnline) "Menunggu TV online" else if (unit.configSynced) "Tersinkron" else "Sinkronisasi menunggu ACK"
-        v.syncStatus.setTextColor(if (unit.configSynced) ElvanoTheme.LimeGreen else ElvanoTheme.TextMuted)
+        // Offline is already communicated by the compact status badge. Show secondary
+        // connection detail only while an online TV is syncing its configuration.
+        v.syncStatus.visibility = if (unit.isOnline && !unit.configSynced) View.VISIBLE else View.GONE
+        v.syncStatus.text = if (unit.isOnline && !unit.configSynced) "Sinkronisasi menunggu ACK" else ""
+        v.syncStatus.setTextColor(ElvanoTheme.TextMuted)
         v.title.setTextColor(ElvanoTheme.TextPrimary)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
@@ -2573,8 +2576,8 @@ class MainActivity : AppCompatActivity() {
         v.timer.setTextColor(if (unit.isRunning && unit.mode != "OPEN" && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
         v.cost.text = if (unit.isRunning) "Total sementara • ${rupiah(calculatePrice(unit) + unit.fnbTotal)}" else ""
         v.card.background = rounded(
-            if (unit.hasExpired || !unit.isOnline) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
-            16, border
+            if (unit.hasExpired) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
+            14, border
         )
         v.control.text = when {
             unit.isRunning && unit.mode == "OPEN" -> "Kelola Sesi"
@@ -2594,8 +2597,9 @@ class MainActivity : AppCompatActivity() {
         })
         v.control.background = brandedButtonBackground(actionFill)
         v.control.backgroundTintList = null
+        v.hdmi.visibility = if (unit.isOnline) View.VISIBLE else View.GONE
         v.hdmi.isEnabled = unit.isOnline
-        v.hdmi.alpha = if (unit.isOnline) 1f else 0.38f
+        v.hdmi.alpha = 1f
         v.hdmi.background = rounded(
             if (unit.isOnline) ElvanoTheme.BgAlternative else ElvanoTheme.BgPrimary,
             10,
