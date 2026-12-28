@@ -2021,9 +2021,9 @@ class MainActivity : AppCompatActivity() {
         amountInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val amount = s?.toString()?.toLongOrNull()?.takeIf { it > 0L }
+                val amount = s?.toString()?.toLongOrNull()?.takeIf { it in 1L..1_000_000_000L }
                 manualAmount = amount
-                manualDurationSeconds = if (amount != null && unit.hourlyRate > 0) (amount * 3600L / unit.hourlyRate.toLong()).coerceAtLeast(60L) else 0L
+                manualDurationSeconds = if (amount != null && unit.hourlyRate > 0) (amount * 3600L / unit.hourlyRate.toLong()).coerceAtLeast(1L) else 0L
                 if (amount != null) openTime = false
                 refreshEstimate()
             }
