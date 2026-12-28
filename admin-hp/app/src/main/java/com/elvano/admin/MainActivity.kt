@@ -2719,13 +2719,15 @@ class MainActivity : AppCompatActivity() {
         v.title.setTextColor(ElvanoTheme.TextPrimary)
         v.status.text = statusLabel
         v.status.setTextColor(statusText)
-        v.status.background = rounded(statusFill, 999)
+        v.status.background = HudPanelDrawable(statusFill, Color.TRANSPARENT,
+            statusText, resources.displayMetrics.density)
         v.timer.text = when {
             unit.hasExpired -> "00:00:00"
             unit.isRunning -> String.format(Locale.US, "%02d:%02d:%02d",
                 seconds / 3600L, (seconds % 3600L) / 60L, seconds % 60L)
             else -> "--:--:--"
         }
+        v.timer.textSize = if (unit.isOnline) 24f else 20f
         v.timer.setTextColor(when {
             !unit.isOnline -> Color.rgb(92, 102, 122)
             unit.isRunning && unit.mode != "OPEN" && seconds <= 300L -> ElvanoTheme.FoxOrange
@@ -2738,7 +2740,7 @@ class MainActivity : AppCompatActivity() {
         if (unit.isRunning) {
             styledCost.setSpan(android.text.style.ForegroundColorSpan(ElvanoTheme.TextSecondary), 0, costLabel.length,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            styledCost.setSpan(android.text.style.RelativeSizeSpan(1.0f), costLabel.length, costValue.length,
+            styledCost.setSpan(android.text.style.RelativeSizeSpan(1.18f), costLabel.length, costValue.length,
                 android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         v.cost.text = styledCost
