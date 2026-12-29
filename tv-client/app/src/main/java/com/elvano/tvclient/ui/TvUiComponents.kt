@@ -48,7 +48,10 @@ object TvUiComponents {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.assets.open(file).use { BitmapFactory.decodeStream(it, null, bounds) }
                 val options = BitmapFactory.Options().apply { inSampleSize = 4 }
-                val bitmap = context.assets.open(file).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+                val decoded = context.assets.open(file).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+                // Trim only fully transparent outer canvas so a PNG's invisible padding
+                // cannot create a visual safe margin when the HUD is aligned to an edge.
+                val bitmap = trimTransparentMargins(decoded)
                 BitmapDrawable(context.resources, bitmap).also { hudAssetCache[file] = it }
             } catch (error: Exception) {
                 android.util.Log.w("ELVANO_HUD", "HUD asset unavailable: $file", error)
@@ -60,6 +63,49 @@ object TvUiComponents {
     fun dpToPx(context: Context, dp: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), context.resources.displayMetrics).toInt()
 
+    private fun trimTransparentMargins(source: Bitmap): Bitmap {
+        if (source.width < 4 || source.height < 4) return source
+        val pixels = IntArray(source.width * source.height)
+        source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        var left = source.width
+        var top = source.height
+        var right = -1
+        var bottom = -1
+        for (y in 0 until source.height) {
+            val row = y * source.width
+            for (x in 0 until source.width) {
+                if ((pixels[row + x] ushr 24) > 8) {
+                    if (x < left) left = x
+                    if (x > right) right = x
+                    if (y < top) top = y
+                    if (y > bottom) bottom = y
+                }
+            }
+        }
+        if (right < left || bottom < top) return source
+        val padX = ((right - left + 1) * 0.015f).toInt()
+        val padY = ((bottom - top + 1) * 0.015f).toInt()
+        left = (left - padX).coerceAtLeast(0)
+        top = (top - padY).coerceAtLeast(0)
+        right = (right + padX).coerceAtMost(source.width - 1)
+        bottom = (bottom + padY).coerceAtMost(source.height - 1)
+        if (left == 0 && top == 0 && right == source.width - 1 && bottom == source.height - 1) return source
+        return Bitmap.createBitmap(source, left, top, right - left + 1, bottom - top + 1)
+    }
+
+    /** Explicit window dimensions prevent the PNG intrinsic size from controlling HUD geometry. */
+    fun overlayWidthPx(context: Context, config: TvDisplayConfig): Int {
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        val scaled = screenWidth * 0.30f * (config.timerWidthPercent.coerceIn(65, 110) / 85f)
+        return scaled.toInt().coerceAtLeast(dpToPx(context, 180))
+    }
+
+    fun overlayHeightPx(context: Context, config: TvDisplayConfig): Int {
+        val width = overlayWidthPx(context, config)
+        return (width * 0.5f * (config.timerScalePercent.coerceIn(60, 110) / 85f)).toInt()
+            .coerceAtLeast(dpToPx(context, 72))
+    }
+
     private fun label(c: Context, value: String, size: Float, color: Int, bold: Boolean = false) =
         TextView(c).apply {
             text = value; setTextColor(color); textSize = size; includeFontPadding = false
@@ -70,13 +116,10 @@ object TvUiComponents {
         consoleType: String, timeText: String, costText: String, status: String,
         paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = "",
         remainingSeconds: Long = 0L, totalSeconds: Long = 0L, sessionState: String = "RUNNING"): View {
-        val factor = (config.timerScalePercent.coerceIn(60, 110) / 100f) *
-            (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f) * 0.78f
+        val factor = config.timerScalePercent.coerceIn(60, 110) / 85f
         val dp = { value: Int -> (dpToPx(context, value) * factor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
         val state = hudState(paused, remainingSeconds, sessionState, openBilling)
         val panel = FrameLayout(context).apply {
-            minimumWidth = dp(180)
-            minimumHeight = dp(90)
             background = hudAsset(context, state) ?: android.graphics.drawable.GradientDrawable().apply {
                 setColor(Color.argb(210, 8, 14, 27))
                 cornerRadius = dp(10).toFloat()
@@ -126,8 +169,6 @@ object TvUiComponents {
             rightMargin = dp(12)
             bottomMargin = dp(5)
         })
-        panel.scaleX = (config.timerWidthPercent.coerceIn(65, 110) / 100f) * 0.78f
-        panel.pivotX = 0f
         panel.setLayerType(View.LAYER_TYPE_NONE, null)
         return panel
     }
@@ -153,8 +194,6 @@ object TvUiComponents {
             })
             visibility = if (totalSeconds > 0L && !openBilling && state != "TIME_UP") View.VISIBLE else View.GONE
         }
-        view.scaleX = (config.timerWidthPercent.coerceIn(65, 110) / 100f) * 0.78f
-        view.pivotX = view.width.toFloat()
         view.setLayerType(View.LAYER_TYPE_NONE, null)
     }
 
