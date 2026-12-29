@@ -110,7 +110,7 @@ object TvUiComponents {
         // Keep a compact text region, centered vertically and nudged right.
         timer.textSize = 24f * factor
         panel.addView(timer, FrameLayout.LayoutParams(dp(190), dp(42), Gravity.CENTER).apply {
-            leftMargin = dp(12)
+            leftMargin = dp(24)
             topMargin = dp(-1)
         })
         // Keep legacy service handles available without rendering extra HUD content.
@@ -135,9 +135,7 @@ object TvUiComponents {
             progressBackgroundTintList = ColorStateList.valueOf(0x553A465A)
             visibility = if (totalSeconds > 0L && !openBilling) View.VISIBLE else View.GONE
         }
-        panel.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply {
-            leftMargin = dp(12)
-            rightMargin = dp(12)
+        panel.addView(progress, FrameLayout.LayoutParams(dp(210), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = dp(5)
         })
         // Width and height are already scaled together by the shared factor above.
