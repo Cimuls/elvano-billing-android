@@ -70,6 +70,21 @@ class SessionRepositoryBillingLifecycleTest {
         assertNotNull(SessionRepository(dao).current(2))
     }
 
+    @Test fun packageTimeAdjustmentCannotExpireOpenBillingSession() = runBlocking {
+        val dao = MemoryDao()
+        val repository = SessionRepository(dao)
+        val started = repository.start(5, "Open Player", 0L, "OPEN")
+
+        val afterAdd = repository.adjust(5, 1_800L)!!
+        val afterSubtract = repository.adjust(5, -1_800L)!!
+
+        assertEquals("RUNNING", afterAdd.status)
+        assertEquals("RUNNING", afterSubtract.status)
+        assertEquals("OPEN", afterSubtract.mode)
+        assertEquals(started.endAtEpoch, afterSubtract.endAtEpoch)
+        assertEquals(started.revision, afterSubtract.revision)
+    }
+
     @Test fun expiredPackageIsNormalizedToTerminalStateWhenRestored() = runBlocking {
         val dao = MemoryDao()
         val repository = SessionRepository(dao)
