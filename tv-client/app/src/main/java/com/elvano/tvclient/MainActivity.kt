@@ -497,7 +497,7 @@ class MainActivity : AppCompatActivity() {
         // stopping the billing foreground service or touching the persisted session.
         val unit = prefs.getInt("unit_id", 1)
         val intent = Intent(this, BillingOverlayService::class.java).apply {
-            action = "HOST"
+            action = "DISCONNECT_ADMIN"
             putExtra("unit_id", unit)
         }
         startOverlayService(intent)
