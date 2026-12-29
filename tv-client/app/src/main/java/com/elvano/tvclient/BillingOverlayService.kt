@@ -72,6 +72,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val ownedFullScreenViews = LinkedHashSet<View>()
     private var uiState = TvUiState.STANDBY_DISCONNECTED
     private var lastOverlayState = ""
+    private var lastHudAssetState = ""
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
@@ -1033,6 +1034,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             mainHandler.post { renderConfiguredOverlay() }
             return
         }
+        try {
+            renderConfiguredOverlaySafely()
+        } catch (error: Exception) {
+            // A visual HUD failure must never terminate the billing service or TV client.
+            stopHudBlink()
+            android.util.Log.e("ELVANO_HUD", "HUD render failed; keeping billing session alive", error)
+            hideTimerOverlay()
+        }
+    }
+
+    private fun renderConfiguredOverlaySafely() {
         if (clientInForeground || timerOverlaySuppressed) {
             hideTimerOverlay()
             return
@@ -1045,6 +1057,15 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             else -> "ACTIVE"
         }
         lastOverlayState = status
+        lastHudAssetState = when {
+            sessionStatus == "STARTING_SOON" -> "STARTING_SOON"
+            sessionStatus == "PAUSED" -> "PAUSED"
+            sessionMode == "OPEN" -> "ACTIVE_RUNNING"
+            sessionStatus == "EXPIRED" || remainingSec <= 0L -> "TIME_UP"
+            remainingSec <= 60L -> "CRITICAL_1M"
+            remainingSec <= 600L -> "WARNING_10M"
+            else -> "ACTIVE_RUNNING"
+        }
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
         val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
             "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
@@ -1062,7 +1083,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 applicationContext, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
                 paused = sessionStatus == "PAUSED",
                 openBilling = sessionMode == "OPEN",
-                endTimeText = endTimeText
+                endTimeText = endTimeText,
+                remainingSeconds = remainingSec,
+                totalSeconds = sessionTotalSec,
+                sessionState = sessionStatus
             )
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -1096,7 +1120,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
         TvUiComponents.updateOverlayCard(view, config, "UNIT $currentUnitId", consoleType, timeText,
             currentCostText(), status, paused = sessionStatus == "PAUSED",
-            openBilling = sessionMode == "OPEN", endTimeText = endTimeText)
+            openBilling = sessionMode == "OPEN", endTimeText = endTimeText,
+            remainingSeconds = remainingSec, totalSeconds = sessionTotalSec, sessionState = sessionStatus)
         // Keep the horizontal resize anchored to the configured screen edge, not the center.
         view.post {
             if (view.isAttachedToWindow) {
@@ -1126,7 +1151,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             HudOverlayRegistry.updateLayout(params)
         }
         if (view.visibility != View.VISIBLE) HudOverlayRegistry.show(serviceHash, subtitle, timeText, inApp = false)
-        updateHudBlink()
+        // The short local preview is intentionally static: avoid starting an animator
+        // while the overlay is first attached on TV devices with fragile WindowManager/GPU drivers.
+        if (isTimerTest) stopHudBlink() else updateHudBlink()
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
@@ -1440,16 +1467,26 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun renderTimerValue() {
         if (sessionStatus == "IDLE" || sessionStatus == "EXPIRED") return
-        val warningNow = sessionMode != "OPEN" && remainingSec in 1L..(5L * 60L)
-        if (overlayView == null || (warningNow && lastOverlayState != "WARNING") || (!warningNow && lastOverlayState == "WARNING")) {
+        val assetState = when {
+            sessionStatus == "STARTING_SOON" -> "STARTING_SOON"
+            sessionStatus == "PAUSED" -> "PAUSED"
+            remainingSec <= 0L -> "TIME_UP"
+            remainingSec <= 60L -> "CRITICAL_1M"
+            remainingSec <= 600L -> "WARNING_10M"
+            else -> "ACTIVE_RUNNING"
+        }
+        if (overlayView == null || assetState != lastHudAssetState) {
             refreshConfiguredOverlay()
         } else {
             val value = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
             overlayView?.findViewWithTag<TextView>("tv_timer")?.text = value
+            overlayView?.findViewWithTag<android.widget.ProgressBar>("tv_session_progress")?.apply {
+                progress = if (sessionTotalSec > 0L && sessionMode != "OPEN") ((remainingSec.toDouble() / sessionTotalSec.toDouble()) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                visibility = if (sessionTotalSec > 0L && sessionMode != "OPEN") View.VISIBLE else View.GONE
+            }
             updateHudBlink()
         }
     }
-
     private fun loadOverlayStyle(): JSONObject {
         val raw = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("overlay_style_json", null)
         return try { if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw) } catch (_: Exception) { JSONObject() }

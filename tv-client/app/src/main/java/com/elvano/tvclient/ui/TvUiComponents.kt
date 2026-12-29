@@ -3,6 +3,9 @@ package com.elvano.tvclient.ui
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.BitmapDrawable
+import android.content.res.ColorStateList
+import android.widget.ProgressBar
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.TypedValue
@@ -20,6 +23,40 @@ import com.elvano.tvclient.FoxMascotView
 import com.elvano.tvclient.model.TvDisplayConfig
 
 object TvUiComponents {
+    private val hudAssetCache = HashMap<String, BitmapDrawable>()
+    private fun hudState(paused: Boolean, remainingSeconds: Long, sessionState: String, openBilling: Boolean): String = when {
+        sessionState == "STARTING_SOON" -> "STARTING_SOON"
+        paused -> "PAUSED"
+        openBilling -> "ACTIVE_RUNNING"
+        sessionState == "EXPIRED" || remainingSeconds <= 0L -> "TIME_UP"
+        remainingSeconds <= 60L -> "CRITICAL_1M"
+        remainingSeconds <= 600L -> "WARNING_10M"
+        else -> "ACTIVE_RUNNING"
+    }
+    private fun hudAsset(context: Context, state: String): BitmapDrawable? {
+        val file = when (state) {
+            "STARTING_SOON" -> "elvano-hud-timer-01-starting-soon.png"
+            "WARNING_10M" -> "elvano-hud-timer-03-warning-10m.png"
+            "CRITICAL_1M" -> "elvano-hud-timer-04-critical-1m.png"
+            "PAUSED" -> "elvano-hud-timer-05-paused.png"
+            "TIME_UP" -> "elvano-hud-timer-06-time-up.png"
+            else -> "elvano-hud-timer-02-active-running.png"
+        }
+        synchronized(hudAssetCache) {
+            hudAssetCache[file]?.let { return it }
+            return try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.assets.open(file).use { BitmapFactory.decodeStream(it, null, bounds) }
+                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                val bitmap = context.assets.open(file).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+                BitmapDrawable(context.resources, bitmap).also { hudAssetCache[file] = it }
+            } catch (error: Exception) {
+                android.util.Log.w("ELVANO_HUD", "HUD asset unavailable: $file", error)
+                null
+            }
+        }
+    }
+
     fun dpToPx(context: Context, dp: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), context.resources.displayMetrics).toInt()
 
@@ -31,90 +68,64 @@ object TvUiComponents {
 
     fun createOverlayCard(context: Context, config: TvDisplayConfig, unitLabel: String,
         consoleType: String, timeText: String, costText: String, status: String,
-        paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = ""): View {
-        val warning = status == "WARNING"
-        val accent = when {
-            paused -> ElvanoTheme.ElectricBlue
-            warning -> ElvanoTheme.FoxOrange
-            openBilling -> ElvanoTheme.ElectricBlue
-            else -> ElvanoTheme.LimeGreen
-        }
-        val scale = config.timerScalePercent.coerceIn(60, 110) / 100f
-        val densityScale = (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f)
-        val factor = scale * densityScale * 0.78f // Keep the HUD discreet on real TV screens, even with older saved settings.
+        paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = "",
+        remainingSeconds: Long = 0L, totalSeconds: Long = 0L, sessionState: String = "RUNNING"): View {
+        val factor = (config.timerScalePercent.coerceIn(60, 110) / 100f) *
+            (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f) * 0.78f
         val dp = { value: Int -> (dpToPx(context, value) * factor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
-        val opacity = config.bgOpacityPercent.coerceIn(35, 100) * 255 / 100
-        val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            // Compact two-line HUD: timer/status above, end time and running cost below.
-            setPadding(dp(9), dp(5), dp(9), dp(5))
-            minimumWidth = dpToPx(context, 280)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(opacity, 8, 14, 27))
-                cornerRadius = dp(13).toFloat()
+        val state = hudState(paused, remainingSeconds, sessionState, openBilling)
+        val panel = FrameLayout(context).apply {
+            minimumWidth = dp(180)
+            minimumHeight = dp(90)
+            background = hudAsset(context, state) ?: android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(210, 8, 14, 27))
+                cornerRadius = dp(10).toFloat()
             }
-            elevation = dp(7).toFloat()
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            elevation = dp(4).toFloat()
             clipChildren = false
             clipToPadding = false
             tag = "tv_hud_panel"
         }
-        val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(View(context).apply { tag = "tv_accent_strip"; setBackgroundColor(accent) },
-            LinearLayout.LayoutParams(dp(2), dp(18)).apply { rightMargin = dp(6) })
-        val unit = label(context, if (config.showUnitName) unitLabel.replace("UNIT ", "UNIT ") else config.brandName, 9f * factor, Color.WHITE, true).apply {
-            tag = "tv_header"; maxLines = 1; setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END
-            letterSpacing = 0.045f
-        }
-        top.addView(unit, LinearLayout.LayoutParams(0, dp(16), 1f))
-        val console = label(context, if (config.showConsoleType) consoleType.uppercase(Locale.US) else "", 8f * factor, ElvanoTheme.ElectricBlueGlow, true).apply {
-            tag = "tv_console"; gravity = Gravity.CENTER; maxLines = 1
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0x222D82E8); cornerRadius = dp(5).toFloat()
-            }
-            setPadding(dp(6), dp(4), dp(6), dp(4))
-        }
-        top.addView(console, LinearLayout.LayoutParams(-2, dp(13)))
-        panel.addView(top, LinearLayout.LayoutParams(-1, dp(19)))
-        val timerRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val timer = label(context, if (config.showRemainingTime) timeText else "—", 27f * factor,
-            if (paused) ElvanoTheme.TextSecondary else if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
-            tag = "tv_timer"; typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        val timer = label(context, if (config.showRemainingTime) timeText else "—",
+            27f * factor, if (paused) ElvanoTheme.TextSecondary else Color.WHITE, true).apply {
+            tag = "tv_timer"
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
-            gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false; setSingleLine(true)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setSingleLine(true)
         }
-        timerRow.addView(timer, LinearLayout.LayoutParams(0, dp(25), 1f))
-        val statusText = when {
-            paused -> "JEDA"
-            warning -> "SEGERA HABIS"
-            openBilling -> "OPEN"
-            else -> "AKTIF"
+        panel.addView(timer, FrameLayout.LayoutParams(-1, -1).apply {
+            bottomMargin = dp(12)
+        })
+        // Keep legacy service handles available without rendering extra HUD content.
+        panel.addView(TextView(context).apply {
+            tag = "tv_header"
+            visibility = View.GONE
+        }, FrameLayout.LayoutParams(0, 0))
+        panel.addView(TextView(context).apply {
+            tag = "tv_status"
+            visibility = View.GONE
+        }, FrameLayout.LayoutParams(0, 0))
+        val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            tag = "tv_session_progress"
+            max = 1000
+            progress = if (totalSeconds > 0L && !openBilling)
+                ((remainingSeconds.toDouble() / totalSeconds.toDouble()) * 1000.0).toInt().coerceIn(0, 1000) else 0
+            progressTintList = ColorStateList.valueOf(when (state) {
+                "CRITICAL_1M", "WARNING_10M" -> ElvanoTheme.FoxOrange
+                "PAUSED" -> ElvanoTheme.ElectricBlue
+                else -> ElvanoTheme.LimeGreen
+            })
+            progressBackgroundTintList = ColorStateList.valueOf(0x553A465A)
+            visibility = if (totalSeconds > 0L && !openBilling) View.VISIBLE else View.GONE
         }
-        val statusPill = label(context, statusText, 7f * factor, accent, true).apply {
-            tag = "tv_status"; gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(32, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                setStroke(dp(1), Color.argb(130, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                cornerRadius = dp(5).toFloat()
-            }
-            setPadding(dp(5), dp(2), dp(5), dp(2))
-        }
-        timerRow.addView(statusPill, LinearLayout.LayoutParams(-2, dp(18)).apply { leftMargin = dp(5) })
-        panel.addView(timerRow, LinearLayout.LayoutParams(-1, dp(25)))
-        val bottom = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bottom.addView(label(context, when {
-            paused -> "WAKTU DIJEDA"
-            warning -> "HUBUNGI KASIR"
-            openBilling -> "DURASI BERJALAN"
-            else -> endTimeText.ifBlank { "WAKTU TERSISA" }
-        }, 7f * factor, ElvanoTheme.TextSecondary, true).apply {
-            tag = "tv_end_time"; maxLines = 1; setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(0, dp(13), 1f))
-        val cost = label(context, if (config.showRunningCost) costText else "", 8f * factor, ElvanoTheme.LimeGreen, true).apply {
-            tag = "tv_cost"; gravity = Gravity.END; maxLines = 1; setSingleLine(true)
-        }
-        bottom.addView(cost, LinearLayout.LayoutParams(-2, dp(17)))
-        panel.addView(bottom, LinearLayout.LayoutParams(-1, dp(14)))
-        panel.foreground = TimerHudBorderDrawable(context, accent)
+        panel.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply {
+            leftMargin = dp(12)
+            rightMargin = dp(12)
+            bottomMargin = dp(5)
+        })
         panel.scaleX = (config.timerWidthPercent.coerceIn(65, 110) / 100f) * 0.78f
         panel.pivotX = 0f
         panel.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -122,51 +133,30 @@ object TvUiComponents {
     }
 
 
-
-    /** Update the one persistent HUD tree; never replace its TextViews during a phase change. */
+    /** Update only the countdown and remaining-time bar on the persistent HUD. */
     fun updateOverlayCard(view: View, config: TvDisplayConfig, unitLabel: String, consoleType: String, timeText: String,
-        costText: String, status: String, paused: Boolean, openBilling: Boolean, endTimeText: String) {
-        val warning = status == "WARNING"
-        val accent = when {
-            paused -> ElvanoTheme.ElectricBlue
-            warning -> ElvanoTheme.FoxOrange
-            openBilling -> ElvanoTheme.ElectricBlue
-            else -> ElvanoTheme.LimeGreen
-        }
-        view.findViewWithTag<TextView>("tv_header")?.text = if (config.showUnitName) unitLabel else config.brandName
-        view.findViewWithTag<TextView>("tv_console")?.apply { text = if (config.showConsoleType) consoleType.uppercase(Locale.US) else ""; visibility = if (config.showConsoleType) View.VISIBLE else View.GONE }
+        costText: String, status: String, paused: Boolean, openBilling: Boolean, endTimeText: String,
+        remainingSeconds: Long = 0L, totalSeconds: Long = 0L, sessionState: String = "RUNNING") {
+        val state = hudState(paused, remainingSeconds, sessionState, openBilling)
         view.findViewWithTag<TextView>("tv_timer")?.apply {
             text = if (config.showRemainingTime) timeText else "—"
-            setTextColor(if (paused) ElvanoTheme.TextSecondary else if (warning) ElvanoTheme.FoxOrange else Color.WHITE)
+            setTextColor(if (paused) ElvanoTheme.TextSecondary else Color.WHITE)
         }
-        view.findViewWithTag<TextView>("tv_status")?.apply {
-            text = when {
-                paused -> "JEDA"
-                warning -> "SEGERA HABIS"
-                openBilling -> "OPEN"
-                else -> "AKTIF"
-            }
-            setTextColor(accent)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(32, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                setStroke(dpToPx(context, 1), Color.argb(130, Color.red(accent), Color.green(accent), Color.blue(accent)))
-                cornerRadius = dpToPx(context, 5).toFloat()
-            }
+        hudAsset(view.context, state)?.let { view.background = it }
+        view.findViewWithTag<ProgressBar>("tv_session_progress")?.apply {
+            progress = if (totalSeconds > 0L && !openBilling)
+                ((remainingSeconds.toDouble() / totalSeconds.toDouble()) * 1000.0).toInt().coerceIn(0, 1000) else 0
+            progressTintList = ColorStateList.valueOf(when (state) {
+                "CRITICAL_1M", "WARNING_10M" -> ElvanoTheme.FoxOrange
+                "PAUSED" -> ElvanoTheme.ElectricBlue
+                else -> ElvanoTheme.LimeGreen
+            })
+            visibility = if (totalSeconds > 0L && !openBilling && state != "TIME_UP") View.VISIBLE else View.GONE
         }
-        view.findViewWithTag<TextView>("tv_end_time")?.text = when {
-            paused -> "WAKTU DIJEDA"
-            warning -> "HUBUNGI KASIR"
-            openBilling -> "DURASI BERJALAN"
-            else -> endTimeText.ifBlank { "WAKTU TERSISA" }
-        }
-        view.findViewWithTag<TextView>("tv_cost")?.apply { text = if (config.showRunningCost) costText else ""; visibility = if (config.showRunningCost) View.VISIBLE else View.GONE }
-        view.findViewWithTag<View>("tv_accent_strip")?.setBackgroundColor(accent)
-        (view as? LinearLayout)?.foreground = TimerHudBorderDrawable(view.context, accent)
         view.scaleX = (config.timerWidthPercent.coerceIn(65, 110) / 100f) * 0.78f
         view.pivotX = view.width.toFloat()
         view.setLayerType(View.LAYER_TYPE_NONE, null)
     }
-
 
 
     private class TimerHudBorderDrawable(context: Context, accent: Int) : Drawable() {
