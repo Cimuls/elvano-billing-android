@@ -495,23 +495,6 @@ class MainActivity : AppCompatActivity() {
         }.apply { setBackgroundColor(ElvanoTheme.BgPrimary) }
         root.addView(navHost, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        navBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(8, 11, 18))
-            setPadding(dp(4), 0, dp(4), 0)
-            elevation = dp(8).toFloat()
-        }
-        // Subtle top divider, independent from the navigation items.
-        val navContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(8, 11, 18))
-            addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(35, 45, 61)) },
-                LinearLayout.LayoutParams(-1, dp(1)))
-            addView(navBar, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
-        root.addView(navContainer, LinearLayout.LayoutParams(-1, dp(68)))
-
         visibleTabs.forEach { tab ->
             val screen = when (tab) {
                 CashierTab.UNIT -> buildUnitTab()
@@ -522,7 +505,6 @@ class MainActivity : AppCompatActivity() {
             navScreens[tab] = screen
             navHost.addView(screen, FrameLayout.LayoutParams(-1, -1))
         }
-        visibleTabs.forEach { tab -> addNavButton(tab) }
         // Attach the complete dashboard before applying visibility/selection state.
         // Previously selectNavTab() ran while Unit was already VISIBLE, returned early,
         // and left every screen layered over one another on the first frame.
@@ -533,118 +515,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val scrollContent = LinearLayout(this).apply {
+        // Full-screen station monitor: six cards in a fixed 2 × 3 grid.
+        // No branding, revenue summary, section labels, or bottom navigation.
+        val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(18))
+            setPadding(dp(5), dp(5), dp(5), dp(5))
             setBackgroundColor(ElvanoTheme.BgPrimary)
         }
-
-        val brandHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = HudPanelDrawable(
-                Color.rgb(13, 27, 45), Color.rgb(43, 77, 112),
-                ElvanoTheme.ElectricBlue, resources.displayMetrics.density, showHex = true
-            )
-        }
-        brandHeader.addView(TextView(this).apply {
-            text = "ELVANO STATION"
-            textSize = 20f
-            letterSpacing = 0.075f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            setTextColor(ElvanoTheme.TextPrimary)
-            includeFontPadding = false
-        })
-        brandHeader.addView(TextView(this).apply {
-            text = "COMPETITIVE GAMING • ADMIN CONTROL CENTER"
-            textSize = 9f
-            letterSpacing = 0.07f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.ElectricBlueGlow)
-            setPadding(0, dp(5), 0, 0)
-            includeFontPadding = false
-        })
-        val liveLine = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
-        }
-        liveLine.addView(View(this).apply {
-            background = rounded(ElvanoTheme.LimeGreen, 999)
-        }, LinearLayout.LayoutParams(dp(7), dp(7)))
-        liveLine.addView(TextView(this).apply {
-            text = "  LIVE MONITORING"
-            textSize = 10f
-            letterSpacing = 0.04f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.LimeGreen)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        liveLine.addView(TextView(this).apply {
-            text = "GESER KE KIRI  ›"
-            textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.TextSecondary)
-        })
-        brandHeader.addView(liveLine)
-        scrollContent.addView(brandHeader, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(12)
-        })
-
-        val metrics = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        metrics.addView(metricCard(
-            "PENDAPATAN HARI INI", rupiah(db.todayIncome()), "income_summary", ElvanoTheme.LimeGreen
-        ), LinearLayout.LayoutParams(0, dp(82), 1f).apply { rightMargin = dp(6) })
-        metrics.addView(metricCard(
-            "SESI BERJALAN", activeUnitCountText(), "active_summary", ElvanoTheme.ElectricBlueGlow
-        ), LinearLayout.LayoutParams(0, dp(82), 1f).apply { leftMargin = dp(6) })
-        scrollContent.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(18)
-        })
-
-        val section = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        section.addView(TextView(this).apply {
-            text = "MONITOR UNIT"
-            textSize = 14f
-            letterSpacing = 0.055f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            setTextColor(ElvanoTheme.TextPrimary)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        section.addView(TextView(this).apply {
-            text = "6 STATION"
-            textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.TextSecondary)
-            setPadding(dp(9), dp(6), dp(9), dp(6))
-            background = rounded(ElvanoTheme.BgAlternative, 8, ElvanoTheme.Border)
-        })
-        scrollContent.addView(section, LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = dp(9)
-        })
-
-        val unitList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        units.forEach { unit ->
-            unitList.addView(buildUnitCard(unit), LinearLayout.LayoutParams(-1, dp(184)).apply {
-                bottomMargin = dp(10)
+        val rows = units.chunked(2)
+        rows.forEachIndexed { rowIndex, rowUnits ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            rowUnits.forEachIndexed { columnIndex, unit ->
+                row.addView(buildUnitCard(unit, compact = true), LinearLayout.LayoutParams(0, -1, 1f).apply {
+                    if (columnIndex == 0) rightMargin = dp(3) else leftMargin = dp(3)
+                })
+            }
+            grid.addView(row, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                if (rowIndex < rows.lastIndex) bottomMargin = dp(6)
             })
         }
-        scrollContent.addView(unitList, LinearLayout.LayoutParams(-1, -2))
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(scrollContent, FrameLayout.LayoutParams(-1, -2))
-            setBackgroundColor(ElvanoTheme.BgPrimary)
-        }
-        return scroll
+        return grid
     }
 
     private fun addNavButton(tab: CashierTab) {
@@ -688,10 +581,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
-        if (activeTab != CashierTab.UNIT) {
-            selectNavTab(CashierTab.UNIT)
-        } else {
-            super.onBackPressed()
+        when (activeTab) {
+            CashierTab.SETTINGS -> selectNavTab(CashierTab.HISTORY)
+            CashierTab.HISTORY -> selectNavTab(CashierTab.UNIT)
+            else -> super.onBackPressed()
         }
     }
 
@@ -712,7 +605,23 @@ class MainActivity : AppCompatActivity() {
             text = "REKAP PEMBAYARAN • PENCARIAN • FILTER"; textSize = 9f; letterSpacing = 0.06f
             typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.ElectricBlueGlow); setPadding(0, dp(4), 0, 0)
         })
-        panel.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val historyHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        historyHeader.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        historyHeader.addView(TextView(this).apply {
+            text = "⚙"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(ElvanoTheme.ElectricBlueGlow)
+            contentDescription = "Pengaturan"
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(10), dp(4), dp(4), dp(4))
+            setOnClickListener { selectNavTab(CashierTab.SETTINGS) }
+        }, LinearLayout.LayoutParams(dp(44), dp(48)))
+        panel.addView(historyHeader, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         panel.addView(TextView(this).apply {
             tag = "income_today"; text = "PENDAPATAN HARI INI\n\${rupiah(db.todayIncome())}"
             textSize = 17f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(ElvanoTheme.LimeGreen)
@@ -1271,11 +1180,11 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun buildUnitCard(unit: UnitState): View {
+    private fun buildUnitCard(unit: UnitState, compact: Boolean = false): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(if (compact) 6 else 10), dp(if (compact) 7 else 10), dp(if (compact) 6 else 10), dp(if (compact) 7 else 10))
             background = HudPanelDrawable(Color.rgb(14, 25, 41), Color.rgb(48, 73, 100), if (unit.isRunning) ElvanoTheme.LimeGreen else ElvanoTheme.ElectricBlueGlow, resources.displayMetrics.density)
             clipToPadding = false
             clipChildren = false
@@ -1283,7 +1192,7 @@ class MainActivity : AppCompatActivity() {
         }
         val title = TextView(this).apply {
             text = "U${unit.id} • ${unit.label}"
-            textSize = 16f
+            textSize = if (compact) 13f else 16f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
             gravity = Gravity.CENTER
@@ -1309,7 +1218,7 @@ class MainActivity : AppCompatActivity() {
         }
         val timer = TextView(this).apply {
             text = "00:00:00"
-            textSize = 26f
+            textSize = if (compact) 20f else 26f
             typeface = Typeface.create("monospace", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
             setTextColor(ElvanoTheme.TextPrimary)
@@ -1319,7 +1228,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(5), 0, dp(5))
         }
         val cost = TextView(this).apply {
-            textSize = 11f
+            textSize = if (compact) 9f else 11f
             gravity = Gravity.CENTER
             setTextColor(ElvanoTheme.LimeGreen)
             includeFontPadding = false
@@ -1343,15 +1252,15 @@ class MainActivity : AppCompatActivity() {
                 else -> showStartDialog(unit)
             }
         }.apply {
-            textSize = 12f
-            minHeight = dp(44); minimumHeight = dp(44)
+            textSize = if (compact) 9f else 12f
+            minHeight = dp(if (compact) 38 else 44); minimumHeight = dp(if (compact) 38 else 44)
             setPadding(dp(5), 0, dp(5), 0)
         }
         val reduce = actionButton("- Waktu", ElvanoTheme.FoxOrange) {
             if (unit.isRunning && unit.mode != "OPEN") showReduceTimeDialog(unit)
         }.apply {
-            textSize = 10f
-            minHeight = dp(44); minimumHeight = dp(44)
+            textSize = if (compact) 8f else 10f
+            minHeight = dp(if (compact) 38 else 44); minimumHeight = dp(if (compact) 38 else 44)
             setPadding(dp(2), 0, dp(2), 0)
         }
         val more = actionButton("⋯", ElvanoTheme.BgAlternative) {
@@ -1362,22 +1271,22 @@ class MainActivity : AppCompatActivity() {
             }
         }.apply {
             textSize = 13f
-            minHeight = dp(44); minimumHeight = dp(44)
+            minHeight = dp(if (compact) 38 else 44); minimumHeight = dp(if (compact) 38 else 44)
             setPadding(dp(4), 0, dp(4), 0)
             isFocusable = false
             isFocusableInTouchMode = false
             background = rounded(ElvanoTheme.BgAlternative, 10, ElvanoTheme.Border)
             backgroundTintList = null
         }
-        actions.addView(control, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
-        actions.addView(reduce, LinearLayout.LayoutParams(0, dp(46), 0.82f).apply { rightMargin = dp(4) })
-        actions.addView(more, LinearLayout.LayoutParams(0, dp(46), 0.32f))
-        card.addView(title, LinearLayout.LayoutParams(-1, dp(26)))
-        card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(16)))
-        card.addView(status, LinearLayout.LayoutParams(-2, dp(22)).apply { topMargin = dp(4) })
+        actions.addView(control, LinearLayout.LayoutParams(0, dp(if (compact) 38 else 46), 1f).apply { rightMargin = dp(3) })
+        actions.addView(reduce, LinearLayout.LayoutParams(0, dp(if (compact) 38 else 46), 0.82f).apply { rightMargin = dp(3) })
+        actions.addView(more, LinearLayout.LayoutParams(0, dp(if (compact) 38 else 46), 0.32f))
+        card.addView(title, LinearLayout.LayoutParams(-1, dp(if (compact) 22 else 26)))
+        card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(if (compact) 12 else 16)))
+        card.addView(status, LinearLayout.LayoutParams(-2, dp(if (compact) 20 else 22)).apply { topMargin = dp(3) })
         card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
-        card.addView(cost, LinearLayout.LayoutParams(-1, dp(18)))
-        card.addView(actions, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        card.addView(cost, LinearLayout.LayoutParams(-1, dp(if (compact) 16 else 18)))
+        card.addView(actions, LinearLayout.LayoutParams(-1, dp(if (compact) 38 else 46)).apply { topMargin = dp(if (compact) 4 else 8) })
         val hdmiControl = actionButton("PINDAH HDMI", ElvanoTheme.BgAlternative) {
             if (!unit.isOnline) {
                 Toast.makeText(this@MainActivity, "TV Unit " + unit.id + " offline", Toast.LENGTH_SHORT).show()
