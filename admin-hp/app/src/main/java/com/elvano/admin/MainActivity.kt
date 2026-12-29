@@ -649,32 +649,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun addNavButton(tab: CashierTab) {
         val item = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            minimumWidth = dp(48)
-            minimumHeight = dp(48)
-            contentDescription = tab.label
-            setPadding(dp(2), dp(3), dp(2), dp(3))
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            isClickable = true; isFocusable = true; minimumWidth = dp(52); minimumHeight = dp(54)
+            contentDescription = tab.label; setPadding(dp(3), dp(5), dp(3), dp(4))
             setOnClickListener { selectNavTab(tab) }
         }
-        val icon = ImageView(this).apply {
-            tag = "nav_icon"
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-        }
-        item.addView(icon, LinearLayout.LayoutParams(dp(25), dp(25)))
+        val icon = ImageView(this).apply { tag = "nav_icon"; scaleType = ImageView.ScaleType.CENTER_INSIDE }
+        item.addView(icon, LinearLayout.LayoutParams(dp(23), dp(23)))
         val label = TextView(this).apply {
-            tag = "nav_label"
-            text = tab.label
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            maxLines = 1
-            isSingleLine = true
+            tag = "nav_label"; text = tab.label.uppercase(Locale("id", "ID")); textSize = 9f
+            letterSpacing = 0.035f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            includeFontPadding = false; maxLines = 1; isSingleLine = true
         }
-        item.addView(label, LinearLayout.LayoutParams(-1, dp(17)))
+        item.addView(label, LinearLayout.LayoutParams(-1, dp(18)).apply { topMargin = dp(3) })
         navBar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         navButtons[tab] = item
     }
@@ -710,62 +697,64 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildHistoryTab(): View {
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(8))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(10))
             setBackgroundColor(ElvanoTheme.BgPrimary)
         }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(15), dp(16), dp(14))
+            background = HudPanelDrawable(Color.rgb(13, 27, 45), Color.rgb(43, 77, 112), ElvanoTheme.ElectricBlue, resources.displayMetrics.density, showHex = true)
+        }
+        heading.addView(TextView(this).apply {
+            text = "RIWAYAT TRANSAKSI"; textSize = 18f; letterSpacing = 0.045f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(ElvanoTheme.TextPrimary)
+        })
+        heading.addView(TextView(this).apply {
+            text = "REKAP PEMBAYARAN • PENCARIAN • FILTER"; textSize = 9f; letterSpacing = 0.06f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.ElectricBlueGlow); setPadding(0, dp(4), 0, 0)
+        })
+        panel.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         panel.addView(TextView(this).apply {
-            tag = "income_today"
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.LimeGreen)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(ElvanoTheme.BgSecondary, 12, ElvanoTheme.Border)
+            tag = "income_today"; text = "PENDAPATAN HARI INI\n\${rupiah(db.todayIncome())}"
+            textSize = 17f; typeface = Typeface.create("sans-serif", Typeface.BOLD); setTextColor(ElvanoTheme.LimeGreen)
+            setPadding(dp(15), dp(12), dp(15), dp(12)); background = rounded(ElvanoTheme.BgSecondary, 14, ElvanoTheme.Border)
         }, LinearLayout.LayoutParams(-1, -2))
         val search = EditText(this).apply {
-            tag = "history_search"
-            hint = "Cari nama, unit, konsol, nominal…"
-            setSingleLine(true)
-            textSize = 14f
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            setTextColor(ElvanoTheme.TextPrimary)
-            setHintTextColor(ElvanoTheme.TextMuted)
-            setPadding(dp(12), 0, dp(12), 0)
-            background = rounded(ElvanoTheme.BgSecondary, 12, ElvanoTheme.Border)
+            tag = "history_search"; hint = "Cari nama, unit, konsol, nominal…"; setSingleLine(true)
+            textSize = 14f; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            setTextColor(ElvanoTheme.TextPrimary); setHintTextColor(ElvanoTheme.TextMuted)
+            setPadding(dp(14), 0, dp(14), 0); background = rounded(ElvanoTheme.BgSecondary, 12, ElvanoTheme.Border)
         }
-        panel.addView(search, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        panel.addView(search, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
+        panel.addView(sectionTitle("PERIODE TRANSAKSI"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
         val periodRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Hari Ini", "Kemarin", "Semua").forEachIndexed { idx, label ->
             periodRow.addView(actionButton(label, if (historyPeriod == idx) ElvanoTheme.ElectricBlue else ElvanoTheme.BgSecondary) {
                 historyPeriod = idx; resetHistoryList()
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(5) })
         }
-        panel.addView(periodRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        panel.addView(periodRow, LinearLayout.LayoutParams(-1, -2))
+        panel.addView(sectionTitle("JENIS UNIT"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val typeScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val typeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Semua", "PS3", "PS4", "Steam Deck").forEach { type ->
             typeRow.addView(actionButton(type, if (historyType == type) ElvanoTheme.LimeGreen else ElvanoTheme.BgSecondary) {
                 historyType = type; resetHistoryList()
-            }.apply {
-                setTextColor(if (historyType == type) ElvanoTheme.OnAccent else Color.WHITE)
-                textSize = 11f
-            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(3) })
+            }.apply { setTextColor(if (historyType == type) ElvanoTheme.OnAccent else ElvanoTheme.TextPrimary); textSize = 11f },
+                LinearLayout.LayoutParams(-2, dp(40)).apply { rightMargin = dp(6) })
         }
-        panel.addView(typeRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        typeScroll.addView(typeRow)
+        panel.addView(typeScroll, LinearLayout.LayoutParams(-1, dp(42)))
         historyAdapter = HistoryAdapter()
         val recycler = RecyclerView(this).apply {
-            tag = "transaction_recycler"
-            layoutManager = LinearLayoutManager(this@MainActivity)
-            adapter = historyAdapter
-            itemAnimator = null
-            overScrollMode = View.OVER_SCROLL_NEVER
+            tag = "transaction_recycler"; layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = historyAdapter; itemAnimator = null; overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false; setPadding(0, dp(8), 0, dp(8))
         }
-        panel.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
+        panel.addView(recycler, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4) })
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                historyQuery = s?.toString().orEmpty()
-                panel.removeCallbacks(historySearchRunnable)
-                panel.postDelayed(historySearchRunnable, 250L)
+                historyQuery = s?.toString().orEmpty(); panel.removeCallbacks(historySearchRunnable); panel.postDelayed(historySearchRunnable, 250L)
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
@@ -777,6 +766,7 @@ class MainActivity : AppCompatActivity() {
         })
         return panel
     }
+
     private val historySearchRunnable = Runnable { resetHistoryList() }
 
     private fun resetHistoryList() {
@@ -812,77 +802,73 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildSettingsTab(): View {
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(Color.rgb(8, 11, 18))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(18))
+            setBackgroundColor(ElvanoTheme.BgPrimary)
         }
-        fun section(title: String) {
-            panel.addView(TextView(this).apply {
-                text = title
-                textSize = 10f
-                letterSpacing = 0.12f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(ElvanoTheme.LimeGreen)
-                setPadding(dp(4), dp(15), 0, dp(8))
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = HudPanelDrawable(Color.rgb(13, 27, 45), Color.rgb(43, 77, 112), ElvanoTheme.ElectricBlue, resources.displayMetrics.density, showHex = true)
+        }
+        hero.addView(TextView(this).apply {
+            text = "CONTROL CENTER"; textSize = 19f; letterSpacing = 0.06f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(ElvanoTheme.TextPrimary)
+        })
+        hero.addView(TextView(this).apply {
+            text = "KONFIGURASI ELVANO STATION"; textSize = 9f; letterSpacing = 0.08f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.ElectricBlueGlow); setPadding(0, dp(5), 0, 0)
+        })
+        panel.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        fun section(title: String, subtitle: String) {
+            val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(2), dp(13), dp(2), dp(7)) }
+            block.addView(TextView(this).apply {
+                text = title; textSize = 11f; letterSpacing = 0.09f
+                typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(ElvanoTheme.LimeGreen)
             })
+            block.addView(TextView(this).apply {
+                text = subtitle; textSize = 10f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(3), 0, 0)
+            })
+            panel.addView(block)
         }
-        fun row(title: String, subtitle: String, action: () -> Unit) {
+        fun row(title: String, subtitle: String, index: String, action: () -> Unit) {
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(15), dp(12), dp(12), dp(12))
-                minimumHeight = dp(66)
-                background = HudPanelDrawable(Color.rgb(16, 27, 43), Color.rgb(48, 73, 100),
-                    Color.rgb(8, 102, 255), resources.displayMetrics.density)
-                isClickable = true
-                isFocusable = true
-                isFocusableInTouchMode = false
-                setOnClickListener { action() }
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(13), dp(12), dp(11), dp(12)); minimumHeight = dp(70)
+                background = rounded(ElvanoTheme.BgSecondary, 13, ElvanoTheme.Border)
+                isClickable = true; isFocusable = true; setOnClickListener { action() }
             }
-            val copy = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
+            card.addView(TextView(this).apply {
+                text = index; textSize = 10f; typeface = Typeface.create("monospace", Typeface.BOLD)
+                gravity = Gravity.CENTER; setTextColor(ElvanoTheme.ElectricBlueGlow)
+                background = rounded(Color.rgb(16, 39, 65), 9, Color.rgb(40, 83, 128))
+            }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(11) })
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
             copy.addView(TextView(this).apply {
-                text = title
-                textSize = 12f
-                letterSpacing = 0.025f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                text = title; textSize = 12f; letterSpacing = 0.02f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.TextPrimary)
             })
             copy.addView(TextView(this).apply {
-                text = subtitle
-                textSize = 10f
-                setTextColor(ElvanoTheme.TextSecondary)
-                setPadding(0, dp(4), 0, 0)
+                text = subtitle; textSize = 10f; setTextColor(ElvanoTheme.TextSecondary); setPadding(0, dp(4), 0, 0)
             })
             card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(TextView(this).apply {
-                text = "›"
-                textSize = 25f
-                typeface = Typeface.DEFAULT
-                gravity = Gravity.CENTER
-                setTextColor(ElvanoTheme.ElectricBlueGlow)
-            }, LinearLayout.LayoutParams(dp(24), -1))
-            panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = dp(9)
-                leftMargin = dp(2)
-                rightMargin = dp(2)
-            })
+                text = "›"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(ElvanoTheme.ElectricBlueGlow)
+            }, LinearLayout.LayoutParams(dp(22), -1))
+            panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        section("UMUM & ADMIN HP")
-        row("TARIF PER JAM", "Tarif per unit • disinkronkan ke TV", ::showHourlyRateEditor)
-        row("PIN KASIR", "Ubah keamanan akses aplikasi kasir", ::changePinDialog)
-        row("BACKUP & PEMULIHAN CLOUD", "Simpan dan pulihkan riwayat serta pengaturan bisnis", ::showCloudBackupDialog)
-        section("HUD OVERLAY TV")
-        row("KUSTOMISASI HUD TIMER", "Atur ukuran HUD dan margin aman horizontal / vertikal", ::showHudTimerSettingsDialog)
-        section("LAYAR TV / UNIT")
-        row("BRANDING LAYAR TV", "Logo dan maskot standby / waktu habis", ::showBrandingStudioDialog)
-        row("SCAN QR PAIRING TV", "Pindai QR dari layar KONFIGURASI PERANGKAT", ::startQrPairingScan)
-        row("PAIRING IP", "Alamat TV Client • WebSocket port 8080", ::showTvConnectionsDialog)
-        return ScrollView(this).apply { isFillViewport = true; addView(panel) }
+        section("BILLING & KEAMANAN", "Pengaturan operasional kasir dan data bisnis")
+        row("TARIF PER JAM", "Tarif setiap unit • otomatis dikirim ke TV", "01", ::showHourlyRateEditor)
+        row("PIN KASIR", "Ubah keamanan akses aplikasi Admin", "02", ::changePinDialog)
+        row("BACKUP & PEMULIHAN CLOUD", "Simpan atau pulihkan riwayat dan konfigurasi", "03", ::showCloudBackupDialog)
+        section("TAMPILAN HUD TV", "Atur informasi sesi yang terlihat di layar pelanggan")
+        row("KUSTOMISASI HUD TIMER", "Ukuran timer dan margin aman 20 dp", "04", ::showHudTimerSettingsDialog)
+        section("PERANGKAT & IDENTITAS", "Kelola koneksi dan tampilan TV Client")
+        row("BRANDING LAYAR TV", "Logo dan maskot standby / waktu habis", "05", ::showBrandingStudioDialog)
+        row("SCAN QR PAIRING TV", "Hubungkan TV Client melalui QR pairing", "06", ::startQrPairingScan)
+        row("PAIRING IP", "Kelola alamat TV Client • WebSocket 8080", "07", ::showTvConnectionsDialog)
+        return ScrollView(this).apply {
+            isFillViewport = true; clipToPadding = false; overScrollMode = View.OVER_SCROLL_NEVER
+            addView(panel, FrameLayout.LayoutParams(-1, -2))
+        }
     }
-
 
     private fun scheduleCloudBackup() {
         handler.removeCallbacks(cloudAutoBackupRunnable)
@@ -1025,22 +1011,47 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildPackageTab(): View {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(8, 11, 18))
-            addView(TextView(this@MainActivity).apply {
-                text = "PAKET / F&B"
-                textSize = 18f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(183, 255, 0))
-            })
-            addView(TextView(this@MainActivity).apply {
-                text = "Fitur pesanan snack dan paket akan tersedia di sini."
-                textSize = 12f
-                setTextColor(ElvanoTheme.TextSecondary)
-            })
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.TOP
+            setPadding(dp(16), dp(14), dp(16), dp(18)); setBackgroundColor(ElvanoTheme.BgPrimary)
         }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(20))
+            background = HudPanelDrawable(Color.rgb(13, 27, 45), Color.rgb(43, 77, 112), ElvanoTheme.FoxOrange, resources.displayMetrics.density, showHex = true)
+        }
+        hero.addView(TextView(this).apply {
+            text = "STATION EXTRAS"; textSize = 10f; letterSpacing = 0.13f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.FoxOrange)
+        })
+        hero.addView(TextView(this).apply {
+            text = "PAKET & F&B"; textSize = 23f; letterSpacing = 0.04f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(ElvanoTheme.TextPrimary)
+            setPadding(0, dp(7), 0, dp(4))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Kelola layanan tambahan untuk pengalaman bermain yang lebih lengkap."
+            textSize = 11f; setTextColor(ElvanoTheme.TextSecondary)
+        })
+        panel.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+        val status = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(20), dp(28), dp(20), dp(28)); background = rounded(ElvanoTheme.BgSecondary, 16, ElvanoTheme.Border)
+        }
+        status.addView(TextView(this).apply {
+            text = "COMING SOON"; textSize = 10f; letterSpacing = 0.12f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(ElvanoTheme.FoxOrange)
+        })
+        status.addView(TextView(this).apply {
+            text = "Pusat Paket & F&B"; textSize = 17f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD); setTextColor(ElvanoTheme.TextPrimary)
+            setPadding(0, dp(8), 0, dp(5))
+        })
+        status.addView(TextView(this).apply {
+            text = "Area ini disiapkan untuk katalog snack, minuman, paket bermain, dan pencatatan pesanan. Fitur transaksi yang belum tersedia tidak ditampilkan sebagai tombol aktif."
+            textSize = 11f; gravity = Gravity.CENTER; setTextColor(ElvanoTheme.TextSecondary)
+        })
+        panel.addView(status, LinearLayout.LayoutParams(-1, -2))
+        return ScrollView(this).apply { isFillViewport = true; addView(panel) }
     }
 
     private fun showHourlyRateEditor() {
