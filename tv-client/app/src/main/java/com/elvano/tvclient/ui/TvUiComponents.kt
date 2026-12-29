@@ -70,15 +70,17 @@ object TvUiComponents {
         consoleType: String, timeText: String, costText: String, status: String,
         paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = "",
         remainingSeconds: Long = 0L, totalSeconds: Long = 0L, sessionState: String = "RUNNING"): View {
-        val factor = (config.timerScalePercent.coerceIn(60, 140) / 100f) *
+        val factor = (config.timerScalePercent.coerceIn(60, 110) / 100f) *
             (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f)
+        val widthFactor = (config.timerWidthPercent.coerceIn(65, 110) / 100f) * (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f)
         val dp = { value: Int -> (dpToPx(context, value) * factor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
+        val dpWidth = { value: Int -> (dpToPx(context, value) * widthFactor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
         val state = hudState(paused, remainingSeconds, sessionState, openBilling)
         val panel = FrameLayout(context).apply {
-            minimumWidth = dp(180)
+            minimumWidth = dpWidth(180)
             minimumHeight = dp(90)
             background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.TRANSPARENT) }
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dpWidth(14), dp(10), dpWidth(14), dp(10))
             elevation = dp(4).toFloat()
             clipChildren = false
             clipToPadding = false
@@ -128,8 +130,8 @@ object TvUiComponents {
             visibility = if (totalSeconds > 0L && !openBilling) View.VISIBLE else View.GONE
         }
         panel.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply {
-            leftMargin = dp(12)
-            rightMargin = dp(12)
+            leftMargin = dpWidth(12)
+            rightMargin = dpWidth(12)
             bottomMargin = dp(5)
         })
         // Width and height are already scaled together by the shared factor above.
