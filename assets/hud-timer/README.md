@@ -1,12 +1,12 @@
 # Elvano Station — HUD Timer Assets
 
-Kumpulan aset overlay HUD timer transparan (format PNG RGBA, rasio aspek 2:1)
+Kumpulan aset overlay HUD timer transparan (format PNG RGBA, rasio aspek 2.5:1)
 untuk sistem manajemen sesi Elvano Station. Semua file diurutkan dengan prefix
 `01`–`06` mengikuti alur siklus sesi.
 
 ## Spesifikasi File
 - Format: `.png` (lossless, mendukung transparansi penuh / alpha channel)
-- Rasio aspek: `2:1` (landscape)
+- Rasio aspek: `2.5:1` (landscape)
 - Slot timer: Area kosong di dalam frame disediakan untuk teks angka hitung mundur dinamis
 
 ## Asset Mapping
