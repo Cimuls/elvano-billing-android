@@ -95,7 +95,8 @@ object TvUiComponents {
         // Give the HUD asset an explicit 2:1 measured size. A MATCH_PARENT child
         // inside a WRAP_CONTENT WindowManager overlay can otherwise inherit the
         // display's available bounds and stretch the PNG across the entire TV screen.
-        panel.addView(assetLayer, FrameLayout.LayoutParams(dp(300), dp(150), Gravity.CENTER))
+        // Match the updated 600x233 PNG artwork at an exact 250dp width.
+        panel.addView(assetLayer, FrameLayout.LayoutParams(dp(250), dp(105), Gravity.CENTER))
         val timer = label(context, if (config.showRemainingTime) timeText else "—",
             27f * factor, if (paused) ElvanoTheme.TextSecondary else Color.WHITE, true).apply {
             tag = "tv_timer"
@@ -105,12 +106,12 @@ object TvUiComponents {
             includeFontPadding = false
             setSingleLine(true)
         }
-        // Keep the countdown within the visual timer window of the 2:1 PNG.
-        // A bounded label avoids stretching across the whole HUD and places it
-        // slightly right of center to match the artwork's intended text area.
-        panel.addView(timer, FrameLayout.LayoutParams(dp(230), dp(54), Gravity.CENTER).apply {
-            leftMargin = dp(20)
-            topMargin = dp(-8)
+        // Fit the countdown inside the shorter 600x233 HUD artwork.
+        // Keep a compact text region, centered vertically and nudged right.
+        timer.textSize = 24f * factor
+        panel.addView(timer, FrameLayout.LayoutParams(dp(190), dp(42), Gravity.CENTER).apply {
+            leftMargin = dp(24)
+            topMargin = dp(-1)
         })
         // Keep legacy service handles available without rendering extra HUD content.
         panel.addView(TextView(context).apply {
@@ -134,9 +135,7 @@ object TvUiComponents {
             progressBackgroundTintList = ColorStateList.valueOf(0x553A465A)
             visibility = if (totalSeconds > 0L && !openBilling) View.VISIBLE else View.GONE
         }
-        panel.addView(progress, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply {
-            leftMargin = dp(12)
-            rightMargin = dp(12)
+        panel.addView(progress, FrameLayout.LayoutParams(dp(210), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = dp(5)
         })
         // Width and height are already scaled together by the shared factor above.
