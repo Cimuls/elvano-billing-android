@@ -1062,7 +1062,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 applicationContext, config, "UNIT $currentUnitId", consoleType, timeText, currentCostText(), status,
                 paused = sessionStatus == "PAUSED",
                 openBilling = sessionMode == "OPEN",
-                endTimeText = endTimeText
+                endTimeText = endTimeText,
+                remainingSeconds = remainingSec,
+                totalSeconds = sessionTotalSec,
+                sessionState = sessionStatus
             )
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -1096,7 +1099,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
         TvUiComponents.updateOverlayCard(view, config, "UNIT $currentUnitId", consoleType, timeText,
             currentCostText(), status, paused = sessionStatus == "PAUSED",
-            openBilling = sessionMode == "OPEN", endTimeText = endTimeText)
+            openBilling = sessionMode == "OPEN", endTimeText = endTimeText,
+            remainingSeconds = remainingSec, totalSeconds = sessionTotalSec, sessionState = sessionStatus)
         // Keep the horizontal resize anchored to the configured screen edge, not the center.
         view.post {
             if (view.isAttachedToWindow) {
