@@ -2778,6 +2778,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHudTimerSettingsDialog() {
         val prefs = getSharedPreferences("hud_timer_settings", MODE_PRIVATE)
+        // One-time migration: old installations may have a 100–150% HUD saved.
+        // Start them compact once, while keeping later user-selected sizes intact.
+        if (!prefs.contains("timer_width_percent")) {
+            prefs.edit()
+                .putInt("timer_scale_percent", prefs.getInt("timer_scale_percent", 85).coerceIn(60, 85))
+                .putInt("timer_width_percent", 85)
+                .apply()
+        }
         val panel = settingsPanel()
         val scale = prefs.getInt("timer_scale_percent", 85).coerceIn(60, 110)
         val horizontal = prefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 100)
