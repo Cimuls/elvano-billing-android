@@ -38,88 +38,91 @@ object TvUiComponents {
             openBilling -> ElvanoTheme.ElectricBlue
             else -> ElvanoTheme.LimeGreen
         }
-        val subtitle = when {
-            paused -> "Waktu jeda"
-            warning -> "Tambah waktu"
-            openBilling -> "Waktu jalan"
-            else -> endTimeText.ifBlank { "Waktu tersisa" }
-        }
-        val compactUnit = when {
-            paused -> unitLabel.replace("UNIT ", "U") + " • JEDA"
-            warning -> unitLabel.replace("UNIT ", "U") + " • HAMPIR HABIS"
-            openBilling -> unitLabel.replace("UNIT ", "U") + " • OPEN"
-            else -> unitLabel.replace("UNIT ", "U") + " • PAKET"
-        }
-        val userScale = config.timerScalePercent.coerceIn(70, 150) / 100f
-        // Scale down on lower-resolution TVs while preserving the Admin-selected size.
-        val resolutionScale = (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.78f, 1f)
-        val hudScale = userScale * resolutionScale
-        val dp = { value: Int -> (dpToPx(context, value) * hudScale).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
+        val scale = config.timerScalePercent.coerceIn(70, 150) / 100f
+        val densityScale = (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f)
+        val factor = scale * densityScale
+        val dp = { value: Int -> (dpToPx(context, value) * factor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
+        val opacity = config.bgOpacityPercent.coerceIn(35, 100) * 255 / 100
         val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(9), dp(13), dp(9))
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF0B1730.toInt())
+                setColor(Color.argb(opacity, 8, 14, 27))
+                cornerRadius = dp(13).toFloat()
             }
-            elevation = dp(3).toFloat()
-            setLayerType(View.LAYER_TYPE_NONE, null)
+            elevation = dp(7).toFloat()
             clipChildren = false
             clipToPadding = false
+            tag = "tv_hud_panel"
         }
-        val accentStrip = View(context).apply {
-            tag = "tv_accent_strip"
-            setBackgroundColor(accent)
+        val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(View(context).apply { tag = "tv_accent_strip"; setBackgroundColor(accent) },
+            LinearLayout.LayoutParams(dp(3), dp(25)).apply { rightMargin = dp(8) })
+        val unit = label(context, if (config.showUnitName) unitLabel.replace("UNIT ", "UNIT ") else config.brandName, 10f * factor, Color.WHITE, true).apply {
+            tag = "tv_header"; maxLines = 1; setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END
+            letterSpacing = 0.045f
         }
-        panel.addView(accentStrip, LinearLayout.LayoutParams(dp(3), dp(29)).apply {
-            rightMargin = dp(6)
-        })
-        val copy = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
+        top.addView(unit, LinearLayout.LayoutParams(0, dp(18), 1f))
+        val console = label(context, if (config.showConsoleType) consoleType.uppercase(Locale.US) else "", 8f * factor, ElvanoTheme.ElectricBlueGlow, true).apply {
+            tag = "tv_console"; gravity = Gravity.CENTER; maxLines = 1
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0x222D82E8); cornerRadius = dp(5).toFloat()
+            }
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
-        copy.addView(label(context, compactUnit, 9.5f * hudScale, Color.WHITE, true).apply {
-            tag = "tv_header"
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            maxLines = 1
-            includeFontPadding = false
-            setSingleLine(true)
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(dp(84), dp(13)))
-        copy.addView(label(context, subtitle, 8.5f * hudScale,
-            if (warning) ElvanoTheme.FoxOrangeLight else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt()).apply {
-            tag = "tv_status"
-            maxLines = 1
-            setSingleLine(true)
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            includeFontPadding = false
-        }, LinearLayout.LayoutParams(dp(84), dp(12)))
-        panel.addView(copy, LinearLayout.LayoutParams(dp(84), -2).apply { rightMargin = dp(3) })
-        panel.addView(View(context).apply { setBackgroundColor(0xFF252D3A.toInt()) },
-            LinearLayout.LayoutParams(dp(1), dp(24)).apply { rightMargin = dp(6) })
-        // Timer and surrounding card share one adaptive scale to prevent clipping on smaller TVs.
-        val timer = label(context, timeText, 20f * hudScale,
-            if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
-            tag = "tv_timer"
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        top.addView(console, LinearLayout.LayoutParams(-2, dp(22)))
+        panel.addView(top, LinearLayout.LayoutParams(-1, dp(26)))
+        val timerRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val timer = label(context, if (config.showRemainingTime) timeText else "—", 29f * factor,
+            if (paused) ElvanoTheme.TextSecondary else if (warning) ElvanoTheme.FoxOrange else Color.WHITE, true).apply {
+            tag = "tv_timer"; typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
-            includeFontPadding = false
-            gravity = Gravity.CENTER
-            setSingleLine(true)
+            gravity = Gravity.CENTER_VERTICAL; includeFontPadding = false; setSingleLine(true)
         }
-        panel.addView(timer, LinearLayout.LayoutParams(
-            dp((94f).toInt().coerceAtLeast(66)),
-            dp((32f).toInt().coerceAtLeast(22))
-        ))
+        timerRow.addView(timer, LinearLayout.LayoutParams(0, dp(39), 1f))
+        val statusText = when {
+            paused -> "JEDA"
+            warning -> "SEGERA HABIS"
+            openBilling -> "OPEN"
+            else -> "AKTIF"
+        }
+        val statusPill = label(context, statusText, 8f * factor, accent, true).apply {
+            tag = "tv_status"; gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(32, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                setStroke(dp(1), Color.argb(130, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                cornerRadius = dp(5).toFloat()
+            }
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+        }
+        timerRow.addView(statusPill, LinearLayout.LayoutParams(-2, dp(25)).apply { leftMargin = dp(7) })
+        panel.addView(timerRow, LinearLayout.LayoutParams(-1, dp(41)))
+        val divider = View(context).apply { setBackgroundColor(0x5537475D) }
+        panel.addView(divider, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(5) })
+        val bottom = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bottom.addView(label(context, when {
+            paused -> "WAKTU DIJEDA"
+            warning -> "HUBUNGI KASIR"
+            openBilling -> "DURASI BERJALAN"
+            else -> endTimeText.ifBlank { "WAKTU TERSISA" }
+        }, 8f * factor, ElvanoTheme.TextSecondary, true).apply {
+            tag = "tv_end_time"; maxLines = 1; setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, dp(15), 1f))
+        val cost = label(context, if (config.showRunningCost) costText else "", 10f * factor, ElvanoTheme.LimeGreen, true).apply {
+            tag = "tv_cost"; gravity = Gravity.END; maxLines = 1; setSingleLine(true)
+        }
+        bottom.addView(cost, LinearLayout.LayoutParams(-2, dp(17)))
+        panel.addView(bottom, LinearLayout.LayoutParams(-1, dp(18)))
         panel.foreground = TimerHudBorderDrawable(context, accent)
-        panel.tag = "tv_hud_panel"
         panel.setLayerType(View.LAYER_TYPE_NONE, null)
         return panel
     }
 
+
+
     /** Update the one persistent HUD tree; never replace its TextViews during a phase change. */
-    fun updateOverlayCard(view: View, unitLabel: String, timeText: String, status: String,
-                          paused: Boolean, openBilling: Boolean, endTimeText: String) {
+    fun updateOverlayCard(view: View, unitLabel: String, consoleType: String, timeText: String,
+        costText: String, status: String, paused: Boolean, openBilling: Boolean, endTimeText: String) {
         val warning = status == "WARNING"
         val accent = when {
             paused -> ElvanoTheme.ElectricBlue
@@ -127,30 +130,39 @@ object TvUiComponents {
             openBilling -> ElvanoTheme.ElectricBlue
             else -> ElvanoTheme.LimeGreen
         }
-        val header = view.findViewWithTag<TextView>("tv_header")
-        val subtitle = view.findViewWithTag<TextView>("tv_status")
-        val timer = view.findViewWithTag<TextView>("tv_timer")
-        val strip = view.findViewWithTag<View>("tv_accent_strip")
-        header?.text = when {
-            paused -> unitLabel.replace("UNIT ", "U") + " • JEDA"
-            warning -> unitLabel.replace("UNIT ", "U") + " • HAMPIR HABIS"
-            openBilling -> unitLabel.replace("UNIT ", "U") + " • OPEN"
-            else -> unitLabel.replace("UNIT ", "U") + " • PAKET"
+        view.findViewWithTag<TextView>("tv_header")?.text = unitLabel
+        view.findViewWithTag<TextView>("tv_console")?.text = consoleType.uppercase(Locale.US)
+        view.findViewWithTag<TextView>("tv_timer")?.apply {
+            text = timeText
+            setTextColor(if (paused) ElvanoTheme.TextSecondary else if (warning) ElvanoTheme.FoxOrange else Color.WHITE)
         }
-        subtitle?.text = when {
-            paused -> "Waktu jeda"
-            warning -> "Tambah waktu"
-            openBilling -> "Waktu jalan"
-            else -> endTimeText.ifBlank { "Waktu tersisa" }
+        view.findViewWithTag<TextView>("tv_status")?.apply {
+            text = when {
+                paused -> "JEDA"
+                warning -> "SEGERA HABIS"
+                openBilling -> "OPEN"
+                else -> "AKTIF"
+            }
+            setTextColor(accent)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(32, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                setStroke(dpToPx(context, 1), Color.argb(130, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                cornerRadius = dpToPx(context, 5).toFloat()
+            }
         }
-        subtitle?.setTextColor(if (warning) ElvanoTheme.FoxOrangeLight else if (paused) 0xFF94A3B8.toInt() else 0xFFCBD5E1.toInt())
-        timer?.text = timeText
-        timer?.setTextColor(if (paused) 0xFF94A3B8.toInt() else if (warning) ElvanoTheme.FoxOrange else Color.WHITE)
-        strip?.setBackgroundColor(accent)
+        view.findViewWithTag<TextView>("tv_end_time")?.text = when {
+            paused -> "WAKTU DIJEDA"
+            warning -> "HUBUNGI KASIR"
+            openBilling -> "DURASI BERJALAN"
+            else -> endTimeText.ifBlank { "WAKTU TERSISA" }
+        }
+        view.findViewWithTag<TextView>("tv_cost")?.text = costText
+        view.findViewWithTag<View>("tv_accent_strip")?.setBackgroundColor(accent)
         (view as? LinearLayout)?.foreground = TimerHudBorderDrawable(view.context, accent)
         view.setLayerType(View.LAYER_TYPE_NONE, null)
-        listOf(header, subtitle, timer).forEach { it?.setLayerType(View.LAYER_TYPE_NONE, null) }
     }
+
+
 
     private class TimerHudBorderDrawable(context: Context, accent: Int) : Drawable() {
         private val density = context.resources.displayMetrics.density
@@ -210,57 +222,52 @@ object TvUiComponents {
      * BillingOverlayService; this function only renders the supplied current state.
      */
     fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
-        val density = context.resources.displayMetrics.density
-        val dp = { value: Int -> (value * density).toInt() }
-        val console = when (unitId) {
-            in 1..4 -> "PS3"
-            5 -> "PS4"
-            6 -> "STEAM DECK"
-            else -> "GAMING"
-        }
+        val dp = { value: Int -> dpToPx(context, value) }
+        val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
         val root = FrameLayout(context).apply {
-            setBackgroundColor(0xFF060A13.toInt())
+            setBackgroundColor(0xFF070B13.toInt())
             clipChildren = true
             clipToPadding = true
         }
+        val customBackground = bitmapFromBase64(config.standbyBackgroundBase64)
+        val background = ImageView(context).apply {
+            if (customBackground != null) setImageBitmap(customBackground)
+            else setImageResource(R.drawable.bg_elvano_standby)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Latar standby Elvano Station"
+        }
+        root.addView(background, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(context).apply {
+            setBackgroundColor(0x66060A13)
+        }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(HexGridBackdrop(context).apply { alpha = 0.26f }, FrameLayout.LayoutParams(-1, -1))
 
-        // Use a text-free procedural background: screen_standby artwork already contains
-        // headlines and status labels, so placing app-rendered text over it causes duplication.
-        root.addView(StandbyHudBackdrop(context), FrameLayout.LayoutParams(-1, -1))
-        root.addView(HexGridBackdrop(context), FrameLayout.LayoutParams(-1, -1))
-
-        val content = LinearLayout(context).apply {
+        val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(56), dp(34), dp(56), dp(30))
+            setPadding(dp(58), dp(34), dp(58), dp(30))
             clipChildren = false
             clipToPadding = false
         }
-
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val logoBitmap = bitmapFromBase64(config.brandLogoBase64)
         val logoId = context.resources.getIdentifier("wordmark_elvano", "drawable", context.packageName)
-            .takeIf { it != 0 }
-            ?: context.resources.getIdentifier("elvano_logo_header", "drawable", context.packageName)
+            .takeIf { it != 0 } ?: context.resources.getIdentifier("elvano_logo_header", "drawable", context.packageName)
         val logo = ImageView(context).apply {
             if (logoBitmap != null) setImageBitmap(logoBitmap)
             else if (logoId != 0) setImageResource(logoId)
-            else contentDescription = "ELVANO STATION"
+            else contentDescription = config.brandName
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Logo Elvano Station"
+            contentDescription = config.brandName
         }
-        header.addView(logo, LinearLayout.LayoutParams(dp(218), dp(66)))
+        header.addView(logo, LinearLayout.LayoutParams(dp(220), dp(66)))
         header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        val unitPill = label(context, "U$unitId  •  $console", 16f, Color.WHITE, true).apply {
-            background = CutCornerDrawable(0xE6101624.toInt(), 0xFF1E88FF.toInt(), dp(10), dp(1))
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            letterSpacing = 0.035f
-        }
-        header.addView(unitPill, LinearLayout.LayoutParams(-2, -2))
-        content.addView(header, LinearLayout.LayoutParams(-1, dp(72)))
+        header.addView(label(context, "UNIT $unitId  /  $console", 15f, Color.WHITE, true).apply {
+            background = CutCornerDrawable(0xE6101624.toInt(), ElvanoTheme.ElectricBlue, dp(10), dp(1))
+            setPadding(dp(17), dp(10), dp(17), dp(10))
+            letterSpacing = 0.045f
+        })
+        page.addView(header, LinearLayout.LayoutParams(-1, dp(74)))
 
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -271,84 +278,56 @@ object TvUiComponents {
         val copy = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(12), dp(10), dp(10))
+            setPadding(dp(4), dp(10), dp(12), dp(10))
             clipChildren = false
         }
-        val headline = label(context, "SIAP BERMAIN", 64f, Color.WHITE, true).apply {
+        copy.addView(label(context, "ELVANO STATION", 12f, ElvanoTheme.ElectricBlueGlow, true).apply {
+            letterSpacing = 0.19f
+        })
+        copy.addView(label(context, config.standbyMessage.ifBlank { "SIAP BERMAIN" }, 58f, Color.WHITE, true).apply {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             letterSpacing = -0.025f
             maxLines = 1
             includeFontPadding = false
-            setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x331E88FF)
-        }
-        copy.addView(headline, LinearLayout.LayoutParams(-1, -2))
-        copy.addView(label(context, "Hubungi kasir untuk memulai sesi bermain", 20f, 0xFFA8B3C5.toInt()).apply {
-            setPadding(0, dp(12), 0, dp(24))
+            setShadowLayer(dp(8).toFloat(), 0f, 0f, 0x553C91FF)
+            setPadding(0, dp(8), 0, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
+        copy.addView(label(context, config.idleMessage.ifBlank { "Hubungi kasir untuk memulai sesi bermain." }, 18f, 0xFFD2D9E5.toInt()).apply {
+            setPadding(0, dp(12), 0, dp(20))
             maxLines = 2
         }, LinearLayout.LayoutParams(-1, -2))
 
-        val statusPill = LinearLayout(context).apply {
+        val stateCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = CutCornerDrawable(0xE00E1624.toInt(), 0xFF1E88FF.toInt(), dp(12), dp(2))
-            setPadding(dp(17), dp(12), dp(22), dp(12))
+            background = CutCornerDrawable(0xE00C1728.toInt(),
+                if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange, dp(11), dp(2))
+            setPadding(dp(16), dp(11), dp(20), dp(11))
         }
-        statusPill.addView(View(context).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xFF1E88FF.toInt())
-            }
-        }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(11) })
-        statusPill.addView(label(context, "MENUNGGU SESI", 17f, Color.WHITE, true).apply {
-            letterSpacing = 0.045f
+        stateCard.addView(StandbyPulseDot(context, connected), LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(11) })
+        stateCard.addView(label(context, if (connected) "TERHUBUNG • SIAP MENERIMA SESI" else "MENUNGGU KONEKSI ADMIN",
+            13f, Color.WHITE, true).apply { letterSpacing = 0.035f })
+        copy.addView(stateCard, LinearLayout.LayoutParams(-2, dp(46)))
+        copy.addView(label(context, "PLAY  •  RENT  •  CHILL", 12f, 0xFFC0CAD9.toInt(), true).apply {
+            letterSpacing = 0.12f
+            setPadding(dp(2), dp(20), 0, 0)
         })
-        copy.addView(statusPill, LinearLayout.LayoutParams(-2, dp(48)))
-
-        val onlineRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(24), 0, 0)
-        }
-        onlineRow.addView(View(context).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (connected) 0xFF9DFF00.toInt() else 0xFFFFB547.toInt())
-            }
-        }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { rightMargin = dp(10) })
-        onlineRow.addView(label(
-            context,
-            if (connected) "ONLINE  •  SIAP TERHUBUNG" else "OFFLINE  •  MENUNGGU ADMIN",
-            13f,
-            if (connected) 0xFF9DFF00.toInt() else 0xFFFFB547.toInt(),
-            true
-        ))
-        copy.addView(onlineRow, LinearLayout.LayoutParams(-1, dp(28)))
-        copy.addView(label(context, "Play  •  Rent  •  Chill", 13f, 0xFFA8B3C5.toInt(), true).apply {
-            letterSpacing = 0.08f
-            setPadding(dp(2), dp(7), 0, 0)
-        })
-
         body.addView(copy, LinearLayout.LayoutParams(0, -1, 1.12f))
 
         val mascotBitmap = bitmapFromBase64(config.standbyMascotBase64)
-        val mascot: View = if (mascotBitmap != null) {
-            ImageView(context).apply {
-                setImageBitmap(mascotBitmap)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "Maskot Elvano Station"
-            }
-        } else {
-            ImageView(context).apply {
-                setImageResource(R.drawable.elvan_ready_fu)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "Maskot Elvano Station"
-            }
+        val mascot = ImageView(context).apply {
+            if (mascotBitmap != null) setImageBitmap(mascotBitmap)
+            else setImageResource(R.drawable.elvan_ready_fu)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Maskot Elvano Station"
         }
         body.addView(mascot, LinearLayout.LayoutParams(0, -1, 0.88f))
-        content.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        page.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
         return root
     }
+
+
 
     fun createLockScreen(context: Context, unitId: Int, summary: String, config: TvDisplayConfig = TvDisplayConfig()): View {
         val density = context.resources.displayMetrics.density
