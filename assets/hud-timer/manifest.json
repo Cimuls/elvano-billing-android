@@ -1,0 +1,15 @@
+{
+  "brand": "Elvano Station",
+  "component": "hud-timer",
+  "format": "png",
+  "transparent": true,
+  "aspect_ratio": "2:1",
+  "assets": [
+    { "order": 1, "state": "STARTING_SOON", "file": "elvano-hud-timer-01-starting-soon.png", "condition": "before_start", "label": "Sesi Starting Soon" },
+    { "order": 2, "state": "ACTIVE_RUNNING", "file": "elvano-hud-timer-02-active-running.png", "condition": "remaining_seconds > 600", "label": "Sesi Berjalan" },
+    { "order": 3, "state": "WARNING_10M", "file": "elvano-hud-timer-03-warning-10m.png", "condition": "remaining_seconds <= 600 && remaining_seconds > 60", "label": "10 Menit Lagi" },
+    { "order": 4, "state": "CRITICAL_1M", "file": "elvano-hud-timer-04-critical-1m.png", "condition": "remaining_seconds <= 60 && remaining_seconds > 0", "label": "1 Menit Lagi" },
+    { "order": 5, "state": "PAUSED", "file": "elvano-hud-timer-05-paused.png", "condition": "is_paused == true", "label": "Terjeda" },
+    { "order": 6, "state": "TIME_UP", "file": "elvano-hud-timer-06-time-up.png", "condition": "remaining_seconds <= 0", "label": "Sesi Habis" }
+  ]
+}
