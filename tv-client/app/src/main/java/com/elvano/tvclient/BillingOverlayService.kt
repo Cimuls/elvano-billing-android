@@ -1034,6 +1034,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             mainHandler.post { renderConfiguredOverlay() }
             return
         }
+        try {
+            renderConfiguredOverlaySafely()
+        } catch (error: Exception) {
+            // A visual HUD failure must never terminate the billing service or TV client.
+            stopHudBlink()
+            android.util.Log.e("ELVANO_HUD", "HUD render failed; keeping billing session alive", error)
+            hideTimerOverlay()
+        }
+    }
+
+    private fun renderConfiguredOverlaySafely() {
         if (clientInForeground || timerOverlaySuppressed) {
             hideTimerOverlay()
             return
@@ -1140,7 +1151,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             HudOverlayRegistry.updateLayout(params)
         }
         if (view.visibility != View.VISIBLE) HudOverlayRegistry.show(serviceHash, subtitle, timeText, inApp = false)
-        updateHudBlink()
+        // The short local preview is intentionally static: avoid starting an animator
+        // while the overlay is first attached on TV devices with fragile WindowManager/GPU drivers.
+        if (isTimerTest) stopHudBlink() else updateHudBlink()
     }
     private fun refreshConfiguredOverlay() {
         if (sessionStatus != "RUNNING" && sessionStatus != "PAUSED") return
