@@ -255,12 +255,22 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             "HIDE_TIMER_OVERLAY" -> timerOverlaySuppressed = true
             "SHOW_TIMER_OVERLAY" -> timerOverlaySuppressed = false
         }
-        if (intent?.action == "HOST" && hostServer != null) {
+        if (intent?.action == "DISCONNECT_ADMIN") {
             try { hostServer?.stop(500) } catch (_: Exception) { }
             hostServer = null
             unregisterNsdService()
+            adminConnectionTracker.reset()
+            applyAdminConnectionState(AdminConnectionTracker.State.OFFLINE)
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putBoolean("admin_connected", false).apply()
+        } else {
+            if (intent?.action == "HOST" && hostServer != null) {
+                try { hostServer?.stop(500) } catch (_: Exception) { }
+                hostServer = null
+                unregisterNsdService()
+            }
+            if (hostServer == null) startTvHostServer()
         }
-        if (hostServer == null) startTvHostServer()
         if (intent?.action == "RESUME_OTA_INSTALL") otaUpdater.resumePendingInstall()
         if (!sessionRestoreStarted) {
             // Never render an idle screen until Room has told us whether a session is active.
