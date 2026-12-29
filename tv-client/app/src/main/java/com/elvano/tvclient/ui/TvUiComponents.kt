@@ -96,7 +96,7 @@ object TvUiComponents {
         // inside a WRAP_CONTENT WindowManager overlay can otherwise inherit the
         // display's available bounds and stretch the PNG across the entire TV screen.
         // Match the updated 600x233 PNG artwork at an exact 250dp width.
-        panel.addView(assetLayer, FrameLayout.LayoutParams(dp(250), dp(97), Gravity.CENTER))
+        panel.addView(assetLayer, FrameLayout.LayoutParams(dp(250), dp(105), Gravity.CENTER))
         val timer = label(context, if (config.showRemainingTime) timeText else "—",
             27f * factor, if (paused) ElvanoTheme.TextSecondary else Color.WHITE, true).apply {
             tag = "tv_timer"
