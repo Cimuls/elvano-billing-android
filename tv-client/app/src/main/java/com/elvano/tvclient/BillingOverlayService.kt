@@ -65,7 +65,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var screenOnReceiver: android.content.BroadcastReceiver? = null
     // One owner for every full-screen surface: standby OR expired lock, never both.
     private enum class FullScreenSurface { STANDBY, LOCK }
-    private enum class TvUiState { STANDBY_DISCONNECTED, STANDBY_READY, SESSION_ACTIVE, SESSION_TIME_UP }
+    private enum class TvUiState { STANDBY_DISCONNECTED, STANDBY_RECONNECTING, STANDBY_READY, SESSION_ACTIVE, SESSION_TIME_UP }
     private var fullScreenView: View? = null
     private var fullScreenSurface: FullScreenSurface? = null
     private var uiState = TvUiState.STANDBY_DISCONNECTED
@@ -325,7 +325,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
                 .putBoolean("websocket_listening", false)
                 .putBoolean("websocket_failed", false)
-                .putBoolean("admin_connected", false)
+.putBoolean("admin_connected", false)
+                .putBoolean("admin_connecting", false)
                 .apply()
             val host = TvHostWebSocketServer(
                 port = 8080,
@@ -340,16 +341,19 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 onCommand = { connection, message ->
                     mainHandler.post { handleHostCommand(connection, message) }
                 },
-                onConnectionChanged = { connected ->
+                onConnectionChanged = { socketAvailable ->
                     getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                        .putBoolean("admin_connected", connected)
+                        .putBoolean("admin_connected", false)
+                        .putBoolean("admin_connecting", socketAvailable)
                         .apply()
-                    mainHandler.post {
-                        if (sessionRestoreCompleted && sessionStatus == "IDLE" &&
-                            uiState != TvUiState.SESSION_ACTIVE && !timerOverlaySuppressed) {
-                            showStandbyScreen()
-                        }
-                    }
+                    mainHandler.post { refreshStandbyConnectionState() }
+                },
+                onAuthenticated = {
+                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                        .putBoolean("admin_connected", true)
+                        .putBoolean("admin_connecting", false)
+                        .apply()
+                    mainHandler.post { refreshStandbyConnectionState() }
                 }
             )
             hostServer = host
@@ -448,6 +452,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 return
             }
             hostPrefs.edit().putString("host_auth_token", suppliedToken).apply()
+            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+                .putBoolean("admin_connected", true)
+                .putBoolean("admin_connecting", false)
+                .apply()
+            refreshStandbyConnectionState()
             try {
                 connection.send(JSONObject().apply {
                     put("action", "PAIR_ACK")
@@ -467,6 +476,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             connection.close(1008, "Authentication required")
             return
         }
+
+        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+            .putBoolean("admin_connected", true)
+            .putBoolean("admin_connecting", false)
+            .apply()
+        refreshStandbyConnectionState()
 
         if (action == "HDMI_SWITCH") {
             // Clear only full-screen app-owned surfaces. Keep this ForegroundService,
@@ -811,20 +826,42 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun refreshStandbyConnectionState() {
+        if (!sessionRestoreCompleted || sessionStatus != "IDLE" ||
+            uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
+            timerOverlaySuppressed) return
+        showStandbyScreen()
+    }
+
     private fun showStandbyScreen() {
         // One guarded entry point for the new standby surface.
         if (timerOverlaySuppressed || !sessionRestoreCompleted ||
             TvDisplayCoordinator.resolve(sessionStatus, ElvanoTvApplication.activeScreen, timerOverlaySuppressed) != TvDisplayCoordinator.Surface.STANDBY) return
         if (uiState == TvUiState.SESSION_ACTIVE || uiState == TvUiState.SESSION_TIME_UP ||
             sessionStatus == "RUNNING" || sessionStatus == "PAUSED" || sessionStatus == "EXPIRED") return
-        val connected = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-            .getBoolean("admin_connected", false)
-        uiState = if (connected) TvUiState.STANDBY_READY else TvUiState.STANDBY_DISCONNECTED
+        val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+        val connected = prefs.getBoolean("admin_connected", false)
+        val connecting = !connected && prefs.getBoolean("admin_connecting", false)
+        val connectionState = when {
+            connected -> "CONNECTED"
+            connecting -> "RECONNECTING"
+            else -> "OFFLINE"
+        }
+        uiState = when (connectionState) {
+            "CONNECTED" -> TvUiState.STANDBY_READY
+            "RECONNECTING" -> TvUiState.STANDBY_RECONNECTING
+            else -> TvUiState.STANDBY_DISCONNECTED
+        }
         if (fullScreenSurface == FullScreenSurface.STANDBY &&
-            fullScreenView?.isAttachedToWindow == true) return
+            fullScreenView?.isAttachedToWindow == true) {
+            // Rebuild only when the connection state changes; this also refreshes its status label.
+            val previousState = fullScreenView?.getTag(R.id.tv_standby_connection_state) as? String
+            if (previousState == connectionState) return
+        }
         removeExistingStandbyIfAny()
         removeOverlayCard()
-        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, connected, TvDisplayConfig.load(this))
+        val view = TvUiComponents.createStandbyScreen(this, currentUnitId, connectionState, TvDisplayConfig.load(this))
+        view.setTag(R.id.tv_standby_connection_state, connectionState)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
