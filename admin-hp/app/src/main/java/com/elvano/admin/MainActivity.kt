@@ -2733,9 +2733,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHudTimerSettingsDialog() {
         val prefs = getSharedPreferences("hud_timer_settings", MODE_PRIVATE)
-        // One proportional scale controls the complete HUD. Keep legacy width preference
-        // untouched for downgrade compatibility, but do not apply it independently.
-        val scale = prefs.getInt("timer_scale_percent", 100).coerceIn(60, 140)
+        val scale = prefs.getInt("timer_scale_percent", 100).coerceIn(60, 110)
+        val width = prefs.getInt("timer_width_percent", 85).coerceIn(65, 110)
         val horizontal = prefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 100)
         val vertical = prefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 100)
         val panel = settingsPanel()
@@ -2785,11 +2784,12 @@ class MainActivity : AppCompatActivity() {
             return seek
         }
 
-        val scaleSeek = addSlider("SKALA KESELURUHAN HUD", 60, 140, scale, "%")
+        val scaleSeek = addSlider("TINGGI HUD VERTIKAL", 60, 110, scale, "%")
+        val widthSeek = addSlider("LEBAR HUD HORIZONTAL", 65, 110, width, "%")
         val horizontalSeek = addSlider("MARGIN AMAN HORIZONTAL", 0, 100, horizontal, " dp")
         val verticalSeek = addSlider("MARGIN AMAN VERTIKAL", 0, 100, vertical, " dp")
         panel.addView(TextView(this).apply {
-            text = "Perubahan dikirim ke TV yang sedang online. Default margin aman horizontal dan vertikal adalah 20 dp."
+            text = "Lebar dan tinggi diatur terpisah. Margin aman horizontal dan vertikal default 20 dp; perubahan dikirim ke TV yang sedang online."
             textSize = 10f
             setTextColor(ElvanoTheme.TextSecondary)
             setPadding(dp(3), dp(7), dp(3), dp(3))
@@ -2806,6 +2806,7 @@ class MainActivity : AppCompatActivity() {
             dialog.getButton(-1).setOnClickListener {
                 prefs.edit()
                     .putInt("timer_scale_percent", 60 + scaleSeek.progress)
+                    .putInt("timer_width_percent", 65 + widthSeek.progress)
                     .putInt("safe_margin_horizontal_dp", horizontalSeek.progress)
                     .putInt("safe_margin_vertical_dp", verticalSeek.progress)
                     .apply()
@@ -2839,10 +2840,10 @@ class MainActivity : AppCompatActivity() {
             put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
             units.forEach { unit -> put("rateUnit${unit.id}PerHour", unit.hourlyRate) }
             val hudPrefs = getSharedPreferences("hud_timer_settings", MODE_PRIVATE)
-            val hudScale = hudPrefs.getInt("timer_scale_percent", 100).coerceIn(60, 140)
+            val hudScale = hudPrefs.getInt("timer_scale_percent", 100).coerceIn(60, 110)
+            val hudWidth = hudPrefs.getInt("timer_width_percent", 85).coerceIn(65, 110)
             put("timerScalePercent", hudScale)
-            // Retain the legacy field for older TV clients; new clients use uniform scale only.
-            put("timerWidthPercent", hudScale)
+            put("timerWidthPercent", hudWidth)
             put("offsetXDp", hudPrefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 160))
             put("offsetYDp", hudPrefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 160))
             put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")

@@ -60,7 +60,7 @@ data class TvDisplayConfig(
                 overlayPosition = json.optString("overlayPosition", "TOP_RIGHT"),
                 offsetXDp = json.optInt("offsetXDp", 20).coerceIn(0, 160),
                 offsetYDp = json.optInt("offsetYDp", 20).coerceIn(0, 160),
-                timerScalePercent = json.optInt("timerScalePercent", 100).coerceIn(60, 140),
+                timerScalePercent = json.optInt("timerScalePercent", 100).coerceIn(60, 110),
                 timerWidthPercent = json.optInt("timerWidthPercent", 85).coerceIn(65, 110),
                 bgOpacityPercent = json.optInt("bgOpacityPercent", 80),
                 showUnitName = json.optBoolean("showUnitName", true),

@@ -536,11 +536,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val currentVersion = prefs.getInt("config_version", 0)
             if (version >= currentVersion && config.length() > 0) {
                 val previousConfig = TvDisplayConfig.load(this)
-                val previousScale = previousConfig.timerScalePercent.coerceIn(60, 140)
-                val incomingScale = config.optInt("timerScalePercent", 100).coerceIn(60, 140)
+                val previousScale = previousConfig.timerScalePercent.coerceIn(60, 110)
+                val incomingScale = config.optInt("timerScalePercent", 100).coerceIn(60, 110)
+                val incomingWidth = config.optInt("timerWidthPercent", 85).coerceIn(65, 110)
                 val incomingOffsetX = config.optInt("offsetXDp", 20).coerceIn(0, 160)
                 val incomingOffsetY = config.optInt("offsetYDp", 20).coerceIn(0, 160)
                 val hudGeometryChanged = previousScale != incomingScale ||
+                    previousConfig.timerWidthPercent != incomingWidth ||
                     previousConfig.offsetXDp != incomingOffsetX ||
                     previousConfig.offsetYDp != incomingOffsetY
                 TvDisplayConfig.save(this, config.toString())
