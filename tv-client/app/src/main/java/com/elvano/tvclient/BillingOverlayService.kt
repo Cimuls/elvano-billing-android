@@ -515,16 +515,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     // HUD dimensions are calculated when the card is created. Rebuild the
                     // existing card when its scale changes; updateViewLayout alone cannot
                     // resize child views or text already measured at the previous scale.
-                    if (hudGeometryChanged || previousScale != incomingScale) {
-                        // A resize must retire every previously registered HUD window before
-                        // constructing the new geometry. Keeping the old View attached can leave
-                        // a frozen duplicate underneath the replacement on some TV WindowManagers.
-                        removeOverlayCard()
+                    if (hudGeometryChanged || previousScale != incomingScale || previousWidth != incomingWidth) {
+                        // Do not rebuild over an attached old window. Some TV WindowManagers
+                        // complete removal asynchronously or reject the first immediate removal.
                         android.util.Log.i(
                             "ELVANO_HUD",
-                            "HUD geometry changed; detached previous overlay before rebuild " +
+                            "HUD geometry changed; rebuilding after old window detaches " +
                                 "scale=$previousScale->$incomingScale width=$previousWidth->$incomingWidth"
                         )
+                        rebuildHudAfterGeometryChange()
+                        return@post
                     }
                     refreshConfiguredOverlay()
                     // SYNC_CONFIG may arrive while MainActivity is still visible.
@@ -900,10 +900,28 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         }
         fullScreenView = null
         fullScreenSurface = null
+        val label = if (surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay"
         candidates.forEach { view ->
-            detachOverlaySafely(view, if (view === active && surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay")
+            detachOverlaySafely(view, if (view === active && surface == FullScreenSurface.LOCK) label else "Standby overlay")
             if (!view.isAttachedToWindow) ownedFullScreenViews.remove(view)
+            else retryFullScreenDetach(view, label, 0)
         }
+    }
+
+    private fun retryFullScreenDetach(view: View, label: String, attempt: Int) {
+        if (!view.isAttachedToWindow) {
+            ownedFullScreenViews.remove(view)
+            return
+        }
+        if (attempt >= 12) {
+            android.util.Log.e("ElvanoOverlay", "$label remains attached after removal retries")
+            return
+        }
+        mainHandler.postDelayed({
+            detachOverlaySafely(view, label)
+            if (!view.isAttachedToWindow) ownedFullScreenViews.remove(view)
+            else retryFullScreenDetach(view, label, attempt + 1)
+        }, 120L)
     }
 
     private fun removeStandbyScreen() {
@@ -926,6 +944,24 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
         val time = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
         HudOverlayRegistry.detachAllOverlaysImmediately(serviceHash, "terminal-session-or-service", subtitle, time)
+    }
+
+    private fun rebuildHudAfterGeometryChange(attempt: Int = 0) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { rebuildHudAfterGeometryChange(attempt) }
+            return
+        }
+        removeOverlayCard()
+        if (HudOverlayRegistry.attachedCount() > 0) {
+            if (attempt < 12) {
+                mainHandler.postDelayed({ rebuildHudAfterGeometryChange(attempt + 1) }, 120L)
+            } else {
+                android.util.Log.e("ELVANO_HUD", "HUD rebuild aborted: old window remained attached after retries")
+            }
+            return
+        }
+        refreshConfiguredOverlay()
+        updateHeader(lastHeaderStatus)
     }
 
     private fun updateHudBlink() {
