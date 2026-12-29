@@ -1089,7 +1089,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 sessionState = sessionStatus
             )
             val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                TvUiComponents.overlayWidthPx(applicationContext, config),
+                TvUiComponents.overlayHeightPx(applicationContext, config),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT
@@ -1122,21 +1123,12 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             currentCostText(), status, paused = sessionStatus == "PAUSED",
             openBilling = sessionMode == "OPEN", endTimeText = endTimeText,
             remainingSeconds = remainingSec, totalSeconds = sessionTotalSec, sessionState = sessionStatus)
-        // Keep the horizontal resize anchored to the configured screen edge, not the center.
-        view.post {
-            if (view.isAttachedToWindow) {
-                val position = config.overlayPosition.uppercase(Locale.US)
-                view.pivotX = when {
-                    position.endsWith("LEFT") -> 0f
-                    position.endsWith("CENTER") -> view.width / 2f
-                    else -> view.width.toFloat()
-                }
-                view.scaleX = config.timerWidthPercent.coerceIn(65, 110) / 100f
-            }
-        }
         val params = view.layoutParams as? WindowManager.LayoutParams
         if (params != null) {
-            // Existing window is retained; update its placement without creating a second one.
+            // Width and height are independent explicit window dimensions; no View scaleX
+            // transform is used, so the Admin controls affect real layout geometry.
+            params.width = TvUiComponents.overlayWidthPx(applicationContext, config)
+            params.height = TvUiComponents.overlayHeightPx(applicationContext, config)
             val position = config.overlayPosition.uppercase(Locale.US)
             params.gravity = when (position) {
                 "TOP_LEFT" -> Gravity.TOP or Gravity.START
