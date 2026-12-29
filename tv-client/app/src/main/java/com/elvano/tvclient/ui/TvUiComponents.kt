@@ -92,7 +92,10 @@ object TvUiComponents {
             isFocusable = false
             isClickable = false
         }
-        panel.addView(assetLayer, FrameLayout.LayoutParams(-1, -1))
+        // Give the HUD asset an explicit 2:1 measured size. A MATCH_PARENT child
+        // inside a WRAP_CONTENT WindowManager overlay can otherwise inherit the
+        // display's available bounds and stretch the PNG across the entire TV screen.
+        panel.addView(assetLayer, FrameLayout.LayoutParams(dp(320), dp(160), Gravity.CENTER))
         val timer = label(context, if (config.showRemainingTime) timeText else "—",
             27f * factor, if (paused) ElvanoTheme.TextSecondary else Color.WHITE, true).apply {
             tag = "tv_timer"
