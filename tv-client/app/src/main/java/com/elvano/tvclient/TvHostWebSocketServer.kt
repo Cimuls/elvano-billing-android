@@ -30,6 +30,7 @@ class TvHostWebSocketServer(
     }
 
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
+        // A socket handshake is not yet an authenticated Admin connection.
         onConnectionChanged(true)
         try {
             conn.send(JSONObject().apply {
