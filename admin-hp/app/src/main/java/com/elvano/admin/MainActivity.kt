@@ -474,40 +474,62 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.rgb(8, 11, 18))
         }
         navHost = object : FrameLayout(this@MainActivity) {
-            private var downX = 0f
-            private var downY = 0f
+            private var downRawX = 0f
+            private var downRawY = 0f
             private var horizontalSwipe = false
 
-            override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
+            // Track the gesture at the container level so swipes that begin on
+            // buttons/cards are recognized too. Once a horizontal swipe wins,
+            // cancel the child's press stream to prevent accidental unit actions.
+            override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
                 when (event.actionMasked) {
                     android.view.MotionEvent.ACTION_DOWN -> {
-                        downX = event.x
-                        downY = event.y
+                        downRawX = event.rawX
+                        downRawY = event.rawY
                         horizontalSwipe = false
+                        return super.dispatchTouchEvent(event)
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
-                        val dx = event.x - downX
-                        val dy = event.y - downY
-                        if (kotlin.math.abs(dx) >= dp(72) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
-                            horizontalSwipe = true
+                        if (!horizontalSwipe) {
+                            val dx = event.rawX - downRawX
+                            val dy = event.rawY - downRawY
+                            if (kotlin.math.abs(dx) >= dp(48) &&
+                                kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
+                                horizontalSwipe = true
+                                val cancel = android.view.MotionEvent.obtain(event).apply {
+                                    action = android.view.MotionEvent.ACTION_CANCEL
+                                }
+                                super.dispatchTouchEvent(cancel)
+                                cancel.recycle()
+                                return true
+                            }
+                        }
+                        if (horizontalSwipe) return true
+                        return super.dispatchTouchEvent(event)
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        if (horizontalSwipe) {
+                            val dx = event.rawX - downRawX
+                            if (dx < 0f && activeTab == CashierTab.UNIT) selectNavTab(CashierTab.HISTORY)
+                            else if (dx > 0f && activeTab == CashierTab.HISTORY) selectNavTab(CashierTab.UNIT)
+                            horizontalSwipe = false
                             return true
                         }
+                        return super.dispatchTouchEvent(event)
                     }
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        val wasSwiping = horizontalSwipe
+                        horizontalSwipe = false
+                        if (wasSwiping) return true
+                        return super.dispatchTouchEvent(event)
+                    }
+                    else -> return if (horizontalSwipe) true else super.dispatchTouchEvent(event)
                 }
-                return false
             }
-
-            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP && horizontalSwipe) {
-                    val dx = event.x - downX
-                    if (dx < 0f && activeTab == CashierTab.UNIT) selectNavTab(CashierTab.HISTORY)
-                    else if (dx > 0f && activeTab == CashierTab.HISTORY) selectNavTab(CashierTab.UNIT)
-                    horizontalSwipe = false
-                    return true
-                }
-                return horizontalSwipe
-            }
-        }.apply { setBackgroundColor(ElvanoTheme.BgPrimary) }
+        }.apply {
+            isClickable = true
+            setBackgroundColor(ElvanoTheme.BgPrimary)
+        }
         root.addView(navHost, LinearLayout.LayoutParams(-1, 0, 1f))
 
         visibleTabs.forEach { tab ->
