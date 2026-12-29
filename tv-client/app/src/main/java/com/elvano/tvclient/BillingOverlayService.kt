@@ -509,6 +509,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             if (version >= currentVersion && config.length() > 0) {
                 val previousScale = TvDisplayConfig.load(this).timerScalePercent.coerceIn(70, 150)
                 val incomingScale = config.optInt("timerScalePercent", 100).coerceIn(70, 150)
+                val hudGeometryChanged = config.has("timerScalePercent") ||
+                    config.has("offsetXDp") || config.has("offsetYDp")
                 TvDisplayConfig.save(this, config.toString())
                 getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit().apply {
                     val opening = config.optString("openingMessageJson", "")
@@ -522,7 +524,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     // HUD dimensions are calculated when the card is created. Rebuild the
                     // existing card when its scale changes; updateViewLayout alone cannot
                     // resize child views or text already measured at the previous scale.
-                    if (previousScale != incomingScale) removeOverlayCard()
+                    if (hudGeometryChanged || previousScale != incomingScale) {
+                        // A resize must retire every previously registered HUD window before
+                        // constructing the new geometry. Keeping the old View attached can leave
+                        // a frozen duplicate underneath the replacement on some TV WindowManagers.
+                        removeOverlayCard()
+                        android.util.Log.i(
+                            "ELVANO_HUD",
+                            "HUD geometry changed; detached previous overlay before rebuild " +
+                                "scale=$previousScale->$incomingScale"
+                        )
+                    }
                     refreshConfiguredOverlay()
                     // SYNC_CONFIG may arrive while MainActivity is still visible.
                     // Configuration suppression always wins over an idle/expired redraw.
