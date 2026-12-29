@@ -422,6 +422,7 @@ class MainActivity : AppCompatActivity() {
                         handler.removeCallbacks(updateLockout)
                         d.dismiss()
                         initDashboard()
+                        startTvConnectionService()
                         startTvConnections()
                         startTicker()
                         scheduleCloudBackup()
@@ -1446,12 +1447,30 @@ class MainActivity : AppCompatActivity() {
     }
 
 
-    /** Connect directly to each TV host; this phone no longer listens as a server. */
+    private fun startTvConnectionService() {
+        val intent = android.content.Intent(this, TvConnectionService::class.java)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (error: Exception) {
+            android.util.Log.e("ElvanoAdmin", "Unable to start TV connection foreground service", error)
+            Toast.makeText(this, "Layanan koneksi TV tidak dapat dijalankan", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Connect directly to each TV host; the foreground service owns socket lifetime. */
     private fun startTvConnections() {
         val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
-        tvConnections = TvDirectConnectionManager(
+        tvConnections = TvConnectionService.manager ?: TvDirectConnectionManager(
             this,
             getHostAuthToken(),
+            { _, _ -> },
+            { _, _ -> }
+        ).also { TvConnectionService.manager = it }
+        tvConnections.updateCallbacks(
             { unitId, online ->
                 runOnUiThread {
                     val unit = units.firstOrNull { it.id == unitId } ?: return@runOnUiThread
@@ -3099,7 +3118,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        if (::tvConnections.isInitialized) tvConnections.close()
+        // The foreground TvConnectionService owns the socket lifetime.
+        // Do not close connections when this Activity leaves the screen.
         try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
         tts = null
         ttsReady = false
