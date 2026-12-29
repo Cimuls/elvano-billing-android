@@ -96,13 +96,16 @@ object TvUiComponents {
     /** Explicit window dimensions prevent the PNG intrinsic size from controlling HUD geometry. */
     fun overlayWidthPx(context: Context, config: TvDisplayConfig): Int {
         val screenWidth = context.resources.displayMetrics.widthPixels
-        val scaled = screenWidth * 0.30f * (config.timerWidthPercent.coerceIn(65, 110) / 85f)
-        return scaled.toInt().coerceAtLeast(dpToPx(context, 180))
+        // Compact default: 18% of screen width at 50% scale.
+        // A single scale value controls both axes proportionally.
+        val scale = config.timerScalePercent.coerceIn(30, 100) / 50f
+        val scaled = screenWidth * 0.18f * scale
+        return scaled.toInt().coerceAtLeast(dpToPx(context, 110))
     }
 
     fun overlayHeightPx(context: Context, config: TvDisplayConfig): Int {
         val width = overlayWidthPx(context, config)
-        return (width * 0.5f * (config.timerScalePercent.coerceIn(60, 110) / 85f)).toInt()
+        return (width * 0.5f).toInt()
             .coerceAtLeast(dpToPx(context, 72))
     }
 
@@ -116,7 +119,7 @@ object TvUiComponents {
         consoleType: String, timeText: String, costText: String, status: String,
         paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = "",
         remainingSeconds: Long = 0L, totalSeconds: Long = 0L, sessionState: String = "RUNNING"): View {
-        val factor = config.timerScalePercent.coerceIn(60, 110) / 85f
+        val factor = config.timerScalePercent.coerceIn(30, 100) / 50f
         val dp = { value: Int -> (dpToPx(context, value) * factor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
         val state = hudState(paused, remainingSeconds, sessionState, openBilling)
         val panel = FrameLayout(context).apply {
