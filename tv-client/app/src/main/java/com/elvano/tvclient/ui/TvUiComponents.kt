@@ -70,8 +70,8 @@ object TvUiComponents {
         consoleType: String, timeText: String, costText: String, status: String,
         paused: Boolean = false, openBilling: Boolean = false, endTimeText: String = "",
         remainingSeconds: Long = 0L, totalSeconds: Long = 0L, sessionState: String = "RUNNING"): View {
-        val factor = (config.timerScalePercent.coerceIn(60, 110) / 100f) *
-            (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f) * 0.78f
+        val factor = (config.timerScalePercent.coerceIn(60, 140) / 100f) *
+            (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f)
         val dp = { value: Int -> (dpToPx(context, value) * factor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
         val state = hudState(paused, remainingSeconds, sessionState, openBilling)
         val panel = FrameLayout(context).apply {
@@ -126,7 +126,9 @@ object TvUiComponents {
             rightMargin = dp(12)
             bottomMargin = dp(5)
         })
-        panel.scaleX = (config.timerWidthPercent.coerceIn(65, 110) / 100f) * 0.78f
+        // Width and height are already scaled together by the shared factor above.
+        panel.scaleX = 1f
+        panel.scaleY = 1f
         panel.pivotX = 0f
         panel.setLayerType(View.LAYER_TYPE_NONE, null)
         return panel
@@ -153,7 +155,8 @@ object TvUiComponents {
             })
             visibility = if (totalSeconds > 0L && !openBilling && state != "TIME_UP") View.VISIBLE else View.GONE
         }
-        view.scaleX = (config.timerWidthPercent.coerceIn(65, 110) / 100f) * 0.78f
+        view.scaleX = 1f
+        view.scaleY = 1f
         view.pivotX = view.width.toFloat()
         view.setLayerType(View.LAYER_TYPE_NONE, null)
     }
