@@ -877,6 +877,40 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             .putBoolean("admin_connecting", state == AdminConnectionTracker.State.RECONNECTING)
             .apply()
         refreshStandbyConnectionState()
+
+        // A socket reconnect can outlive the previous in-memory UI state (for example,
+        // after the TV process was interrupted). Reconcile the display against Room,
+        // which remains the source of truth for whether this unit is idle or in-session.
+        if (state == AdminConnectionTracker.State.CONNECTED && sessionRestoreCompleted) {
+            val reconcileGeneration = sessionCommandGeneration
+            serviceScope.launch {
+                val persisted = try {
+                    sessionRepository.current(currentUnitId)
+                } catch (error: Exception) {
+                    android.util.Log.e("ElvanoSession", "Unable to reconcile TV UI after Admin reconnect", error)
+                    return@launch
+                }
+                withContext(Dispatchers.Main) {
+                    if (reconcileGeneration != sessionCommandGeneration ||
+                        !sessionRestoreCompleted || timerOverlaySuppressed) return@withContext
+                    if (persisted != null) {
+                        applySessionState(persisted)
+                    } else {
+                        sessionStatus = "IDLE"
+                        remainingSec = 0L
+                        uiState = TvUiState.STANDBY_READY
+                        stopAlarm()
+                        removeLock()
+                        removeOverlayCard()
+                        renderCurrentFullScreenState()
+                    }
+                    android.util.Log.i(
+                        "ElvanoSession",
+                        "Reconciled TV display after Admin reconnect: status=${sessionStatus} unit=$currentUnitId"
+                    )
+                }
+            }
+        }
     }
 
     private fun refreshStandbyConnectionState() {
