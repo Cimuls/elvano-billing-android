@@ -21,7 +21,8 @@ class TvHostWebSocketServer(
     private val versionNameProvider: () -> String = { "unknown" },
     private val versionCodeProvider: () -> Long = { 0L },
     private val onCommand: (WebSocket, String) -> Unit,
-    private val onConnectionChanged: (Boolean) -> Unit = {}
+    private val onConnectionChanged: (Boolean) -> Unit = {},
+    private val onAuthenticated: () -> Unit = {}
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
 
     init {
@@ -30,6 +31,7 @@ class TvHostWebSocketServer(
     }
 
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
+        // A socket handshake is not yet an authenticated Admin connection.
         onConnectionChanged(true)
         try {
             conn.send(JSONObject().apply {
