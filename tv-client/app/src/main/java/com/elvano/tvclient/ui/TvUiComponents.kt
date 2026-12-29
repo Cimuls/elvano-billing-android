@@ -24,9 +24,10 @@ import com.elvano.tvclient.model.TvDisplayConfig
 
 object TvUiComponents {
     private val hudAssetCache = HashMap<String, BitmapDrawable>()
-    private fun hudState(paused: Boolean, remainingSeconds: Long, sessionState: String): String = when {
+    private fun hudState(paused: Boolean, remainingSeconds: Long, sessionState: String, openBilling: Boolean): String = when {
         sessionState == "STARTING_SOON" -> "STARTING_SOON"
         paused -> "PAUSED"
+        openBilling -> "ACTIVE_RUNNING"
         sessionState == "EXPIRED" || remainingSeconds <= 0L -> "TIME_UP"
         remainingSeconds <= 60L -> "CRITICAL_1M"
         remainingSeconds <= 600L -> "WARNING_10M"
@@ -86,7 +87,7 @@ object TvUiComponents {
             // Compact two-line HUD: timer/status above, end time and running cost below.
             setPadding(dp(9), dp(5), dp(9), dp(5))
             minimumWidth = dpToPx(context, 280)
-            background = hudAsset(context, hudState(paused, remainingSeconds, sessionState))
+            background = hudAsset(context, hudState(paused, remainingSeconds, sessionState, openBilling))
                 ?: android.graphics.drawable.GradientDrawable().apply {
                     setColor(Color.argb(opacity, 8, 14, 27))
                     cornerRadius = dp(13).toFloat()
@@ -208,7 +209,7 @@ object TvUiComponents {
             else -> endTimeText.ifBlank { "WAKTU TERSISA" }
         }
         view.findViewWithTag<TextView>("tv_cost")?.apply { text = if (config.showRunningCost) costText else ""; visibility = if (config.showRunningCost) View.VISIBLE else View.GONE }
-        val state = hudState(paused, remainingSeconds, sessionState)
+        val state = hudState(paused, remainingSeconds, sessionState, openBilling)
         hudAsset(view.context, state)?.let { view.background = it }
         view.findViewWithTag<ProgressBar>("tv_session_progress")?.apply {
             progress = if (totalSeconds > 0L && !openBilling) ((remainingSeconds.toDouble() / totalSeconds.toDouble()) * 1000.0).toInt().coerceIn(0, 1000) else 0
