@@ -17,14 +17,41 @@ import java.util.concurrent.ConcurrentHashMap
 class TvDirectConnectionManager(
     context: Context,
     private val authToken: String,
-    private val onConnectionChanged: (Int, Boolean) -> Unit,
-    private val onSessionSync: (Int, JSONObject) -> Unit,
-    private val onTvDiscovered: (Int, String) -> Unit = { _, _ -> },
-    private val onConfigAck: (Int, JSONObject) -> Unit = { _, _ -> },
-    private val onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> },
-    private val onHdmiSwitchResult: (Int, JSONObject) -> Unit = { _, _ -> },
-    private val onCommandAck: (Int, JSONObject) -> Unit = { _, _ -> }
+    onConnectionChanged: (Int, Boolean) -> Unit,
+    onSessionSync: (Int, JSONObject) -> Unit,
+    onTvDiscovered: (Int, String) -> Unit = { _, _ -> },
+    onConfigAck: (Int, JSONObject) -> Unit = { _, _ -> },
+    onDeviceInfo: (Int, JSONObject) -> Unit = { _, _ -> },
+    onHdmiSwitchResult: (Int, JSONObject) -> Unit = { _, _ -> },
+    onCommandAck: (Int, JSONObject) -> Unit = { _, _ -> }
+
 ) {
+    @Volatile private var onConnectionChanged = onConnectionChanged
+    @Volatile private var onSessionSync = onSessionSync
+    @Volatile private var onTvDiscovered = onTvDiscovered
+    @Volatile private var onConfigAck = onConfigAck
+    @Volatile private var onDeviceInfo = onDeviceInfo
+    @Volatile private var onHdmiSwitchResult = onHdmiSwitchResult
+    @Volatile private var onCommandAck = onCommandAck
+
+    fun updateCallbacks(
+        connectionChanged: (Int, Boolean) -> Unit,
+        sessionSync: (Int, JSONObject) -> Unit,
+        tvDiscovered: (Int, String) -> Unit,
+        configAck: (Int, JSONObject) -> Unit,
+        deviceInfo: (Int, JSONObject) -> Unit,
+        hdmiSwitchResult: (Int, JSONObject) -> Unit,
+        commandAck: (Int, JSONObject) -> Unit
+    ) {
+        onConnectionChanged = connectionChanged
+        onSessionSync = sessionSync
+        onTvDiscovered = tvDiscovered
+        onConfigAck = configAck
+        onDeviceInfo = deviceInfo
+        onHdmiSwitchResult = hdmiSwitchResult
+        onCommandAck = commandAck
+    }
+
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val clients = ConcurrentHashMap<Int, WebSocketClient>()
