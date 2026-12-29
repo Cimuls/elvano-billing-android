@@ -20,7 +20,7 @@ class TvConnectionService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         if (manager == null) {
             val prefs = getSharedPreferences("tv_connections", MODE_PRIVATE)
-            val token = getSharedPreferences("tv_connections", MODE_PRIVATE)
+            val token = getSharedPreferences("admin", MODE_PRIVATE)
                 .getString("tv_host_auth_token", null).orEmpty()
             if (token.isNotBlank()) {
                 val created = TvDirectConnectionManager(
