@@ -994,9 +994,10 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             ?: throw IllegalStateException("Gameplay overlay is missing tv_status")
         tvTimer = view.findViewWithTag("tv_timer")
             ?: throw IllegalStateException("Gameplay overlay is missing tv_timer")
-        TvUiComponents.updateOverlayCard(view, "UNIT $currentUnitId", timeText, status,
-            paused = sessionStatus == "PAUSED", openBilling = sessionMode == "OPEN", endTimeText = endTimeText)
-        view.findViewWithTag<TextView>("tv_cost")?.text = currentCostText()
+        val consoleType = when (currentUnitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
+        TvUiComponents.updateOverlayCard(view, config, "UNIT $currentUnitId", consoleType, timeText,
+            currentCostText(), status, paused = sessionStatus == "PAUSED",
+            openBilling = sessionMode == "OPEN", endTimeText = endTimeText)
         val params = view.layoutParams as? WindowManager.LayoutParams
         if (params != null) {
             // Existing window is retained; update its placement without creating a second one.
