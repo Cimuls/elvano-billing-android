@@ -2778,19 +2778,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHudTimerSettingsDialog() {
         val prefs = getSharedPreferences("hud_timer_settings", MODE_PRIVATE)
-        // One-time migration: old installations may have a 100–150% HUD saved.
-        // Start them compact once, while keeping later user-selected sizes intact.
-        if (!prefs.contains("timer_width_percent")) {
+        // Migrate existing installations to the new compact, proportional HUD scale once.
+        if (!prefs.getBoolean("hud_scale_v2", false)) {
             prefs.edit()
-                .putInt("timer_scale_percent", prefs.getInt("timer_scale_percent", 85).coerceIn(60, 85))
-                .putInt("timer_width_percent", 85)
+                .putInt("timer_scale_percent", 50)
+                .putBoolean("hud_scale_v2", true)
                 .apply()
         }
         val panel = settingsPanel()
-        val scale = prefs.getInt("timer_scale_percent", 85).coerceIn(60, 110)
+        val scale = prefs.getInt("timer_scale_percent", 50).coerceIn(30, 100)
         val horizontal = prefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 100)
         val vertical = prefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 100)
-        val width = prefs.getInt("timer_width_percent", 85).coerceIn(65, 110)
 
         fun addSlider(title: String, minimum: Int, maximum: Int, initial: Int, suffix: String): SeekBar {
             val group = LinearLayout(this).apply {
@@ -2837,12 +2835,11 @@ class MainActivity : AppCompatActivity() {
             return seek
         }
 
-        val scaleSeek = addSlider("TINGGI HUD VERTIKAL", 60, 110, scale, "%")
-        val widthSeek = addSlider("LEBAR HUD HORIZONTAL", 65, 110, width, "%")
+        val scaleSeek = addSlider("SKALA HUD (LEBAR + TINGGI)", 30, 100, scale, "%")
         val horizontalSeek = addSlider("MARGIN AMAN HORIZONTAL", 0, 100, horizontal, " dp")
         val verticalSeek = addSlider("MARGIN AMAN VERTIKAL", 0, 100, vertical, " dp")
         panel.addView(TextView(this).apply {
-            text = "Lebar dan tinggi diatur terpisah. Margin 0 dp menempelkan batas visual HUD ke tepi layar; perubahan dikirim ke TV yang sedang online."
+            text = "Satu skala memperbesar atau memperkecil lebar dan tinggi secara proporsional. Ukuran awal dibuat lebih ringkas; margin dapat diatur terpisah."
             textSize = 10f
             setTextColor(ElvanoTheme.TextSecondary)
             setPadding(dp(3), dp(7), dp(3), dp(3))
@@ -2858,8 +2855,7 @@ class MainActivity : AppCompatActivity() {
             styleDialog(dialog)
             dialog.getButton(-1).setOnClickListener {
                 prefs.edit()
-                    .putInt("timer_scale_percent", 60 + scaleSeek.progress)
-                    .putInt("timer_width_percent", 65 + widthSeek.progress)
+                     .putInt("timer_scale_percent", 30 + scaleSeek.progress)
                     .putInt("safe_margin_horizontal_dp", horizontalSeek.progress)
                     .putInt("safe_margin_vertical_dp", verticalSeek.progress)
                     .apply()
@@ -2893,7 +2889,7 @@ class MainActivity : AppCompatActivity() {
             put("rateSteamDeckPerHour", units.firstOrNull { it.id == 6 }?.hourlyRate ?: 7000)
             units.forEach { unit -> put("rateUnit${unit.id}PerHour", unit.hourlyRate) }
             val hudPrefs = getSharedPreferences("hud_timer_settings", MODE_PRIVATE)
-            put("timerScalePercent", hudPrefs.getInt("timer_scale_percent", 85).coerceIn(60, 110))
+            put("timerScalePercent", hudPrefs.getInt("timer_scale_percent", 50).coerceIn(30, 100))
             put("timerWidthPercent", hudPrefs.getInt("timer_width_percent", 85).coerceIn(65, 110))
             put("offsetXDp", hudPrefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 160))
             put("offsetYDp", hudPrefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 160))
