@@ -536,14 +536,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val currentVersion = prefs.getInt("config_version", 0)
             if (version >= currentVersion && config.length() > 0) {
                 val previousConfig = TvDisplayConfig.load(this)
-                val previousScale = previousConfig.timerScalePercent.coerceIn(60, 110)
-                val incomingScale = config.optInt("timerScalePercent", 85).coerceIn(60, 110)
-                val previousWidth = previousConfig.timerWidthPercent.coerceIn(65, 110)
-                val incomingWidth = config.optInt("timerWidthPercent", 85).coerceIn(65, 110)
+                val previousScale = previousConfig.timerScalePercent.coerceIn(60, 140)
+                val incomingScale = config.optInt("timerScalePercent", 100).coerceIn(60, 140)
                 val incomingOffsetX = config.optInt("offsetXDp", 20).coerceIn(0, 160)
                 val incomingOffsetY = config.optInt("offsetYDp", 20).coerceIn(0, 160)
                 val hudGeometryChanged = previousScale != incomingScale ||
-                    previousWidth != incomingWidth ||
                     previousConfig.offsetXDp != incomingOffsetX ||
                     previousConfig.offsetYDp != incomingOffsetY
                 TvDisplayConfig.save(this, config.toString())
@@ -559,13 +556,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     // HUD dimensions are calculated when the card is created. Rebuild the
                     // existing card when its scale changes; updateViewLayout alone cannot
                     // resize child views or text already measured at the previous scale.
-                    if (hudGeometryChanged || previousScale != incomingScale || previousWidth != incomingWidth) {
+                    if (hudGeometryChanged || previousScale != incomingScale) {
                         // Do not rebuild over an attached old window. Some TV WindowManagers
                         // complete removal asynchronously or reject the first immediate removal.
                         android.util.Log.i(
                             "ELVANO_HUD",
                             "HUD geometry changed; rebuilding after old window detaches " +
-                                "scale=$previousScale->$incomingScale width=$previousWidth->$incomingWidth"
+                                "scale=$previousScale->$incomingScale"
                         )
                         rebuildHudAfterGeometryChange()
                         return@post
@@ -1169,7 +1166,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     position.endsWith("CENTER") -> view.width / 2f
                     else -> view.width.toFloat()
                 }
-                view.scaleX = config.timerWidthPercent.coerceIn(65, 110) / 100f
+                view.scaleX = 1f
+                view.scaleY = 1f
             }
         }
         val params = view.layoutParams as? WindowManager.LayoutParams
