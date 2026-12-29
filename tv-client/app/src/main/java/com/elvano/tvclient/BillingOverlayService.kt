@@ -496,12 +496,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val prefs = getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE)
             val currentVersion = prefs.getInt("config_version", 0)
             if (version >= currentVersion && config.length() > 0) {
-                val previousScale = TvDisplayConfig.load(this).timerScalePercent.coerceIn(60, 110)
+                val previousConfig = TvDisplayConfig.load(this)
+                val previousScale = previousConfig.timerScalePercent.coerceIn(60, 110)
                 val incomingScale = config.optInt("timerScalePercent", 85).coerceIn(60, 110)
-                val previousWidth = TvDisplayConfig.load(this).timerWidthPercent.coerceIn(65, 110)
+                val previousWidth = previousConfig.timerWidthPercent.coerceIn(65, 110)
                 val incomingWidth = config.optInt("timerWidthPercent", 85).coerceIn(65, 110)
-                val hudGeometryChanged = config.has("timerScalePercent") ||
-                    config.has("timerWidthPercent") || config.has("offsetXDp") || config.has("offsetYDp")
+                val incomingOffsetX = config.optInt("offsetXDp", 20).coerceIn(0, 160)
+                val incomingOffsetY = config.optInt("offsetYDp", 20).coerceIn(0, 160)
+                val hudGeometryChanged = previousScale != incomingScale ||
+                    previousWidth != incomingWidth ||
+                    previousConfig.offsetXDp != incomingOffsetX ||
+                    previousConfig.offsetYDp != incomingOffsetY
                 TvDisplayConfig.save(this, config.toString())
                 getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit().apply {
                     val opening = config.optString("openingMessageJson", "")
