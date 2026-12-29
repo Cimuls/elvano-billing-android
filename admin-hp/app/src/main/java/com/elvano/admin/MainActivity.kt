@@ -2736,8 +2736,8 @@ class MainActivity : AppCompatActivity() {
         // One proportional scale controls the complete HUD. Keep legacy width preference
         // untouched for downgrade compatibility, but do not apply it independently.
         val scale = prefs.getInt("timer_scale_percent", 100).coerceIn(60, 140)
-        val horizontal = prefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 100)
-        val vertical = prefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 100)
+        val horizontal = prefs.getInt("safe_margin_horizontal_dp", 0).coerceIn(0, 100)
+        val vertical = prefs.getInt("safe_margin_vertical_dp", 0).coerceIn(0, 100)
         val panel = settingsPanel()
 
         fun addSlider(title: String, minimum: Int, maximum: Int, initial: Int, suffix: String): SeekBar {
@@ -2843,8 +2843,8 @@ class MainActivity : AppCompatActivity() {
             put("timerScalePercent", hudScale)
             // Retain the legacy field for older TV clients; new clients use uniform scale only.
             put("timerWidthPercent", hudScale)
-            put("offsetXDp", hudPrefs.getInt("safe_margin_horizontal_dp", 20).coerceIn(0, 160))
-            put("offsetYDp", hudPrefs.getInt("safe_margin_vertical_dp", 20).coerceIn(0, 160))
+            put("offsetXDp", hudPrefs.getInt("safe_margin_horizontal_dp", 0).coerceIn(0, 160))
+            put("offsetYDp", hudPrefs.getInt("safe_margin_vertical_dp", 0).coerceIn(0, 160))
             put("brandLogoBase64", assets.getString("brandLogoBase64", "") ?: "")
             put("standbyMascotBase64", assets.getString("standbyMascotBase64", "") ?: "")
             put("expiredMascotBase64", assets.getString("expiredMascotBase64", "") ?: "")
