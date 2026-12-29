@@ -518,13 +518,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     // HUD dimensions are calculated when the card is created. Rebuild the
                     // existing card when its scale changes; updateViewLayout alone cannot
                     // resize child views or text already measured at the previous scale.
-                    if (hudGeometryChanged || previousScale != incomingScale || previousWidth != incomingWidth) {
+                    if (hudGeometryChanged) {
                         // Do not rebuild over an attached old window. Some TV WindowManagers
                         // complete removal asynchronously or reject the first immediate removal.
                         android.util.Log.i(
                             "ELVANO_HUD",
                             "HUD geometry changed; rebuilding after old window detaches " +
-                                "scale=$previousScale->$incomingScale width=$previousWidth->$incomingWidth"
+                                "scale=$previousScale->$incomingScale"
                         )
                         rebuildHudAfterGeometryChange()
                         return@post
