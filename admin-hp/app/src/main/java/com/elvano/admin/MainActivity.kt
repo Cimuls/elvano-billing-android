@@ -1448,6 +1448,7 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun startTvConnectionService() {
+        getHostAuthToken()
         val intent = android.content.Intent(this, TvConnectionService::class.java)
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
