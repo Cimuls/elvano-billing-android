@@ -286,7 +286,8 @@ class MainActivity : AppCompatActivity() {
         val cost: TextView,
         val reduce: Button,
         val more: Button,
-        val hdmi: Button
+        val hdmi: Button,
+        val progress: ProgressBar
     )
     private data class HistoryRow(val first: String, val second: String, val third: String, val fourth: Long, val fifth: Long, val sixth: Int, val reason: String = "")
     private data class HistoryDisplayItem(
@@ -1265,11 +1266,18 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(5), 0, dp(5))
         }
         val cost = TextView(this).apply {
-            textSize = if (compact) 9f else 11f
+            textSize = if (compact) 10f else 11f
             gravity = Gravity.CENTER
             setTextColor(ElvanoTheme.LimeGreen)
             includeFontPadding = false
             maxLines = 1
+            typeface = Typeface.create("monospace", Typeface.BOLD)
+        }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(ElvanoTheme.LimeGreen)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(45, 56, 72))
         }
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1318,11 +1326,23 @@ class MainActivity : AppCompatActivity() {
         actions.addView(control, LinearLayout.LayoutParams(0, dp(if (compact) 38 else 46), 1f).apply { rightMargin = dp(3) })
         actions.addView(reduce, LinearLayout.LayoutParams(0, dp(if (compact) 38 else 46), 0.82f).apply { rightMargin = dp(3) })
         actions.addView(more, LinearLayout.LayoutParams(0, dp(if (compact) 38 else 46), 0.32f))
-        card.addView(title, LinearLayout.LayoutParams(-1, dp(if (compact) 22 else 26)))
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(title, LinearLayout.LayoutParams(0, dp(if (compact) 24 else 28), 1f))
+            addView(status, LinearLayout.LayoutParams(-2, dp(if (compact) 21 else 23)).apply { leftMargin = dp(4) })
+        }
+        card.addView(heading, LinearLayout.LayoutParams(-1, dp(if (compact) 25 else 29)))
         card.addView(syncStatus, LinearLayout.LayoutParams(-1, dp(if (compact) 12 else 16)))
-        card.addView(status, LinearLayout.LayoutParams(-2, dp(if (compact) 20 else 22)).apply { topMargin = dp(3) })
-        card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f))
-        card.addView(cost, LinearLayout.LayoutParams(-1, dp(if (compact) 16 else 18)))
+        timer.background = rounded(Color.rgb(8, 13, 22), 999, Color.rgb(43, 60, 78))
+        card.addView(timer, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(if (compact) 3 else 5)
+            bottomMargin = dp(2)
+        })
+        card.addView(progress, LinearLayout.LayoutParams(-1, dp(3)).apply {
+            leftMargin = dp(8); rightMargin = dp(8); bottomMargin = dp(3)
+        })
+        card.addView(cost, LinearLayout.LayoutParams(-1, dp(if (compact) 18 else 20)))
         card.addView(actions, LinearLayout.LayoutParams(-1, dp(if (compact) 38 else 46)).apply { topMargin = dp(if (compact) 4 else 8) })
         val hdmiControl = actionButton("PINDAH HDMI", ElvanoTheme.BgAlternative) {
             if (!unit.isOnline) {
@@ -1344,7 +1364,7 @@ class MainActivity : AppCompatActivity() {
         }
         // HDMI switching is intentionally available only from the unit's options sheet.
         hdmiControl.visibility = View.GONE
-        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, reduce, more, hdmiControl)
+        unitViews[unit.id] = UnitCardViews(title, status, timer, card, control, syncStatus, cost, reduce, more, hdmiControl, progress)
         updateUnitUI(unit)
         return card
     }
@@ -2693,7 +2713,17 @@ class MainActivity : AppCompatActivity() {
             else -> "--:--:--"
         }
         v.timer.setTextColor(if (unit.isRunning && unit.mode != "OPEN" && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
-        v.cost.text = if (unit.isRunning) "Total sementara • ${rupiah(calculatePrice(unit) + unit.fnbTotal)}" else ""
+        v.cost.text = if (unit.isRunning) "SEMENTARA  ${rupiah(calculatePrice(unit) + unit.fnbTotal)}" else "TARIF  ${rupiah(unit.hourlyRate.toLong())}/JAM"
+        val sessionTotal = (unit.endAtMillis - unit.startTimeMillis).coerceAtLeast(1L)
+        val elapsed = (System.currentTimeMillis() - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L)
+        val progressValue = if (unit.isRunning && unit.mode != "OPEN" && unit.startTimeMillis > 0L) {
+            ((elapsed.toDouble() / sessionTotal.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+        } else if (unit.hasExpired) 1000 else 0
+        v.progress.progress = progressValue
+        v.progress.progressTintList = android.content.res.ColorStateList.valueOf(
+            if (unit.hasExpired) ElvanoTheme.Danger else if (unit.isRunning && seconds <= 300L && unit.mode != "OPEN") ElvanoTheme.FoxOrange else ElvanoTheme.LimeGreen
+        )
+        v.progress.visibility = if (unit.isRunning && unit.mode != "OPEN" || unit.hasExpired) View.VISIBLE else View.INVISIBLE
         v.card.background = rounded(
             if (unit.hasExpired) ElvanoTheme.DangerSurface else ElvanoTheme.BgSecondary,
             14, border
