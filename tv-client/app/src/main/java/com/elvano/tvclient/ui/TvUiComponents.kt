@@ -222,7 +222,9 @@ object TvUiComponents {
      * Full-screen ready-to-play surface. Connection/session decisions remain owned by
      * BillingOverlayService; this function only renders the supplied current state.
      */
-    fun createStandbyScreen(context: Context, unitId: Int, connected: Boolean, config: TvDisplayConfig = TvDisplayConfig()): View {
+    fun createStandbyScreen(context: Context, unitId: Int, connectionState: String, config: TvDisplayConfig = TvDisplayConfig()): View {
+        val connected = connectionState == "CONNECTED"
+        val reconnecting = connectionState == "RECONNECTING"
         val dp = { value: Int -> dpToPx(context, value) }
         val console = when (unitId) { in 1..4 -> "PS3"; 5 -> "PS4"; 6 -> "STEAM DECK"; else -> "GAMING" }
         val root = FrameLayout(context).apply {
@@ -298,16 +300,24 @@ object TvUiComponents {
             maxLines = 2
         }, LinearLayout.LayoutParams(-1, -2))
 
+        val connectionAccent = when {
+            connected -> ElvanoTheme.LimeGreen
+            reconnecting -> ElvanoTheme.ElectricBlue
+            else -> ElvanoTheme.FoxOrange
+        }
+        val connectionLabel = when {
+            connected -> "TERHUBUNG • SIAP MENERIMA SESI"
+            reconnecting -> "MENGHUBUNGKAN KEMBALI..."
+            else -> "CONNECTION LOST • MENUNGGU ADMIN"
+        }
         val stateCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = CutCornerDrawable(0xE00C1728.toInt(),
-                if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange, dp(11), dp(2))
+            background = CutCornerDrawable(0xE00C1728.toInt(), connectionAccent, dp(11), dp(2))
             setPadding(dp(16), dp(11), dp(20), dp(11))
         }
-        stateCard.addView(StandbyPulseDot(context, connected), LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(11) })
-        stateCard.addView(label(context, if (connected) "TERHUBUNG • SIAP MENERIMA SESI" else "MENUNGGU KONEKSI ADMIN",
-            13f, Color.WHITE, true).apply { letterSpacing = 0.035f })
+        stateCard.addView(StandbyPulseDot(context, connected, reconnecting), LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(11) })
+        stateCard.addView(label(context, connectionLabel, 13f, Color.WHITE, true).apply { letterSpacing = 0.035f })
         copy.addView(stateCard, LinearLayout.LayoutParams(-2, dp(46)))
         copy.addView(label(context, "PLAY  •  RENT  •  CHILL", 12f, 0xFFC0CAD9.toInt(), true).apply {
             letterSpacing = 0.12f
@@ -529,9 +539,13 @@ private class StandbyHudBackdrop(context: Context) : View(context) {
 }
 
 /** A restrained breathing status light; animation is released when the view leaves the window. */
-private class StandbyPulseDot(context: Context, connected: Boolean) : View(context) {
+private class StandbyPulseDot(context: Context, connected: Boolean, reconnecting: Boolean = false) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (connected) ElvanoTheme.LimeGreen else ElvanoTheme.FoxOrange
+        color = when {
+            connected -> ElvanoTheme.LimeGreen
+            reconnecting -> ElvanoTheme.ElectricBlue
+            else -> ElvanoTheme.FoxOrange
+        }
     }
     private var pulse: android.animation.ObjectAnimator? = null
     override fun onDraw(canvas: Canvas) {
