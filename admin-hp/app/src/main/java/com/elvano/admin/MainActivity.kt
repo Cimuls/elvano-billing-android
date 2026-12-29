@@ -1935,6 +1935,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             mutableListOf(
+                "Konfigurasi Perangkat TV",
                 "Pindah HDMI",
                 "Kirim Pesan ke TV",
                 "Sinkronkan Pengaturan / Refresh Koneksi",
@@ -1949,6 +1950,14 @@ class MainActivity : AppCompatActivity() {
                 val selected = choices[which]
                 d.dismiss()
                 when (selected) {
+                    "Konfigurasi Perangkat TV" -> {
+                        val sent = tvConnections.sendAction(unit.id, "OPEN_DEVICE_CONFIG")
+                        Toast.makeText(
+                            this,
+                            if (sent) "Membuka konfigurasi TV Unit " + unit.id + "…" else "Gagal mengirim perintah ke TV Unit " + unit.id,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                     "Pindah HDMI" -> {
                         if (!tvConnections.isUnitOnline(unit.id)) Toast.makeText(this, "TV Unit ${unit.id} offline", Toast.LENGTH_SHORT).show()
                         else {
