@@ -3120,7 +3120,13 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         // The foreground TvConnectionService owns the socket lifetime.
-        // Do not close connections when this Activity leaves the screen.
+        // Detach UI callbacks so the persistent manager never retains a destroyed Activity.
+        if (::tvConnections.isInitialized) {
+            tvConnections.updateCallbacks(
+                { _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> },
+                { _, _ -> }, { _, _ -> }, { _, _ -> }
+            )
+        }
         try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
         tts = null
         ttsReady = false
