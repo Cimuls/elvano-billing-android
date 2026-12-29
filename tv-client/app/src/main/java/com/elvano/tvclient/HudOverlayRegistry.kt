@@ -136,11 +136,20 @@ object HudOverlayRegistry {
             } catch (error: IllegalArgumentException) {
                 Log.d("ELVANO_HUD", "detach-already-removed serviceHash=$serviceHash viewHash=${view.hashCode()} reason=$reason")
             } catch (error: Exception) {
-                clean = false
-                Log.e("ELVANO_HUD", "detach-failed serviceHash=$serviceHash viewHash=${view.hashCode()} reason=$reason", error)
+                Log.w("ELVANO_HUD", "removeViewImmediate failed; trying removeView serviceHash=$serviceHash viewHash=${view.hashCode()} reason=$reason", error)
+                try {
+                    if (view.isAttachedToWindow) wm.removeView(view)
+                } catch (fallback: Exception) {
+                    clean = false
+                    Log.e("ELVANO_HUD", "detach-failed serviceHash=$serviceHash viewHash=${view.hashCode()} reason=$reason", fallback)
+                }
             }
             if (!view.isAttachedToWindow) attachedViews.remove(view)
-            else clean = false
+            else {
+                // Fail closed: never leave an old frozen HUD visible while retrying removal.
+                view.visibility = View.GONE
+                clean = false
+            }
             Log.d("ELVANO_HUD", "detach serviceHash=$serviceHash viewHash=${view.hashCode()} addViewCount=$addViewCount attachedCount=${attachedCount()} inApp=false subtitle=$subtitle formattedTime=$formattedTime reason=$reason")
         }
         if (overlayView?.isAttachedToWindow != true) overlayView = null
