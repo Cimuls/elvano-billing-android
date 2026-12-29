@@ -72,6 +72,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private val ownedFullScreenViews = LinkedHashSet<View>()
     private var uiState = TvUiState.STANDBY_DISCONNECTED
     private var lastOverlayState = ""
+    private var lastHudAssetState = ""
     private var messageView: FrameLayout? = null
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
@@ -1045,6 +1046,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             else -> "ACTIVE"
         }
         lastOverlayState = status
+        lastHudAssetState = when {
+            sessionStatus == "STARTING_SOON" -> "STARTING_SOON"
+            sessionStatus == "PAUSED" -> "PAUSED"
+            sessionStatus == "EXPIRED" || remainingSec <= 0L -> "TIME_UP"
+            remainingSec <= 60L -> "CRITICAL_1M"
+            remainingSec <= 600L -> "WARNING_10M"
+            else -> "ACTIVE_RUNNING"
+        }
         val timeText = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
         val endTimeText = if (sessionMode != "OPEN" && sessionEndAtEpoch > 0L) {
             "Selesai " + java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(sessionEndAtEpoch))
@@ -1444,16 +1453,26 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     private fun renderTimerValue() {
         if (sessionStatus == "IDLE" || sessionStatus == "EXPIRED") return
-        val warningNow = sessionMode != "OPEN" && remainingSec in 1L..(5L * 60L)
-        if (overlayView == null || (warningNow && lastOverlayState != "WARNING") || (!warningNow && lastOverlayState == "WARNING")) {
+        val assetState = when {
+            sessionStatus == "STARTING_SOON" -> "STARTING_SOON"
+            sessionStatus == "PAUSED" -> "PAUSED"
+            remainingSec <= 0L -> "TIME_UP"
+            remainingSec <= 60L -> "CRITICAL_1M"
+            remainingSec <= 600L -> "WARNING_10M"
+            else -> "ACTIVE_RUNNING"
+        }
+        if (overlayView == null || assetState != lastHudAssetState) {
             refreshConfiguredOverlay()
         } else {
             val value = String.format(Locale.US, "%02d:%02d:%02d", remainingSec / 3600L, (remainingSec % 3600L) / 60L, remainingSec % 60L)
             overlayView?.findViewWithTag<TextView>("tv_timer")?.text = value
+            overlayView?.findViewWithTag<android.widget.ProgressBar>("tv_session_progress")?.apply {
+                progress = if (sessionTotalSec > 0L && sessionMode != "OPEN") ((remainingSec.toDouble() / sessionTotalSec.toDouble()) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                visibility = if (sessionTotalSec > 0L && sessionMode != "OPEN") View.VISIBLE else View.GONE
+            }
             updateHudBlink()
         }
     }
-
     private fun loadOverlayStyle(): JSONObject {
         val raw = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).getString("overlay_style_json", null)
         return try { if (raw.isNullOrBlank()) JSONObject() else JSONObject(raw) } catch (_: Exception) { JSONObject() }
