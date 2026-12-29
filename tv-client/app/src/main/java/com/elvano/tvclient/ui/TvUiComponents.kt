@@ -47,7 +47,7 @@ object TvUiComponents {
             return try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.assets.open(file).use { BitmapFactory.decodeStream(it, null, bounds) }
-                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                val options = BitmapFactory.Options().apply { inSampleSize = 1; inScaled = false }
                 val bitmap = context.assets.open(file).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
                 BitmapDrawable(context.resources, bitmap).also { hudAssetCache[file] = it }
             } catch (error: Exception) {
@@ -77,16 +77,22 @@ object TvUiComponents {
         val panel = FrameLayout(context).apply {
             minimumWidth = dp(180)
             minimumHeight = dp(90)
-            background = hudAsset(context, state) ?: android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(210, 8, 14, 27))
-                cornerRadius = dp(10).toFloat()
-            }
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.TRANSPARENT) }
             setPadding(dp(14), dp(10), dp(14), dp(10))
             elevation = dp(4).toFloat()
             clipChildren = false
             clipToPadding = false
             tag = "tv_hud_panel"
         }
+        val assetLayer = ImageView(context).apply {
+            tag = "tv_hud_asset"
+            scaleType = ImageView.ScaleType.FIT_XY
+            setImageDrawable(hudAsset(context, state))
+            contentDescription = "Aset HUD Timer Elvano"
+            isFocusable = false
+            isClickable = false
+        }
+        panel.addView(assetLayer, FrameLayout.LayoutParams(-1, -1))
         val timer = label(context, if (config.showRemainingTime) timeText else "—",
             27f * factor, if (paused) ElvanoTheme.TextSecondary else Color.WHITE, true).apply {
             tag = "tv_timer"
@@ -144,7 +150,7 @@ object TvUiComponents {
             text = if (config.showRemainingTime) timeText else "—"
             setTextColor(if (paused) ElvanoTheme.TextSecondary else Color.WHITE)
         }
-        hudAsset(view.context, state)?.let { view.background = it }
+        view.findViewWithTag<ImageView>("tv_hud_asset")?.setImageDrawable(hudAsset(view.context, state))
         view.findViewWithTag<ProgressBar>("tv_session_progress")?.apply {
             progress = if (totalSeconds > 0L && !openBilling)
                 ((remainingSeconds.toDouble() / totalSeconds.toDouble()) * 1000.0).toInt().coerceIn(0, 1000) else 0
