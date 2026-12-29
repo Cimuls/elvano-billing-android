@@ -1049,6 +1049,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         lastHudAssetState = when {
             sessionStatus == "STARTING_SOON" -> "STARTING_SOON"
             sessionStatus == "PAUSED" -> "PAUSED"
+            sessionMode == "OPEN" -> "ACTIVE_RUNNING"
             sessionStatus == "EXPIRED" || remainingSec <= 0L -> "TIME_UP"
             remainingSec <= 60L -> "CRITICAL_1M"
             remainingSec <= 600L -> "WARNING_10M"
