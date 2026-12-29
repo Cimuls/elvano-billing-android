@@ -137,7 +137,7 @@ object TvUiComponents {
             tag = "tv_hud_panel"
         }
         val timer = label(context, if (config.showRemainingTime) timeText else "—",
-            27f * factor, if (paused) ElvanoTheme.TextSecondary else Color.WHITE, true).apply {
+            23f * factor, if (paused) ElvanoTheme.TextSecondary else Color.WHITE, true).apply {
             tag = "tv_timer"
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             if (android.os.Build.VERSION.SDK_INT >= 21) fontFeatureSettings = "tnum"
@@ -145,8 +145,13 @@ object TvUiComponents {
             includeFontPadding = false
             setSingleLine(true)
         }
+        // The left side of the artwork is reserved for the mascot. Keep the
+        // countdown inside the dark right-hand display area and nudge it down.
+        val timerWidth = overlayWidthPx(context, config)
         panel.addView(timer, FrameLayout.LayoutParams(-1, -1).apply {
-            bottomMargin = dp(12)
+            leftMargin = (timerWidth * 0.27f).toInt()
+            rightMargin = (timerWidth * 0.035f).toInt()
+            topMargin = dp(8)
         })
         // Keep legacy service handles available without rendering extra HUD content.
         panel.addView(TextView(context).apply {
