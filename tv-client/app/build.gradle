@@ -5,6 +5,12 @@ plugins {
 }
 
 android {
+    sourceSets {
+        main {
+            assets.srcDirs += file("../../assets/hud-timer")
+        }
+    }
+
     namespace 'com.elvano.tvclient'
     compileSdk 34
 
