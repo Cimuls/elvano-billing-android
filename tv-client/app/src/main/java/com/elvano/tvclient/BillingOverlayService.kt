@@ -342,10 +342,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     mainHandler.post { handleHostCommand(connection, message) }
                 },
                 onConnectionChanged = { socketAvailable ->
-                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                        .putBoolean("admin_connected", false)
-                        .putBoolean("admin_connecting", socketAvailable)
-                        .apply()
+                    val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
+                    if (socketAvailable) {
+                        // Do not downgrade an already authenticated Admin when a second socket opens.
+                        if (!prefs.getBoolean("admin_connected", false)) {
+                            prefs.edit().putBoolean("admin_connecting", true).apply()
+                        }
+                    } else {
+                        prefs.edit()
+                            .putBoolean("admin_connected", false)
+                            .putBoolean("admin_connecting", false)
+                            .apply()
+                    }
                     mainHandler.post { refreshStandbyConnectionState() }
                 }
             )
