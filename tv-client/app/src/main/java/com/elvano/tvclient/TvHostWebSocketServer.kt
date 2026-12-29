@@ -21,7 +21,8 @@ class TvHostWebSocketServer(
     private val versionNameProvider: () -> String = { "unknown" },
     private val versionCodeProvider: () -> Long = { 0L },
     private val onCommand: (WebSocket, String) -> Unit,
-    private val onConnectionChanged: (Boolean) -> Unit = {}
+    private val onSocketOpened: (WebSocket) -> Unit = {},
+    private val onSocketClosed: (WebSocket) -> Unit = {}
 ) : WebSocketServer(InetSocketAddress("0.0.0.0", port)) {
 
     init {
@@ -31,7 +32,7 @@ class TvHostWebSocketServer(
 
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {
         // A socket handshake is not yet an authenticated Admin connection.
-        onConnectionChanged(true)
+        onSocketOpened(conn)
         try {
             conn.send(JSONObject().apply {
                 put("action", "TV_HOST_READY")
@@ -65,7 +66,7 @@ class TvHostWebSocketServer(
         remote: Boolean
     ) {
         Log.i(TAG, "Client disconnected code=$code remote=$remote reason=$reason")
-        onConnectionChanged(connections.any { it.isOpen })
+        onSocketClosed(conn)
     }
 
     override fun onError(conn: WebSocket?, ex: Exception) {

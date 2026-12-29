@@ -74,6 +74,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private var messageDismissRunnable: Runnable? = null
     private var tts: TextToSpeech? = null
     private var hostServer: TvHostWebSocketServer? = null
+    private val adminConnectionTracker = AdminConnectionTracker()
     private var nsdManager: NsdManager? = null
     private var nsdRegistrationListener: NsdManager.RegistrationListener? = null
     private var tone: ToneGenerator? = null
@@ -322,10 +323,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
      */
     private fun startTvHostServer() {
         try {
+            adminConnectionTracker.reset()
             getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
                 .putBoolean("websocket_listening", false)
                 .putBoolean("websocket_failed", false)
-.putBoolean("admin_connected", false)
+                .putBoolean("admin_connected", false)
                 .putBoolean("admin_connecting", false)
                 .apply()
             val host = TvHostWebSocketServer(
@@ -341,20 +343,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 onCommand = { connection, message ->
                     mainHandler.post { handleHostCommand(connection, message) }
                 },
-                onConnectionChanged = { socketAvailable ->
-                    val prefs = getSharedPreferences("elvano_tv", Context.MODE_PRIVATE)
-                    if (socketAvailable) {
-                        // Do not downgrade an already authenticated Admin when a second socket opens.
-                        if (!prefs.getBoolean("admin_connected", false)) {
-                            prefs.edit().putBoolean("admin_connecting", true).apply()
-                        }
-                    } else {
-                        prefs.edit()
-                            .putBoolean("admin_connected", false)
-                            .putBoolean("admin_connecting", false)
-                            .apply()
-                    }
-                    mainHandler.post { refreshStandbyConnectionState() }
+                onSocketOpened = { socket ->
+                    adminConnectionTracker.onOpened(socket)
+                    mainHandler.post { applyAdminConnectionState(adminConnectionTracker.state()) }
+                },
+                onSocketClosed = { socket ->
+                    adminConnectionTracker.onClosed(socket)
+                    mainHandler.post { applyAdminConnectionState(adminConnectionTracker.state()) }
                 }
             )
             hostServer = host
@@ -453,11 +448,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 return
             }
             hostPrefs.edit().putString("host_auth_token", suppliedToken).apply()
-            getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                .putBoolean("admin_connected", true)
-                .putBoolean("admin_connecting", false)
-                .apply()
-            refreshStandbyConnectionState()
+            applyAdminConnectionState(adminConnectionTracker.onAuthenticated(connection))
             try {
                 connection.send(JSONObject().apply {
                     put("action", "PAIR_ACK")
@@ -478,11 +469,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-            .putBoolean("admin_connected", true)
-            .putBoolean("admin_connecting", false)
-            .apply()
-        refreshStandbyConnectionState()
+        applyAdminConnectionState(adminConnectionTracker.onAuthenticated(connection))
 
         if (action == "HDMI_SWITCH") {
             // Clear only full-screen app-owned surfaces. Keep this ForegroundService,
@@ -825,6 +812,14 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                 showStandbyScreen()
             }
         }
+    }
+
+    private fun applyAdminConnectionState(state: AdminConnectionTracker.State) {
+        getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
+            .putBoolean("admin_connected", state == AdminConnectionTracker.State.CONNECTED)
+            .putBoolean("admin_connecting", state == AdminConnectionTracker.State.RECONNECTING)
+            .apply()
+        refreshStandbyConnectionState()
     }
 
     private fun refreshStandbyConnectionState() {

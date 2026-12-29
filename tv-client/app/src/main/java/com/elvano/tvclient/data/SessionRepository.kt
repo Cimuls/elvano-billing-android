@@ -131,6 +131,9 @@ class SessionRepository(
     suspend fun adjust(unitId: Int, deltaSeconds: Long): SessionEntity? = mutex.withLock {
         val old = normalizeExpired(dao.get(unitId)) ?: return@withLock null
         if (old.status != "RUNNING" && old.status != "PAUSED") return@withLock old
+        // OPEN sessions are elapsed-time billing without a deadline. Applying a package
+        // time delta to endAtEpoch=0 would clamp the deadline to "now" and expire the session.
+        if (old.mode.equals("OPEN", true)) return@withLock old
         val deltaMs = deltaSeconds.coerceIn(-MAX_SESSION_SECONDS, MAX_SESSION_SECONDS) * 1000L
         val now = System.currentTimeMillis()
         val updated = if (old.status == "RUNNING") {
