@@ -331,24 +331,36 @@ class MainActivity : AppCompatActivity() {
         box.setPadding(dp(18), dp(16), dp(18), dp(14))
         box.addView(label("KONFIGURASI PERANGKAT", 18f, C.BLUE_GLOW, true),
             LinearLayout.LayoutParams(-1, dp(32)))
-        box.addView(fieldLabel("UNIT ID"))
-        unitInput = EditText(this).apply {
-            id = View.generateViewId()
-            setText(prefs.getInt("unit_id", 1).toString())
-            inputType = InputType.TYPE_CLASS_NUMBER
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setHintTextColor(C.MUTED)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            maxLines = 1
-            setSelectAllOnFocus(true)
-            setPadding(dp(13), 0, dp(13), 0)
-            background = rounded(C.OBSIDIAN, C.BORDER, 7)
-            isFocusable = true
-            isFocusableInTouchMode = false
-            attachFieldFocus(this)
+        box.addView(fieldLabel("PILIH UNIT"))
+        val unitPicker = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
-        box.addView(unitInput, LinearLayout.LayoutParams(-1, dp(44)))
+        val selectedUnit = prefs.getInt("unit_id", 1).coerceIn(1, 6)
+        unitInput = EditText(this).apply {
+            visibility = View.GONE
+            setText(selectedUnit.toString())
+        }
+        val unitButtons = mutableListOf<TextView>()
+        fun selectUnit(unit: Int) {
+            unitInput.setText(unit.toString())
+            unitButtons.forEachIndexed { index, button ->
+                val active = index + 1 == unit
+                button.background = rounded(if (active) C.BLUE else C.OBSIDIAN, if (active) C.BLUE_GLOW else C.BORDER, 7)
+                button.setTextColor(if (active) Color.WHITE else C.SECONDARY)
+            }
+        }
+        (1..6).forEach { unit ->
+            val button = actionButton(unit.toString(), C.OBSIDIAN, C.SECONDARY, C.BORDER).apply {
+                setOnClickListener { selectUnit(unit) }
+            }
+            unitButtons.add(button)
+            unitPicker.addView(button, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                if (unit > 1) leftMargin = dp(6)
+            })
+        }
+        box.addView(unitPicker, LinearLayout.LayoutParams(-1, dp(48)))
+        selectUnit(selectedUnit)
         box.addView(fieldLabel("TIPE KONSOL"))
         consoleSpinner = Spinner(this).apply {
             id = View.generateViewId()
@@ -365,18 +377,11 @@ class MainActivity : AppCompatActivity() {
             TvFocusStyle.apply(this, this@MainActivity, C.OBSIDIAN, 7)
         }
         box.addView(consoleSpinner, LinearLayout.LayoutParams(-1, dp(44)))
-        box.addView(fieldLabel("IP TV CLIENT • HOST OTOMATIS"))
-        ipValue = label(getLocalIpv4(), 15f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), 0, dp(13), 0)
-            background = rounded(C.OBSIDIAN, C.BORDER, 7)
-        }
-        box.addView(ipValue, LinearLayout.LayoutParams(-1, dp(42)))
-        box.addView(label("Port WebSocket 8080", 11f, C.MUTED).apply {
-            setPadding(dp(3), dp(5), 0, dp(7))
-        })
-        val save = actionButton("SIMPAN & HUBUNGKAN", C.PANEL, Color.WHITE, C.LIME).apply {
-            setOnClickListener { saveAndConnect() }
+        // TV host address is already displayed below the pairing QR code.
+        val save = actionButton(if (prefs.getBoolean("admin_connected", false)) "PUTUSKAN" else "HUBUNGKAN", C.PANEL, Color.WHITE, C.LIME).apply {
+            setOnClickListener {
+                if (prefs.getBoolean("admin_connected", false)) disconnectAdmin() else saveAndConnect()
+            }
         }
         val test = actionButton("TEST TIMER 15 DETIK", C.PANEL, Color.WHITE, C.BLUE).apply {
             setOnClickListener { runTimerTest() }
@@ -485,6 +490,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         } catch (_: Exception) { null }
+    }
+
+    private fun disconnectAdmin() {
+        // Restart the local host listener to close the current Admin socket without
+        // stopping the billing foreground service or touching the persisted session.
+        val unit = prefs.getInt("unit_id", 1)
+        val intent = Intent(this, BillingOverlayService::class.java).apply {
+            action = "HOST"
+            putExtra("unit_id", unit)
+        }
+        startOverlayService(intent)
+        prefs.edit().putBoolean("admin_connected", false).apply()
+        updateStatus()
+        Toast.makeText(this, "Koneksi Admin diputuskan", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveAndConnect() {
