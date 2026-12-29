@@ -47,12 +47,26 @@ object TvUiComponents {
             return try {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 context.assets.open(file).use { BitmapFactory.decodeStream(it, null, bounds) }
-                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                // Decode according to the largest supported HUD size on this display.
+                // Keep at least 1.5x source pixels per displayed pixel to avoid blur
+                // when the user later reduces the HUD scale.
+                val targetWidth = (context.resources.displayMetrics.widthPixels * 0.36f).coerceAtLeast(1f)
+                var sampleSize = 1
+                while (sampleSize <= 4 && bounds.outWidth / (sampleSize * 2f) >= targetWidth * 1.5f) {
+                    sampleSize *= 2
+                }
+                val options = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize.coerceAtMost(4)
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
                 val decoded = context.assets.open(file).use { BitmapFactory.decodeStream(it, null, options) } ?: return null
                 // Trim only fully transparent outer canvas so a PNG's invisible padding
                 // cannot create a visual safe margin when the HUD is aligned to an edge.
                 val bitmap = trimTransparentMargins(decoded)
-                BitmapDrawable(context.resources, bitmap).also { hudAssetCache[file] = it }
+                BitmapDrawable(context.resources, bitmap).apply {
+                    isFilterBitmap = true
+                    setAntiAlias(true)
+                }.also { hudAssetCache[file] = it }
             } catch (error: Exception) {
                 android.util.Log.w("ELVANO_HUD", "HUD asset unavailable: $file", error)
                 null
@@ -109,7 +123,7 @@ object TvUiComponents {
     fun overlayHeightPx(context: Context, config: TvDisplayConfig): Int {
         // The HUD asset and card use a 2:1 canvas. Derive height only from
         // the final scaled width so every scale value remains proportional.
-        return (overlayWidthPx(context, config) * 0.5f).toInt().coerceAtLeast(1)
+        return (overlayWidthPx(context, config) * 0.46f).toInt().coerceAtLeast(1)
     }
 
     private fun label(c: Context, value: String, size: Float, color: Int, bold: Boolean = false) =
@@ -149,7 +163,7 @@ object TvUiComponents {
         // countdown inside the dark right-hand display area and nudge it down.
         val timerWidth = overlayWidthPx(context, config)
         panel.addView(timer, FrameLayout.LayoutParams(-1, -1).apply {
-            leftMargin = (timerWidth * 0.27f).toInt()
+            leftMargin = (timerWidth * 0.30f).toInt()
             rightMargin = (timerWidth * 0.035f).toInt()
             topMargin = dp(8)
         })
