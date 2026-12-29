@@ -3,7 +3,7 @@
   "component": "hud-timer",
   "format": "png",
   "transparent": true,
-  "aspect_ratio": "2:1",
+  "aspect_ratio": "2.5:1",
   "assets": [
     { "order": 1, "state": "STARTING_SOON", "file": "elvano-hud-timer-01-starting-soon.png", "condition": "before_start", "label": "Sesi Starting Soon" },
     { "order": 2, "state": "ACTIVE_RUNNING", "file": "elvano-hud-timer-02-active-running.png", "condition": "remaining_seconds > 600", "label": "Sesi Berjalan" },
