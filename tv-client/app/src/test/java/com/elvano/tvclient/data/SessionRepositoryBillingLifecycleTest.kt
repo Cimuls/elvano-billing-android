@@ -70,6 +70,22 @@ class SessionRepositoryBillingLifecycleTest {
         assertNotNull(SessionRepository(dao).current(2))
     }
 
+    @Test fun reduceTimeWhilePausedChangesFrozenRemainderWithoutResumingSession() = runBlocking {
+        val dao = MemoryDao()
+        val repository = SessionRepository(dao)
+        val started = repository.start(6, "Paused Player", 3_600L, "PAKET")
+        val paused = repository.pause(6)!!
+        val outcome = repository.reduceTime(
+            6, started.sessionId, paused.revision, 600L, "paused-reduction"
+        )
+
+        assertEquals("SAVED", outcome.status)
+        assertEquals("PAUSED", outcome.state!!.status)
+        assertEquals(paused.pausedRemainingMs - 600_000L, outcome.state!!.pausedRemainingMs)
+        assertEquals(paused.endAtEpoch, outcome.state!!.endAtEpoch)
+        assertEquals(paused.totalDurationMs - 600_000L, outcome.state!!.totalDurationMs)
+    }
+
     @Test fun packageTimeAdjustmentCannotExpireOpenBillingSession() = runBlocking {
         val dao = MemoryDao()
         val repository = SessionRepository(dao)
