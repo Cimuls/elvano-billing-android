@@ -533,92 +533,118 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUnitTab(): View {
-        val screen = LinearLayout(this).apply {
+        val scrollContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(18))
             setBackgroundColor(ElvanoTheme.BgPrimary)
-            setPadding(dp(10), dp(7), dp(10), dp(3))
         }
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), dp(8), dp(13), dp(8))
-            background = HudPanelDrawable(Color.rgb(13, 27, 45), Color.rgb(43, 77, 112),
-                ElvanoTheme.LimeGreen, resources.displayMetrics.density, showHex = true)
+
+        val brandHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = HudPanelDrawable(
+                Color.rgb(13, 27, 45), Color.rgb(43, 77, 112),
+                ElvanoTheme.ElectricBlue, resources.displayMetrics.density, showHex = true
+            )
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(TextView(this).apply {
+        brandHeader.addView(TextView(this).apply {
             text = "ELVANO STATION"
-            textSize = 17f
-            letterSpacing = 0.06f
+            textSize = 20f
+            letterSpacing = 0.075f
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             setTextColor(ElvanoTheme.TextPrimary)
             includeFontPadding = false
         })
-        brand.addView(TextView(this).apply {
-            text = "LIVE UNIT MONITORING  •  GESER UNTUK RIWAYAT"
-            textSize = 8f
-            letterSpacing = 0.035f
+        brandHeader.addView(TextView(this).apply {
+            text = "COMPETITIVE GAMING • ADMIN CONTROL CENTER"
+            textSize = 9f
+            letterSpacing = 0.07f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(ElvanoTheme.LimeGreen)
-            setPadding(0, dp(3), 0, 0)
+            setTextColor(ElvanoTheme.ElectricBlueGlow)
+            setPadding(0, dp(5), 0, 0)
             includeFontPadding = false
         })
-        topBar.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        topBar.addView(TextView(this).apply {
-            text = "${units.count { it.isRunning }} / ${units.size} AKTIF"
-            tag = "dashboard_active_count"
+        val liveLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        liveLine.addView(View(this).apply {
+            background = rounded(ElvanoTheme.LimeGreen, 999)
+        }, LinearLayout.LayoutParams(dp(7), dp(7)))
+        liveLine.addView(TextView(this).apply {
+            text = "  LIVE MONITORING"
             textSize = 10f
+            letterSpacing = 0.04f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ElvanoTheme.LimeGreen)
-            gravity = Gravity.CENTER
-            setPadding(dp(9), dp(7), dp(9), dp(7))
-            background = rounded(Color.rgb(18, 48, 42), 9, Color.rgb(45, 112, 83))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        liveLine.addView(TextView(this).apply {
+            text = "GESER KE KIRI  ›"
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.TextSecondary)
         })
-        screen.addView(topBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
+        brandHeader.addView(liveLine)
+        scrollContent.addView(brandHeader, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
 
-        val grid = GridLayout(this).apply {
-            columnCount = 2
-            rowCount = 3
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        metrics.addView(metricCard(
+            "PENDAPATAN HARI INI", rupiah(db.todayIncome()), "income_summary", ElvanoTheme.LimeGreen
+        ), LinearLayout.LayoutParams(0, dp(82), 1f).apply { rightMargin = dp(6) })
+        metrics.addView(metricCard(
+            "SESI BERJALAN", activeUnitCountText(), "active_summary", ElvanoTheme.ElectricBlueGlow
+        ), LinearLayout.LayoutParams(0, dp(82), 1f).apply { leftMargin = dp(6) })
+        scrollContent.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(18)
+        })
+
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        section.addView(TextView(this).apply {
+            text = "MONITOR UNIT"
+            textSize = 14f
+            letterSpacing = 0.055f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            setTextColor(ElvanoTheme.TextPrimary)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        section.addView(TextView(this).apply {
+            text = "6 STATION"
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ElvanoTheme.TextSecondary)
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+            background = rounded(ElvanoTheme.BgAlternative, 8, ElvanoTheme.Border)
+        })
+        scrollContent.addView(section, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(9)
+        })
+
+        val unitList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        units.forEach { unit ->
+            unitList.addView(buildUnitCard(unit), LinearLayout.LayoutParams(-1, dp(184)).apply {
+                bottomMargin = dp(10)
+            })
+        }
+        scrollContent.addView(unitList, LinearLayout.LayoutParams(-1, -2))
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(scrollContent, ScrollView.LayoutParams(-1, -2))
             setBackgroundColor(ElvanoTheme.BgPrimary)
-            setPadding(0, dp(1), 0, dp(2))
-            useDefaultMargins = false
         }
-        fun params(index: Int) = GridLayout.LayoutParams(
-            GridLayout.spec(index / 2, 1, 1f),
-            GridLayout.spec(index % 2, 1, 1f)
-        ).apply {
-            width = 0
-            height = 0
-            setMargins(dp(4), dp(4), dp(4), dp(4))
-        }
-        repeat(6) { index ->
-            val skeleton = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = rounded(Color.rgb(21, 27, 39), 14, Color.rgb(39, 52, 72))
-                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
-                    LinearLayout.LayoutParams(-1, dp(18)))
-                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
-                    LinearLayout.LayoutParams(dp(90), dp(24)).apply { topMargin = dp(12) })
-                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
-                    LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(14) })
-                addView(View(this@MainActivity).apply { setBackgroundColor(Color.rgb(39, 52, 72)) },
-                    LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(12) })
-                startAnimation(android.view.animation.AlphaAnimation(0.55f, 1f).apply {
-                    duration = 900
-                    repeatCount = android.view.animation.Animation.INFINITE
-                    repeatMode = android.view.animation.Animation.REVERSE
-                })
-            }
-            grid.addView(skeleton, params(index))
-        }
-        screen.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
-        handler.postDelayed({
-            if (isFinishing || isDestroyed) return@postDelayed
-            grid.removeAllViews()
-            units.forEachIndexed { index, unit -> grid.addView(buildUnitCard(unit), params(index)) }
-        }, 350L)
-        return screen
+        return scroll
     }
 
     private fun addNavButton(tab: CashierTab) {
