@@ -476,21 +476,36 @@ class MainActivity : AppCompatActivity() {
         navHost = object : FrameLayout(this@MainActivity) {
             private var downX = 0f
             private var downY = 0f
-            override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
-                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-                    downX = event.x
-                    downY = event.y
-                }
-                val handled = super.dispatchTouchEvent(event)
-                if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                    val dx = event.x - downX
-                    val dy = event.y - downY
-                    if (kotlin.math.abs(dx) >= dp(72) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
-                        if (dx < 0f && activeTab == CashierTab.UNIT) selectNavTab(CashierTab.HISTORY)
-                        else if (dx > 0f && activeTab == CashierTab.HISTORY) selectNavTab(CashierTab.UNIT)
+            private var horizontalSwipe = false
+
+            override fun onInterceptTouchEvent(event: android.view.MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = event.x
+                        downY = event.y
+                        horizontalSwipe = false
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        if (kotlin.math.abs(dx) >= dp(72) && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.25f) {
+                            horizontalSwipe = true
+                            return true
+                        }
                     }
                 }
-                return handled
+                return false
+            }
+
+            override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+                if (event.actionMasked == android.view.MotionEvent.ACTION_UP && horizontalSwipe) {
+                    val dx = event.x - downX
+                    if (dx < 0f && activeTab == CashierTab.UNIT) selectNavTab(CashierTab.HISTORY)
+                    else if (dx > 0f && activeTab == CashierTab.HISTORY) selectNavTab(CashierTab.UNIT)
+                    horizontalSwipe = false
+                    return true
+                }
+                return horizontalSwipe
             }
         }.apply { setBackgroundColor(ElvanoTheme.BgPrimary) }
         root.addView(navHost, LinearLayout.LayoutParams(-1, 0, 1f))
