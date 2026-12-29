@@ -77,7 +77,10 @@ object TvUiComponents {
         val panel = FrameLayout(context).apply {
             minimumWidth = dp(180)
             minimumHeight = dp(90)
-            background = hudAsset(context, state)
+            background = hudAsset(context, state) ?: android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(210, 8, 14, 27))
+                cornerRadius = dp(10).toFloat()
+            }
             setPadding(dp(14), dp(10), dp(14), dp(10))
             elevation = dp(4).toFloat()
             clipChildren = false
