@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Locale
 import com.elvano.tvclient.R
 import com.elvano.tvclient.FoxMascotView
 import com.elvano.tvclient.model.TvDisplayConfig
@@ -230,13 +231,13 @@ object TvUiComponents {
             clipToPadding = true
         }
         val customBackground = bitmapFromBase64(config.standbyBackgroundBase64)
-        val background = ImageView(context).apply {
+        val backgroundImage = ImageView(context).apply {
             if (customBackground != null) setImageBitmap(customBackground)
             else setImageResource(R.drawable.bg_elvano_standby)
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = "Latar standby Elvano Station"
         }
-        root.addView(background, FrameLayout.LayoutParams(-1, -1))
+        root.addView(backgroundImage, FrameLayout.LayoutParams(-1, -1))
         root.addView(View(context).apply {
             setBackgroundColor(0x66060A13)
         }, FrameLayout.LayoutParams(-1, -1))
