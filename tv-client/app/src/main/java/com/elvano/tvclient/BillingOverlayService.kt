@@ -498,14 +498,11 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val currentVersion = prefs.getInt("config_version", 0)
             if (version >= currentVersion && config.length() > 0) {
                 val previousConfig = TvDisplayConfig.load(this)
-                val previousScale = previousConfig.timerScalePercent.coerceIn(60, 110)
-                val incomingScale = config.optInt("timerScalePercent", 85).coerceIn(60, 110)
-                val previousWidth = previousConfig.timerWidthPercent.coerceIn(65, 110)
-                val incomingWidth = config.optInt("timerWidthPercent", 85).coerceIn(65, 110)
+                val previousScale = previousConfig.timerScalePercent.coerceIn(30, 100)
+                val incomingScale = config.optInt("timerScalePercent", 50).coerceIn(30, 100)
                 val incomingOffsetX = config.optInt("offsetXDp", 20).coerceIn(0, 160)
                 val incomingOffsetY = config.optInt("offsetYDp", 20).coerceIn(0, 160)
                 val hudGeometryChanged = previousScale != incomingScale ||
-                    previousWidth != incomingWidth ||
                     previousConfig.offsetXDp != incomingOffsetX ||
                     previousConfig.offsetYDp != incomingOffsetY
                 TvDisplayConfig.save(this, config.toString())
@@ -1125,8 +1122,7 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             remainingSeconds = remainingSec, totalSeconds = sessionTotalSec, sessionState = sessionStatus)
         val params = view.layoutParams as? WindowManager.LayoutParams
         if (params != null) {
-            // Width and height are independent explicit window dimensions; no View scaleX
-            // transform is used, so the Admin controls affect real layout geometry.
+            // A single proportional scale controls both explicit window dimensions.
             params.width = TvUiComponents.overlayWidthPx(applicationContext, config)
             params.height = TvUiComponents.overlayHeightPx(applicationContext, config)
             val position = config.overlayPosition.uppercase(Locale.US)
