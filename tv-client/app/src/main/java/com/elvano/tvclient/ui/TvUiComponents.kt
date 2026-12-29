@@ -39,7 +39,7 @@ object TvUiComponents {
             openBilling -> ElvanoTheme.ElectricBlue
             else -> ElvanoTheme.LimeGreen
         }
-        val scale = config.timerScalePercent.coerceIn(70, 150) / 100f
+        val scale = config.timerScalePercent.coerceIn(60, 110) / 100f
         val densityScale = (context.resources.displayMetrics.widthPixels / 1920f).coerceIn(0.82f, 1f)
         val factor = scale * densityScale
         val dp = { value: Int -> (dpToPx(context, value) * factor).toInt().coerceAtLeast(if (value > 0) 1 else 0) }
@@ -115,6 +115,8 @@ object TvUiComponents {
         bottom.addView(cost, LinearLayout.LayoutParams(-2, dp(17)))
         panel.addView(bottom, LinearLayout.LayoutParams(-1, dp(18)))
         panel.foreground = TimerHudBorderDrawable(context, accent)
+        panel.scaleX = config.timerWidthPercent.coerceIn(65, 110) / 100f
+        panel.pivotX = 0f
         panel.setLayerType(View.LAYER_TYPE_NONE, null)
         return panel
     }
@@ -160,6 +162,8 @@ object TvUiComponents {
         view.findViewWithTag<TextView>("tv_cost")?.apply { text = if (config.showRunningCost) costText else ""; visibility = if (config.showRunningCost) View.VISIBLE else View.GONE }
         view.findViewWithTag<View>("tv_accent_strip")?.setBackgroundColor(accent)
         (view as? LinearLayout)?.foreground = TimerHudBorderDrawable(view.context, accent)
+        view.scaleX = config.timerWidthPercent.coerceIn(65, 110) / 100f
+        view.pivotX = view.width.toFloat()
         view.setLayerType(View.LAYER_TYPE_NONE, null)
     }
 

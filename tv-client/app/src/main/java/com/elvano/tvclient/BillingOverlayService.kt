@@ -68,6 +68,8 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
     private enum class TvUiState { STANDBY_DISCONNECTED, STANDBY_RECONNECTING, STANDBY_READY, SESSION_ACTIVE, SESSION_TIME_UP }
     private var fullScreenView: View? = null
     private var fullScreenSurface: FullScreenSurface? = null
+    // Retain every full-screen window attached by this service, even if its active marker is lost.
+    private val ownedFullScreenViews = LinkedHashSet<View>()
     private var uiState = TvUiState.STANDBY_DISCONNECTED
     private var lastOverlayState = ""
     private var messageView: FrameLayout? = null
@@ -494,10 +496,17 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
             val prefs = getSharedPreferences("elvano_tv_config", Context.MODE_PRIVATE)
             val currentVersion = prefs.getInt("config_version", 0)
             if (version >= currentVersion && config.length() > 0) {
-                val previousScale = TvDisplayConfig.load(this).timerScalePercent.coerceIn(70, 150)
-                val incomingScale = config.optInt("timerScalePercent", 100).coerceIn(70, 150)
-                val hudGeometryChanged = config.has("timerScalePercent") ||
-                    config.has("offsetXDp") || config.has("offsetYDp")
+                val previousConfig = TvDisplayConfig.load(this)
+                val previousScale = previousConfig.timerScalePercent.coerceIn(60, 110)
+                val incomingScale = config.optInt("timerScalePercent", 85).coerceIn(60, 110)
+                val previousWidth = previousConfig.timerWidthPercent.coerceIn(65, 110)
+                val incomingWidth = config.optInt("timerWidthPercent", 85).coerceIn(65, 110)
+                val incomingOffsetX = config.optInt("offsetXDp", 20).coerceIn(0, 160)
+                val incomingOffsetY = config.optInt("offsetYDp", 20).coerceIn(0, 160)
+                val hudGeometryChanged = previousScale != incomingScale ||
+                    previousWidth != incomingWidth ||
+                    previousConfig.offsetXDp != incomingOffsetX ||
+                    previousConfig.offsetYDp != incomingOffsetY
                 TvDisplayConfig.save(this, config.toString())
                 getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit().apply {
                     val opening = config.optString("openingMessageJson", "")
@@ -511,16 +520,16 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                     // HUD dimensions are calculated when the card is created. Rebuild the
                     // existing card when its scale changes; updateViewLayout alone cannot
                     // resize child views or text already measured at the previous scale.
-                    if (hudGeometryChanged || previousScale != incomingScale) {
-                        // A resize must retire every previously registered HUD window before
-                        // constructing the new geometry. Keeping the old View attached can leave
-                        // a frozen duplicate underneath the replacement on some TV WindowManagers.
-                        removeOverlayCard()
+                    if (hudGeometryChanged || previousScale != incomingScale || previousWidth != incomingWidth) {
+                        // Do not rebuild over an attached old window. Some TV WindowManagers
+                        // complete removal asynchronously or reject the first immediate removal.
                         android.util.Log.i(
                             "ELVANO_HUD",
-                            "HUD geometry changed; detached previous overlay before rebuild " +
-                                "scale=$previousScale->$incomingScale"
+                            "HUD geometry changed; rebuilding after old window detaches " +
+                                "scale=$previousScale->$incomingScale width=$previousWidth->$incomingWidth"
                         )
+                        rebuildHudAfterGeometryChange()
+                        return@post
                     }
                     refreshConfiguredOverlay()
                     // SYNC_CONFIG may arrive while MainActivity is still visible.
@@ -878,7 +887,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         ).apply { gravity = Gravity.CENTER }
         fullScreenView = view
         fullScreenSurface = FullScreenSurface.STANDBY
-        if (!attachOverlaySafely(view, params, "Standby overlay")) {
+        if (attachOverlaySafely(view, params, "Standby overlay")) {
+            ownedFullScreenViews.add(view)
+        } else {
             fullScreenView = null
             fullScreenSurface = null
         }
@@ -886,11 +897,36 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
     /** Remove whichever full-screen standby/lock surface is currently owned. */
     private fun removeExistingStandbyIfAny() {
-        val view = fullScreenView
+        val active = fullScreenView
         val surface = fullScreenSurface
+        val candidates = LinkedHashSet<View>().apply {
+            addAll(ownedFullScreenViews)
+            active?.let { add(it) }
+        }
         fullScreenView = null
         fullScreenSurface = null
-        detachOverlaySafely(view, if (surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay")
+        val label = if (surface == FullScreenSurface.LOCK) "Expired-session lock screen" else "Standby overlay"
+        candidates.forEach { view ->
+            detachOverlaySafely(view, if (view === active && surface == FullScreenSurface.LOCK) label else "Standby overlay")
+            if (!view.isAttachedToWindow) ownedFullScreenViews.remove(view)
+            else retryFullScreenDetach(view, label, 0)
+        }
+    }
+
+    private fun retryFullScreenDetach(view: View, label: String, attempt: Int) {
+        if (!view.isAttachedToWindow) {
+            ownedFullScreenViews.remove(view)
+            return
+        }
+        if (attempt >= 12) {
+            android.util.Log.e("ElvanoOverlay", "$label remains attached after removal retries")
+            return
+        }
+        mainHandler.postDelayed({
+            detachOverlaySafely(view, label)
+            if (!view.isAttachedToWindow) ownedFullScreenViews.remove(view)
+            else retryFullScreenDetach(view, label, attempt + 1)
+        }, 120L)
     }
 
     private fun removeStandbyScreen() {
@@ -913,6 +949,24 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         val subtitle = overlayView?.findViewWithTag<TextView>("tv_status")?.text?.toString().orEmpty()
         val time = overlayView?.findViewWithTag<TextView>("tv_timer")?.text?.toString().orEmpty()
         HudOverlayRegistry.detachAllOverlaysImmediately(serviceHash, "terminal-session-or-service", subtitle, time)
+    }
+
+    private fun rebuildHudAfterGeometryChange(attempt: Int = 0) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { rebuildHudAfterGeometryChange(attempt) }
+            return
+        }
+        removeOverlayCard()
+        if (HudOverlayRegistry.attachedCount() > 0) {
+            if (attempt < 12) {
+                mainHandler.postDelayed({ rebuildHudAfterGeometryChange(attempt + 1) }, 120L)
+            } else {
+                android.util.Log.e("ELVANO_HUD", "HUD rebuild aborted: old window remained attached after retries")
+            }
+            return
+        }
+        refreshConfiguredOverlay()
+        updateHeader(lastHeaderStatus)
     }
 
     private fun updateHudBlink() {
@@ -1043,6 +1097,18 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         TvUiComponents.updateOverlayCard(view, config, "UNIT $currentUnitId", consoleType, timeText,
             currentCostText(), status, paused = sessionStatus == "PAUSED",
             openBilling = sessionMode == "OPEN", endTimeText = endTimeText)
+        // Keep the horizontal resize anchored to the configured screen edge, not the center.
+        view.post {
+            if (view.isAttachedToWindow) {
+                val position = config.overlayPosition.uppercase(Locale.US)
+                view.pivotX = when {
+                    position.endsWith("LEFT") -> 0f
+                    position.endsWith("CENTER") -> view.width / 2f
+                    else -> view.width.toFloat()
+                }
+                view.scaleX = config.timerWidthPercent.coerceIn(65, 110) / 100f
+            }
+        }
         val params = view.layoutParams as? WindowManager.LayoutParams
         if (params != null) {
             // Existing window is retained; update its placement without creating a second one.
@@ -1583,7 +1649,9 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         ).apply { gravity = Gravity.CENTER }
         fullScreenView = view
         fullScreenSurface = FullScreenSurface.LOCK
-        if (!attachOverlaySafely(view, params, "Expired-session lock screen")) {
+        if (attachOverlaySafely(view, params, "Expired-session lock screen")) {
+            ownedFullScreenViews.add(view)
+        } else {
             fullScreenView = null
             fullScreenSurface = null
         }
