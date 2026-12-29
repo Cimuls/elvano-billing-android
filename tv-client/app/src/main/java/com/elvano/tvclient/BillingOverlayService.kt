@@ -474,6 +474,44 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
 
         applyAdminConnectionState(adminConnectionTracker.onAuthenticated(connection))
 
+        if (action == "OPEN_DEVICE_CONFIG") {
+            mainHandler.post {
+                // Remove app-owned TV surfaces before opening the existing local
+                // configuration Activity. The foreground service and WebSocket
+                // host remain alive; billing/session state is untouched.
+                removeStandbyScreen()
+                removeLock()
+                try {
+                    val intent = Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    startActivity(intent)
+                    if (connection.isOpen) {
+                        connection.send(JSONObject().apply {
+                            put("action", "COMMAND_ACK")
+                            put("command", "OPEN_DEVICE_CONFIG")
+                            put("status", "OPENED")
+                            put("unitId", currentUnitId)
+                            put("requestId", json.optString("requestId"))
+                        }.toString())
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e("ElvanoDeviceConfig", "Unable to open TV configuration", error)
+                    if (connection.isOpen) {
+                        connection.send(JSONObject().apply {
+                            put("action", "COMMAND_ACK")
+                            put("command", "OPEN_DEVICE_CONFIG")
+                            put("status", "FAILED")
+                            put("unitId", currentUnitId)
+                            put("requestId", json.optString("requestId"))
+                            put("message", error.message ?: "Gagal membuka konfigurasi perangkat")
+                        }.toString())
+                    }
+                }
+            }
+            return
+        }
+
         if (action == "HDMI_SWITCH") {
             // Clear only full-screen app-owned surfaces. Keep this ForegroundService,
             // WebSocket host, Room session and timer runnable alive.
