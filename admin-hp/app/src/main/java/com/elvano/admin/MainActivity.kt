@@ -2837,12 +2837,12 @@ class MainActivity : AppCompatActivity() {
             return seek
         }
 
-        val scaleSeek = addSlider("TINGGI / SKALA HUD", 60, 110, scale, "%")
-        val widthSeek = addSlider("PANJANG HUD HORIZONTAL", 65, 110, width, "%")
+        val scaleSeek = addSlider("TINGGI HUD VERTIKAL", 60, 110, scale, "%")
+        val widthSeek = addSlider("LEBAR HUD HORIZONTAL", 65, 110, width, "%")
         val horizontalSeek = addSlider("MARGIN AMAN HORIZONTAL", 0, 100, horizontal, " dp")
         val verticalSeek = addSlider("MARGIN AMAN VERTIKAL", 0, 100, vertical, " dp")
         panel.addView(TextView(this).apply {
-            text = "Perubahan dikirim ke TV yang sedang online. Default margin aman horizontal dan vertikal adalah 20 dp."
+            text = "Lebar dan tinggi diatur terpisah. Margin 0 dp menempelkan batas visual HUD ke tepi layar; perubahan dikirim ke TV yang sedang online."
             textSize = 10f
             setTextColor(ElvanoTheme.TextSecondary)
             setPadding(dp(3), dp(7), dp(3), dp(3))
