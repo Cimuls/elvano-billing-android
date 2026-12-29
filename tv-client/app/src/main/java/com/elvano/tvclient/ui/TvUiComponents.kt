@@ -99,6 +99,15 @@ object TvUiComponents {
         panel.addView(timer, FrameLayout.LayoutParams(-1, -1).apply {
             bottomMargin = dp(12)
         })
+        // Keep legacy service handles available without rendering extra HUD content.
+        panel.addView(TextView(context).apply {
+            tag = "tv_header"
+            visibility = View.GONE
+        }, FrameLayout.LayoutParams(0, 0))
+        panel.addView(TextView(context).apply {
+            tag = "tv_status"
+            visibility = View.GONE
+        }, FrameLayout.LayoutParams(0, 0))
         val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             tag = "tv_session_progress"
             max = 1000
