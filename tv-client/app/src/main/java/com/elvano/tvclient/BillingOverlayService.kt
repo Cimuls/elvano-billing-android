@@ -347,13 +347,6 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
                         .putBoolean("admin_connecting", socketAvailable)
                         .apply()
                     mainHandler.post { refreshStandbyConnectionState() }
-                },
-                onAuthenticated = {
-                    getSharedPreferences("elvano_tv", Context.MODE_PRIVATE).edit()
-                        .putBoolean("admin_connected", true)
-                        .putBoolean("admin_connecting", false)
-                        .apply()
-                    mainHandler.post { refreshStandbyConnectionState() }
                 }
             )
             hostServer = host
@@ -855,13 +848,13 @@ class BillingOverlayService : Service(), TextToSpeech.OnInitListener {
         if (fullScreenSurface == FullScreenSurface.STANDBY &&
             fullScreenView?.isAttachedToWindow == true) {
             // Rebuild only when the connection state changes; this also refreshes its status label.
-            val previousState = fullScreenView?.getTag(R.id.tv_standby_connection_state) as? String
+            val previousState = fullScreenView?.tag as? String
             if (previousState == connectionState) return
         }
         removeExistingStandbyIfAny()
         removeOverlayCard()
         val view = TvUiComponents.createStandbyScreen(this, currentUnitId, connectionState, TvDisplayConfig.load(this))
-        view.setTag(R.id.tv_standby_connection_state, connectionState)
+        view.tag = connectionState
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
