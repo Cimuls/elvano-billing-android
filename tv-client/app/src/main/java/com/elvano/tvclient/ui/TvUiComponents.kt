@@ -99,14 +99,17 @@ object TvUiComponents {
         // Compact default: 18% of screen width at 50% scale.
         // A single scale value controls both axes proportionally.
         val scale = config.timerScalePercent.coerceIn(30, 100) / 50f
-        val scaled = screenWidth * 0.18f * scale
-        return scaled.toInt().coerceAtLeast(dpToPx(context, 110))
+        // Apply the scale after choosing the unscaled base width. Do not clamp
+        // width and height independently: separate minimums distort the HUD
+        // aspect ratio, especially at the lower end of the scale range.
+        val baseWidth = (screenWidth * 0.18f).coerceAtLeast(dpToPx(context, 110).toFloat())
+        return (baseWidth * scale).toInt().coerceAtLeast(1)
     }
 
     fun overlayHeightPx(context: Context, config: TvDisplayConfig): Int {
-        val width = overlayWidthPx(context, config)
-        return (width * 0.5f).toInt()
-            .coerceAtLeast(dpToPx(context, 72))
+        // The HUD asset and card use a 2:1 canvas. Derive height only from
+        // the final scaled width so every scale value remains proportional.
+        return (overlayWidthPx(context, config) * 0.5f).toInt().coerceAtLeast(1)
     }
 
     private fun label(c: Context, value: String, size: Float, color: Int, bold: Boolean = false) =
