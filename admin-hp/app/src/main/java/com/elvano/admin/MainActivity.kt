@@ -2713,7 +2713,7 @@ class MainActivity : AppCompatActivity() {
             else -> "--:--:--"
         }
         v.timer.setTextColor(if (unit.isRunning && unit.mode != "OPEN" && seconds <= 300L) ElvanoTheme.FoxOrange else ElvanoTheme.TextPrimary)
-        v.cost.text = if (unit.isRunning) "SEMENTARA  ${rupiah(calculatePrice(unit) + unit.fnbTotal)}" else "TARIF  ${rupiah(unit.hourlyRate)}/JAM"
+        v.cost.text = if (unit.isRunning) "SEMENTARA  ${rupiah(calculatePrice(unit) + unit.fnbTotal)}" else "TARIF  ${rupiah(unit.hourlyRate.toLong())}/JAM"
         val sessionTotal = (unit.endAtMillis - unit.startTimeMillis).coerceAtLeast(1L)
         val elapsed = (System.currentTimeMillis() - unit.startTimeMillis - unit.accumulatedPausedMillis).coerceAtLeast(0L)
         val progressValue = if (unit.isRunning && unit.mode != "OPEN" && unit.startTimeMillis > 0L) {
