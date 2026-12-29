@@ -121,7 +121,7 @@ object TvUiComponents {
 
 
     /** Update the one persistent HUD tree; never replace its TextViews during a phase change. */
-    fun updateOverlayCard(view: View, unitLabel: String, consoleType: String, timeText: String,
+    fun updateOverlayCard(view: View, config: TvDisplayConfig, unitLabel: String, consoleType: String, timeText: String,
         costText: String, status: String, paused: Boolean, openBilling: Boolean, endTimeText: String) {
         val warning = status == "WARNING"
         val accent = when {
@@ -130,10 +130,10 @@ object TvUiComponents {
             openBilling -> ElvanoTheme.ElectricBlue
             else -> ElvanoTheme.LimeGreen
         }
-        view.findViewWithTag<TextView>("tv_header")?.text = unitLabel
-        view.findViewWithTag<TextView>("tv_console")?.text = consoleType.uppercase(Locale.US)
+        view.findViewWithTag<TextView>("tv_header")?.text = if (config.showUnitName) unitLabel else config.brandName
+        view.findViewWithTag<TextView>("tv_console")?.apply { text = if (config.showConsoleType) consoleType.uppercase(Locale.US) else ""; visibility = if (config.showConsoleType) View.VISIBLE else View.GONE }
         view.findViewWithTag<TextView>("tv_timer")?.apply {
-            text = timeText
+            text = if (config.showRemainingTime) timeText else "—"
             setTextColor(if (paused) ElvanoTheme.TextSecondary else if (warning) ElvanoTheme.FoxOrange else Color.WHITE)
         }
         view.findViewWithTag<TextView>("tv_status")?.apply {
@@ -156,7 +156,7 @@ object TvUiComponents {
             openBilling -> "DURASI BERJALAN"
             else -> endTimeText.ifBlank { "WAKTU TERSISA" }
         }
-        view.findViewWithTag<TextView>("tv_cost")?.text = costText
+        view.findViewWithTag<TextView>("tv_cost")?.apply { text = if (config.showRunningCost) costText else ""; visibility = if (config.showRunningCost) View.VISIBLE else View.GONE }
         view.findViewWithTag<View>("tv_accent_strip")?.setBackgroundColor(accent)
         (view as? LinearLayout)?.foreground = TimerHudBorderDrawable(view.context, accent)
         view.setLayerType(View.LAYER_TYPE_NONE, null)
