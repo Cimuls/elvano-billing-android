@@ -641,7 +641,7 @@ class MainActivity : AppCompatActivity() {
             isFillViewport = true
             clipToPadding = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(scrollContent, ScrollView.LayoutParams(-1, -2))
+            addView(scrollContent, FrameLayout.LayoutParams(-1, -2))
             setBackgroundColor(ElvanoTheme.BgPrimary)
         }
         return scroll
